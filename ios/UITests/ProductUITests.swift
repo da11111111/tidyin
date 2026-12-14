@@ -32,6 +32,41 @@ final class ProductUITests: XCTestCase {
         waitFor("theme.option.system.selected", in: app)
     }
 
+    func testRenamesAndMovesAGeneratedFileInTheSimulator() {
+        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
+        app.launch()
+        waitFor("library.item.tidyin-fixture.txt", in: app)
+        waitFor("library.item.tidyin-existing.txt", in: app)
+        renameFixture(in: app, to: "tidyin-existing.txt")
+        waitFor("library.notice", in: app)
+        waitFor("library.item.tidyin-fixture.txt", in: app)
+        waitFor("library.item.tidyin-existing.txt", in: app)
+        renameFixture(in: app, to: "renamed.txt")
+        waitFor("library.item.renamed.txt", in: app)
+        XCTAssertFalse(element("library.item.tidyin-fixture.txt", in: app).exists)
+
+        tap("library.move.renamed.txt", in: app)
+        tap("library.folder.tidyin-target", in: app)
+        tap("library.move-here", in: app)
+        waitFor("library.item.renamed.txt", in: app)
+        let evidence = XCTAttachment(screenshot: app.screenshot())
+        evidence.name = "Phase 3 — generated file after rename and move"
+        evidence.lifetime = .keepAlways
+        add(evidence)
+    }
+
+    private func renameFixture(in app: XCUIApplication, to newName: String) {
+        tap("library.rename.tidyin-fixture.txt", in: app)
+        let prompt = app.alerts.firstMatch
+        let input = prompt.textFields.firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 10))
+        input.tap()
+        let original = input.value as? String ?? ""
+        input.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: original.count) + newName)
+        prompt.buttons.element(boundBy: 1).tap()
+    }
+
     private func waitFor(_ identifier: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element(identifier, in: app).waitForExistence(timeout: 20), identifier, file: file, line: line)
     }

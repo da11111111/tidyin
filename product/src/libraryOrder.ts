@@ -1,17 +1,17 @@
 import type { FileKind, ScannedEntry } from './scanPlan';
 
-export type SortField = 'name' | 'modifiedAt' | 'sizeBytes';
+export type SortField = 'name' | 'addedAt' | 'modifiedAt' | 'sizeBytes';
 export type ListingOrder = { field: SortField; descending: boolean; foldersFirst: boolean };
 
 const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const normalized = (text: string) => text.normalize('NFKC').toLocaleLowerCase();
 
-export function listVisible(
-  entries: readonly ScannedEntry[],
+export function listVisible<T extends ScannedEntry>(
+  entries: readonly T[],
   query: string,
   order: ListingOrder,
   filter: FileKind | 'all',
-): ScannedEntry[] {
+): T[] {
   const term = normalized(query.trim());
   return entries.filter((item) => (filter === 'all' || item.kind === filter)
     && normalized(item.name).includes(term))

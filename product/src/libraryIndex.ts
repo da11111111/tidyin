@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { applyDirectoryScan } from './directoryIndex';
+import { buildMoveTargets, type MoveSelection } from './moveSelection';
 import { recordMovePlan } from './operationJournal';
 import { createFolder, moveExclusive, observeFile, type DirectoryListing } from './rootFiles';
 import { runFileMove } from './runFileMove';
@@ -116,46 +117,71 @@ export async function indexListing(
   return result.status === 'applied';
 }
 
-export async function moveIndexedFile(
-  db: SQLiteDatabase,
-  input: {
-    rootId: string;
-    path: readonly string[];
-    destinationPath: readonly string[];
-    name: string;
-    nextName: string;
-    expectedIdentity: string;
-  },
-): Promise<'committed' | 'blocked' | 'pending'> {
-  const { rootId, path, destinationPath, name, nextName, expectedIdentity } = input;
-  if (!validName(nextName)) {
-    return 'blocked';
-  }
-  const source = [...path, name].join('/');
-  const destination = [...destinationPath, nextName].join('/');
-  if (source === destination || destination.startsWith(source + '/')) return 'blocked';
-  const indexed = await db.getFirstAsync<{ id: string; provider_id: string | null }>(
-    "SELECT id, provider_id FROM items WHERE root_id = ? AND relative_path = ? AND state = 'active';",
-    rootId, source,
+export async function addIndexedDates(
+  db: SQLiteDatabase, listing: CompleteListing, path: readonly string[],
+): Promise<CompleteListing> {
+  const rows = await db.getAllAsync<{ name: string; added_at: number }>(
+    `SELECT name, added_at FROM items WHERE root_id = ? AND state = 'active'
+       AND (CASE WHEN ? = '' THEN parent_id IS NULL ELSE parent_id = (
+         SELECT id FROM items WHERE root_id = ? AND relative_path = ? AND kind = 'folder' AND state = 'active'
+       ) END);`,
+    listing.rootId, path.join('/'), listing.rootId, path.join('/'),
   );
-  if (!indexed?.provider_id || indexed.provider_id !== expectedIdentity) return 'blocked';
-  if (destinationPath.length > 0) {
+  const dates = new Map(rows.map(({ name, added_at }) => [name, added_at]));
+  return { ...listing, entries: listing.entries.map((entry) => ({ ...entry, addedAt: dates.get(entry.name) ?? null })) };
+}
+
+export async function moveIndexedFiles(
+  db: SQLiteDatabase,
+  selected: readonly MoveSelection[],
+  destinationPath: readonly string[],
+  nextName?: string,
+): Promise<{ committed: number; blocked: number; pending: boolean }> {
+  const targets = buildMoveTargets(selected, destinationPath, nextName);
+  if (!targets) return { committed: 0, blocked: selected.length, pending: false };
+  const rootId = selected[0].rootId;
+  if (destinationPath.length) {
     const parent = await db.getFirstAsync<{ id: string }>(
       "SELECT id FROM items WHERE root_id = ? AND relative_path = ? AND kind = 'folder' AND state = 'active';",
       rootId, destinationPath.join('/'),
     );
-    if (!parent) return 'blocked';
+    if (!parent) return { committed: 0, blocked: selected.length, pending: false };
   }
-  const before = await observeFile(rootId, source);
-  const target = await observeFile(rootId, destination);
-  if (before.state !== 'present' || before.fingerprint !== indexed.provider_id || target.state !== 'absent') {
-    return 'blocked';
+  const items = [];
+  let blocked = 0;
+  for (const { source, destination, expectedIdentity } of targets) {
+    const indexed = await db.getFirstAsync<{ id: string; provider_id: string | null }>(
+      "SELECT id, provider_id FROM items WHERE root_id = ? AND relative_path = ? AND state = 'active';",
+      rootId, source,
+    );
+    if (!indexed?.provider_id || indexed.provider_id !== expectedIdentity) {
+      blocked++;
+      continue;
+    }
+    const before = await observeFile(rootId, source);
+    const target = await observeFile(rootId, destination);
+    if (before.state !== 'present' || before.fingerprint !== expectedIdentity || target.state !== 'absent') {
+      blocked++;
+      continue;
+    }
+    items.push({ id: await id(db), itemId: indexed.id, source, destination, fingerprint: expectedIdentity });
   }
+  if (!items.length) return { committed: 0, blocked, pending: false };
   const operation = await id(db);
-  const item = await id(db);
-  await recordMovePlan(db, {
-    id: operation, rootId, now: Date.now(),
-    items: [{ id: item, itemId: indexed.id, source, destination, fingerprint: before.fingerprint }],
-  });
-  return runFileMove(db, { operation, item }, { observeFile, moveExclusive });
+  await recordMovePlan(db, { id: operation, rootId, items, now: Date.now() });
+
+  let committed = 0;
+  let pending = false;
+  for (const [index, item] of items.entries()) {
+    const result = await runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive });
+    if (result === 'committed') committed++;
+    if (result === 'blocked') blocked++;
+    if (result === 'pending') {
+      // Further writes wait for reconciliation. Remaining entries were journaled but not started.
+      blocked += items.length - index - 1;
+      pending = true;
+      break;
+    }
+  }
+  return { committed, blocked, pending };
 }

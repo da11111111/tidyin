@@ -7,6 +7,7 @@ export type ScannedEntry = {
   stableIdentity: string | null;
   modifiedAt?: number | null;
   sizeBytes?: number | null;
+  addedAt?: number | null;
 };
 
 export type PreviousEntry = ScannedEntry & {

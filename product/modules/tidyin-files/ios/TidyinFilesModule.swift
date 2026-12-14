@@ -19,6 +19,40 @@ private final class FolderBookmark {
         SHA256.hash(data: bookmark).map { String(format: "%02x", $0) }.joined()
     }
 
+    private struct Selection {
+        let root: URL
+        let id: String
+        let securityScoped: Bool
+    }
+
+    private func currentSelection() throws -> Selection? {
+#if targetEnvironment(simulator)
+        if let value = ProcessInfo.processInfo.environment["TIDYIN_SIMULATOR_FIXTURE"],
+           let fixture = UUID(uuidString: value) {
+            let root = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                       appropriateFor: nil, create: true)
+                .appendingPathComponent("tidyin-simulator-" + fixture.uuidString, isDirectory: true)
+            if !manager.fileExists(atPath: root.path) {
+                try manager.createDirectory(at: root, withIntermediateDirectories: false)
+                try manager.createDirectory(at: root.appendingPathComponent("tidyin-target"),
+                                            withIntermediateDirectories: false)
+                try Data("tidyin simulator fixture".utf8).write(
+                    to: root.appendingPathComponent("tidyin-fixture.txt"), options: .withoutOverwriting)
+                try Data("existing simulator fixture".utf8).write(
+                    to: root.appendingPathComponent("tidyin-existing.txt"), options: .withoutOverwriting)
+            }
+            return Selection(root: root, id: "simulator-" + fixture.uuidString, securityScoped: false)
+        }
+#endif
+        let bookmark: Data
+        do { bookmark = try Data(contentsOf: storage()) }
+        catch CocoaError.fileReadNoSuchFile { return nil }
+        var stale = false
+        let root = try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
+        guard !stale else { throw FolderError.requiresAccess }
+        return Selection(root: root, id: scopeIdentifier(bookmark), securityScoped: true)
+    }
+
     private func storage() throws -> URL {
         var folder = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                      appropriateFor: nil, create: true)
@@ -43,15 +77,12 @@ private final class FolderBookmark {
     func read(segments: [String]) throws -> [String: Any] {
         lock.lock()
         defer { lock.unlock() }
-        let bookmark: Data
-        do { bookmark = try Data(contentsOf: storage()) }
-        catch CocoaError.fileReadNoSuchFile { return ["status": "unselected"] }
-        var stale = false
-        let root = try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
-        guard !stale, root.startAccessingSecurityScopedResource() else {
+        guard let selection = try currentSelection() else { return ["status": "unselected"] }
+        let root = selection.root
+        guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
             throw FolderError.requiresAccess
         }
-        defer { root.stopAccessingSecurityScopedResource() }
+        defer { if selection.securityScoped { root.stopAccessingSecurityScopedResource() } }
 
         var target = root
         for segment in segments {
@@ -99,18 +130,18 @@ private final class FolderBookmark {
         }
         guard error == nil, let listing else { throw FolderError.unavailable }
         return ["status": "complete", "label": root.lastPathComponent,
-                "rootId": scopeIdentifier(bookmark), "entries": try listing.get()]
+                "rootId": selection.id, "entries": try listing.get()]
     }
 
     func withSelectedRoot<T>(matching scope: String, _ body: (URL) throws -> T) throws -> T {
         lock.lock()
         defer { lock.unlock() }
-        let bookmark = try Data(contentsOf: storage())
-        guard scopeIdentifier(bookmark) == scope else { throw FolderError.requiresAccess }
-        var stale = false
-        let root = try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
-        guard !stale, root.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
-        defer { root.stopAccessingSecurityScopedResource() }
+        guard let selection = try currentSelection(), selection.id == scope else { throw FolderError.requiresAccess }
+        let root = selection.root
+        guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
+            throw FolderError.requiresAccess
+        }
+        defer { if selection.securityScoped { root.stopAccessingSecurityScopedResource() } }
         return try body(root)
     }
 }

@@ -1,0 +1,44 @@
+import type { DirectoryListing } from './rootFiles';
+import type { ScannedEntry } from './scanPlan';
+
+export type LibraryMatch = ScannedEntry & { parentPath: readonly string[] };
+
+export async function searchLibrary(
+  read: (path: readonly string[]) => Promise<DirectoryListing>,
+  rootId: string,
+  name: string,
+  signal: AbortSignal,
+): Promise<{ matches: LibraryMatch[]; partial: boolean }> {
+  const normalize = (text: string) => text.normalize('NFKC').toLocaleLowerCase();
+  const term = normalize(name.trim());
+  if (!term) return { matches: [], partial: false };
+
+  const remaining: string[][] = [[]];
+  const identities = new Set<string>();
+  const matches: LibraryMatch[] = [];
+  let partial = false;
+  while (remaining.length && !signal.aborted) {
+    const path = remaining.pop()!;
+    const listing = await read(path).catch((): DirectoryListing => ({ status: 'incomplete' }));
+    if (signal.aborted) break;
+    if (listing.status === 'complete' && listing.rootId !== rootId) {
+      // Never return results from a previous selection after a root switch.
+      return { matches: [], partial: true };
+    }
+    if (listing.status !== 'complete') {
+      partial = true;
+      continue;
+    }
+    for (const entry of listing.entries) {
+      if (normalize(entry.name).includes(term)) matches.push({ ...entry, parentPath: path });
+      if (entry.kind !== 'folder') continue;
+      if (entry.stableIdentity && identities.has(entry.stableIdentity)) {
+        partial = true;
+        continue;
+      }
+      if (entry.stableIdentity) identities.add(entry.stableIdentity);
+      remaining.push([...path, entry.name]);
+    }
+  }
+  return { matches, partial: partial || signal.aborted };
+}

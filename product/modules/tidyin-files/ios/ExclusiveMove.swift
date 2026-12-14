@@ -94,7 +94,7 @@ enum ExclusiveMove {
         var error: NSError?
         var created = false
         NSFileCoordinator().coordinate(writingItemAt: parent, options: [], error: &error) { coordinated in
-            guard coordinated.standardizedFileURL == parent.standardizedFileURL,
+            guard coordinated.resolvingSymlinksInPath().standardizedFileURL == parent.resolvingSymlinksInPath().standardizedFileURL,
                   let fd = try? address.openParent(in: root) else { return }
             defer { close(fd) }
             created = mkdirat(fd, address.name, mode_t(0o700)) == 0
@@ -117,8 +117,10 @@ enum ExclusiveMove {
                                writingItemAt: destinationURL, options: [],
                                error: &coordinationError) { coordinatedSource, coordinatedDestination in
             do {
-                guard coordinatedSource.standardizedFileURL == sourceURL.standardizedFileURL,
-                      coordinatedDestination.standardizedFileURL == destinationURL.standardizedFileURL else {
+                guard coordinatedSource.resolvingSymlinksInPath().standardizedFileURL
+                        == sourceURL.resolvingSymlinksInPath().standardizedFileURL,
+                      coordinatedDestination.resolvingSymlinksInPath().standardizedFileURL
+                        == destinationURL.resolvingSymlinksInPath().standardizedFileURL else {
                     throw ExclusiveMoveError.unavailable
                 }
                 let from = try source.openParent(in: root)
