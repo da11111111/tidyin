@@ -13,21 +13,21 @@
   },
   "dependencies": {
     "expo": "58.1.3",
+    "expo-constants": "58.0.16",
+    "expo-linking": "58.0.17",
+    "expo-localization": "58.0.5",
+    "expo-router": "58.1.0",
+    "expo-sqlite": "58.0.19",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
-    "expo-router": "58.1.0",
-    "expo-sqlite": "58.0.19",
-    "expo-localization": "58.0.5",
-    "expo-constants": "58.0.16",
-    "expo-linking": "58.0.17",
-    "react-native-screens": "4.31.0",
-    "react-native-safe-area-context": "5.11.1"
+    "react-native-safe-area-context": "5.11.1",
+    "react-native-screens": "4.31.0"
   },
   "devDependencies": {
-    "@types/react": "19.2.14",
+    "@types/react": "19.3.0",
     "eslint": "9.39.5",
     "eslint-config-expo": "58.0.4",
-    "typescript": "5.9.3"
+    "typescript": "6.0.3"
   }
 }

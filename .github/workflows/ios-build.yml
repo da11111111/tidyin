@@ -52,6 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --no-audit --no-fund
+          npm exec --offline -- expo install --check
           npm run typecheck
           npm run lint
           npm test
