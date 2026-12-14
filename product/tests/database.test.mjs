@@ -5,6 +5,7 @@ import test from 'node:test';
 import { migrate, readTheme, saveTheme } from '../src/database.ts';
 import { applyDirectoryScan } from '../src/directoryIndex.ts';
 import { advanceJournalItem, recordMovePlan } from '../src/operationJournal.ts';
+import { runFileMove } from '../src/runFileMove.ts';
 
 function openFixture(t) {
   const sqlite = new DatabaseSync(':memory:');
@@ -157,4 +158,36 @@ test('records move intent and requires destination verification before source re
   await assert.rejects(advanceJournalItem(db, ids, 'running', 'source_removed'), /Invalid operation/);
   assert.equal(await advanceJournalItem(db, ids, 'running', 'destination_verified'), true);
   assert.equal(await advanceJournalItem(db, ids, 'destination_verified', 'source_removed'), true);
+});
+
+test('a confirmed file move commits the index and journal together while keeping the original ID', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);
+    INSERT INTO items (id, root_id, kind, name, relative_path, added_at, state, scan_generation)
+    VALUES ('file', 'root', 'photo', 'a.jpg', 'a.jpg', 1, 'active', 1),
+           ('folder', 'root', 'folder', 'photos', 'photos', 1, 'active', 1);
+  `);
+  await recordMovePlan(db, {
+    id: 'op', rootId: 'root', now: 1,
+    items: [{ id: 'step', itemId: 'file', source: 'a.jpg', destination: 'photos/b.jpg', fingerprint: 'content' }],
+  });
+  let path = 'a.jpg';
+  const files = {
+    observeFile: async (root, candidate) => {
+      assert.equal(root, 'root');
+      return candidate === path ? { state: 'present', fingerprint: 'content' } : { state: 'absent' };
+    },
+    moveExclusive: async (root, address) => {
+      assert.equal(root, 'root');
+      assert.equal(sqlite.prepare("SELECT state FROM operation_items WHERE id = 'step';").get().state, 'running');
+      path = address.destination;
+    },
+  };
+  assert.equal(await runFileMove(db, { operation: 'op', item: 'step' }, files), 'committed');
+  const row = sqlite.prepare("SELECT parent_id, relative_path, added_at FROM items WHERE id = 'file';").get();
+  assert.deepEqual({ ...row }, { parent_id: 'folder', relative_path: 'photos/b.jpg', added_at: 1 });
+  assert.equal(sqlite.prepare("SELECT state FROM operations WHERE id = 'op';").get().state, 'committed');
 });

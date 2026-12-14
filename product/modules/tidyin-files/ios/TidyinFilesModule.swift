@@ -1,3 +1,4 @@
+import CryptoKit
 import ExpoModulesCore
 import Foundation
 import UIKit
@@ -12,6 +13,10 @@ private enum FolderError: Error {
 private final class FolderBookmark {
     private let lock = NSLock()
     private let manager = FileManager.default
+
+    private func scopeIdentifier(_ bookmark: Data) -> String {
+        SHA256.hash(data: bookmark).map { String(format: "%02x", $0) }.joined()
+    }
 
     private func storage() throws -> URL {
         var folder = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
@@ -82,7 +87,20 @@ private final class FolderBookmark {
             }
         }
         guard error == nil, let listing else { throw FolderError.unavailable }
-        return ["status": "complete", "label": root.lastPathComponent, "entries": try listing.get()]
+        return ["status": "complete", "label": root.lastPathComponent,
+                "rootId": scopeIdentifier(bookmark), "entries": try listing.get()]
+    }
+
+    func withSelectedRoot<T>(matching scope: String, _ body: (URL) throws -> T) throws -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        let bookmark = try Data(contentsOf: storage())
+        guard scopeIdentifier(bookmark) == scope else { throw FolderError.requiresAccess }
+        var stale = false
+        let root = try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
+        guard !stale, root.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
+        defer { root.stopAccessingSecurityScopedResource() }
+        return try body(root)
     }
 }
 
@@ -142,6 +160,25 @@ public final class TidyinFilesModule: Module {
             do { return try self.bookmark.read(segments: segments) }
             catch FolderError.requiresAccess { return ["status": "needs_access"] }
             catch { return ["status": "incomplete"] }
+        }
+
+        AsyncFunction("observeFile") { (scope: String, path: String) -> [String: Any] in
+            do {
+                let address = try RelativeFileAddress(path)
+                return try self.bookmark.withSelectedRoot(matching: scope) {
+                    ExclusiveMove.observe(root: $0, address: address).result
+                }
+            } catch {
+                return FileEvidence.unknown.result
+            }
+        }
+
+        AsyncFunction("moveExclusive") { (scope: String, source: String, destination: String, expected: String) in
+            let from = try RelativeFileAddress(source)
+            let to = try RelativeFileAddress(destination)
+            try self.bookmark.withSelectedRoot(matching: scope) {
+                try ExclusiveMove.move(root: $0, source: from, destination: to, expected: expected)
+            }
         }
     }
 }

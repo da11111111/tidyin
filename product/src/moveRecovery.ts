@@ -1,0 +1,80 @@
+export type FileObservation =
+  | { state: 'present'; fingerprint: string | null }
+  | { state: 'absent' }
+  | { state: 'unknown' };
+
+export type MoveEvidence = 'moved' | 'unchanged' | 'pending';
+
+export function classifyMove(
+  expected: string,
+  source: FileObservation,
+  destination: FileObservation,
+): MoveEvidence {
+  if (!expected) return 'pending';
+  if (source.state === 'absent' && destination.state === 'present' && destination.fingerprint === expected) {
+    return 'moved';
+  }
+  if (destination.state === 'absent' && source.state === 'present' && source.fingerprint === expected) {
+    return 'unchanged';
+  }
+  return 'pending';
+}
+
+type MoveAddress = { source: string; destination: string; fingerprint: string };
+
+type JournalState = 'planned' | 'running' | 'destination_verified' | 'source_removed' | 'needs_recovery';
+
+type MovePorts = {
+  inspect: (relativePath: string) => Promise<FileObservation>;
+  // Revalidates the source under coordination and performs an exclusive, same-volume move.
+  moveExclusive: (address: MoveAddress) => Promise<void>;
+  advance: (from: JournalState, to: JournalState) => Promise<boolean>;
+  // Update the index and commit the journal item in a single SQLite transaction.
+  commitIndex: (address: MoveAddress) => Promise<boolean>;
+};
+
+async function verify(ports: MovePorts, address: MoveAddress): Promise<MoveEvidence> {
+  try {
+    const [source, destination] = await Promise.all([
+      ports.inspect(address.source), ports.inspect(address.destination),
+    ]);
+    return classifyMove(address.fingerprint, source, destination);
+  } catch {
+    return 'pending';
+  }
+}
+
+/** The journal intent must exist before this function is invoked. */
+export async function executeMove(
+  ports: MovePorts,
+  address: MoveAddress,
+): Promise<'committed' | 'blocked' | 'pending'> {
+  if (address.source === address.destination || await verify(ports, address) !== 'unchanged') return 'blocked';
+  if (!await ports.advance('planned', 'running')) return 'blocked';
+  try {
+    await ports.moveExclusive(address);
+  } catch {
+    // An interrupted provider request can have completed on disk. Inspect both paths.
+  }
+  return reconcileMove(ports, address, 'running');
+}
+
+/** On restart or after a provider error, inspect the evidence. Never repeat the file operation. */
+export async function reconcileMove(
+  ports: MovePorts,
+  address: MoveAddress,
+  from: Exclude<JournalState, 'planned'>,
+): Promise<'committed' | 'pending'> {
+  if (await verify(ports, address) !== 'moved') {
+    if (from !== 'needs_recovery') await ports.advance(from, 'needs_recovery');
+    return 'pending';
+  }
+
+  if ((from === 'running' || from === 'needs_recovery') && !await ports.advance(from, 'destination_verified')) {
+    return 'pending';
+  }
+  if (from !== 'source_removed' && !await ports.advance('destination_verified', 'source_removed')) {
+    return 'pending';
+  }
+  return await ports.commitIndex(address) ? 'committed' : 'pending';
+}

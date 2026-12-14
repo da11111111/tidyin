@@ -1,14 +1,17 @@
 import { requireOptionalNativeModule } from 'expo';
 
 import type { ScannedEntry } from './scanPlan';
+import type { FileObservation } from './moveRecovery';
 
 export type DirectoryListing =
-  | { status: 'complete'; label: string; entries: ScannedEntry[] }
+  | { status: 'complete'; label: string; rootId: string; entries: ScannedEntry[] }
   | { status: 'unselected' | 'needs_access' | 'incomplete' | 'unavailable' };
 
 type RootFilesModule = {
   selectRoot: () => Promise<boolean>;
   readDirectory: (segments: readonly string[]) => Promise<DirectoryListing>;
+  observeFile: (rootId: string, path: string) => Promise<FileObservation>;
+  moveExclusive: (rootId: string, source: string, destination: string, fingerprint: string) => Promise<void>;
 };
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
@@ -19,4 +22,13 @@ export function selectRoot(): Promise<boolean> {
 
 export function readDirectory(segments: readonly string[]): Promise<DirectoryListing> {
   return rootFiles?.readDirectory(segments) ?? Promise.resolve({ status: 'unavailable' });
+}
+
+export function observeFile(rootId: string, path: string): Promise<FileObservation> {
+  return rootFiles?.observeFile(rootId, path) ?? Promise.resolve({ state: 'unknown' });
+}
+
+export async function moveExclusive(rootId: string, address: { source: string; destination: string; fingerprint: string }) {
+  if (!rootFiles) throw new Error('The native file module is unavailable');
+  await rootFiles.moveExclusive(rootId, address.source, address.destination, address.fingerprint);
 }

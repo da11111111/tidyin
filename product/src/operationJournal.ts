@@ -42,7 +42,7 @@ export async function recordMovePlan(
   });
 }
 
-type ItemState = 'planned' | 'running' | 'destination_verified' | 'source_removed' | 'committed' | 'needs_recovery';
+export type ItemState = 'planned' | 'running' | 'destination_verified' | 'source_removed' | 'committed' | 'needs_recovery';
 
 const transitions: Record<ItemState, readonly ItemState[]> = {
   planned: ['running'],
@@ -50,7 +50,8 @@ const transitions: Record<ItemState, readonly ItemState[]> = {
   destination_verified: ['source_removed', 'needs_recovery'],
   source_removed: ['committed', 'needs_recovery'],
   committed: [],
-  needs_recovery: [],
+  // Recovery requires the caller to verify both paths again before resuming.
+  needs_recovery: ['destination_verified'],
 };
 
 export async function advanceJournalItem(
