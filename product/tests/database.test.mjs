@@ -3,6 +3,8 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { migrate, readTheme, saveTheme } from '../src/database.ts';
+import { applyDirectoryScan } from '../src/directoryIndex.ts';
+import { advanceJournalItem, recordMovePlan } from '../src/operationJournal.ts';
 
 function openFixture(t) {
   const sqlite = new DatabaseSync(':memory:');
@@ -10,6 +12,7 @@ function openFixture(t) {
   const query = {
     execAsync: async (sql) => sqlite.exec(sql),
     getFirstAsync: async (sql, ...parameters) => sqlite.prepare(sql).get(...parameters),
+    getAllAsync: async (sql, ...parameters) => sqlite.prepare(sql).all(...parameters),
     runAsync: async (sql, ...parameters) => sqlite.prepare(sql).run(...parameters),
   };
   const db = {
@@ -97,4 +100,61 @@ test('falls back for malformed or unknown stored theme values', async (t) => {
     sqlite.prepare("UPDATE settings SET value_json = ? WHERE key = 'theme'").run(value);
     assert.equal(await readTheme(db), 'system');
   }
+});
+
+test('applies full listings atomically and preserves identities during name swaps', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);
+  `);
+  const photo = (name, stableIdentity) => ({ name, stableIdentity, kind: 'photo' });
+  const scope = { rootId: 'root', parentId: null };
+  let number = 0;
+  const options = { createId: () => `id${++number}`, now: 10 };
+  const rows = () => sqlite.prepare('SELECT id, name, state, added_at FROM items ORDER BY id;').all()
+    .map((row) => Array.from(Object.values(row)));
+
+  await applyDirectoryScan(db, scope, { complete: true, entries: [photo('a.jpg', 'a'), photo('b.jpg', 'b')] }, options);
+  assert.deepEqual(rows(), [['id1', 'a.jpg', 'active', 10], ['id2', 'b.jpg', 'active', 10]]);
+  const swapped = { complete: true, entries: [photo('b.jpg', 'a'), photo('a.jpg', 'b')] };
+  assert.equal((await applyDirectoryScan(db, scope, swapped, options)).added, 0);
+  assert.deepEqual(rows(), [['id1', 'b.jpg', 'active', 10], ['id2', 'a.jpg', 'active', 10]]);
+
+  assert.deepEqual(await applyDirectoryScan(db, scope, { complete: false, entries: [] }, options),
+    { status: 'deferred', reason: 'provider' });
+  assert.deepEqual(rows(), [['id1', 'b.jpg', 'active', 10], ['id2', 'a.jpg', 'active', 10]]);
+
+  const replacement = { complete: true, entries: [photo('b.jpg', 'other')] };
+  await assert.rejects(applyDirectoryScan(db, scope, replacement, { ...options, createId: () => 'id1' }), /UNIQUE/);
+  assert.deepEqual(rows(), [['id1', 'b.jpg', 'active', 10], ['id2', 'a.jpg', 'active', 10]]);
+  await applyDirectoryScan(db, scope, replacement, options);
+  assert.deepEqual(rows(), [
+    ['id1', 'b.jpg', 'missing_pending', 10], ['id2', 'a.jpg', 'missing_pending', 10],
+    ['id3', 'b.jpg', 'active', 10],
+  ]);
+});
+
+test('records move intent and requires destination verification before source removal', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);
+    INSERT INTO items (id, root_id, kind, name, relative_path, added_at, state, scan_generation)
+    VALUES ('item', 'root', 'photo', 'a.jpg', 'a.jpg', 1, 'active', 1);
+  `);
+  const entry = { id: 'step', itemId: 'item', source: 'a.jpg', destination: 'b.jpg', fingerprint: null };
+  await assert.rejects(recordMovePlan(db, {
+    id: 'partial', rootId: 'root', items: [entry, { ...entry, id: 'stale', source: 'old.jpg' }], now: 1,
+  }), /no longer matches/);
+  assert.equal(sqlite.prepare("SELECT id FROM operations WHERE id = 'partial';").get(), undefined);
+  await recordMovePlan(db, { id: 'op', rootId: 'root', items: [entry], now: 2 });
+  const ids = { operation: 'op', item: 'step' };
+  assert.equal(await advanceJournalItem(db, ids, 'planned', 'running'), true);
+  assert.equal(await advanceJournalItem(db, ids, 'planned', 'running'), false);
+  await assert.rejects(advanceJournalItem(db, ids, 'running', 'source_removed'), /Invalid operation/);
+  assert.equal(await advanceJournalItem(db, ids, 'running', 'destination_verified'), true);
+  assert.equal(await advanceJournalItem(db, ids, 'destination_verified', 'source_removed'), true);
 });

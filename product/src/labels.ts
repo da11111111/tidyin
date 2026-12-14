@@ -6,12 +6,22 @@ const strings = {
     appearance: '外観', system: 'システム設定に合わせる', light: 'ホワイト', dark: 'ダーク',
     readError: '設定を読み込めませんでした。', saveError: '設定を保存できませんでした。',
     retry: '再読み込み',
+    chooseFolder: '管理フォルダを選択', refreshFolder: '更新', parentFolder: '親フォルダへ',
+    findInFolder: 'このフォルダ内を検索', emptyFolder: '表示する項目がありません。',
+    chooseFolderHint: 'iPhoneの「ファイル」からフォルダを選択してください。',
+    folderAccess: 'アクセス権を更新するにはフォルダを選び直してください。',
+    folderUnavailable: 'フォルダを読み込めませんでした。接続や権限を確認してください。',
   },
   en: {
     library: 'Library', favorites: 'Favorites', history: 'Playback History', settings: 'Settings',
     appearance: 'Appearance', system: 'Follow System', light: 'Light', dark: 'Dark',
     readError: 'Settings could not be loaded.', saveError: 'Settings could not be saved.',
     retry: 'Reload',
+    chooseFolder: 'Choose a folder', refreshFolder: 'Refresh', parentFolder: 'Parent folder',
+    findInFolder: 'Search this folder', emptyFolder: 'No items to display.',
+    chooseFolderHint: 'Choose a folder from Files.',
+    folderAccess: 'Choose the folder again to restore access.',
+    folderUnavailable: 'The folder could not be read. Check the connection and access.',
   },
 };
 
