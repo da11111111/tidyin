@@ -1,0 +1,35 @@
+name: TidyinProbe
+targets:
+  TidyinProbe:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [Probe.swift, tidyin-probe.png]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.tidyin.probe
+        COMPRESS_PNG_FILES: NO
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  TidyinProbeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [UITests]
+    dependencies:
+      - target: TidyinProbe
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.tidyin.probe.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+schemes:
+  TidyinProbe:
+    build:
+      targets:
+        TidyinProbe: all
+    test:
+      targets:
+        - TidyinProbeUITests
