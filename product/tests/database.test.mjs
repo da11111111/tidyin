@@ -6,6 +6,7 @@ import { migrate, readTheme, saveTheme } from '../src/database.ts';
 import { applyDirectoryScan } from '../src/directoryIndex.ts';
 import { advanceJournalItem, recordMovePlan } from '../src/operationJournal.ts';
 import { runFileMove } from '../src/runFileMove.ts';
+import { getFavorites, getPlaybackHistory, savePlayback, setFavorite } from '../src/mediaIndex.ts';
 
 function openFixture(t) {
   const sqlite = new DatabaseSync(':memory:');
@@ -37,16 +38,16 @@ test('creates the schema and preserves settings when opened again', async (t) =>
   await migrate(db);
   sqlite.prepare('INSERT INTO settings VALUES (?, ?, ?)').run('theme', '"dark"', 1);
   await migrate(db);
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 2);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 3);
   assert.equal(sqlite.prepare('PRAGMA foreign_keys;').get().foreign_keys, 1);
   assert.equal(sqlite.prepare('SELECT value_json FROM settings WHERE key = ?').get('theme').value_json, '"dark"');
 });
 
 test('leaves a future schema version unchanged', async (t) => {
   const { db, sqlite } = openFixture(t);
-  sqlite.exec('PRAGMA user_version = 3;');
+  sqlite.exec('PRAGMA user_version = 4;');
   await assert.rejects(migrate(db), /Unsupported tidyin database version/);
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 3);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 4);
   assert.equal(sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'settings'").get(), undefined);
 });
 
@@ -59,7 +60,7 @@ test('migrates a phase 2 database without losing theme settings', async (t) => {
   `);
   await migrate(db);
   assert.equal(await readTheme(db), 'light');
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 2);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 3);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('roots', 'items', 'operations', 'operation_items')").get().count, 4);
 });
 
@@ -216,4 +217,34 @@ test('moving a folder updates child paths while retaining their IDs and parent r
   assert.equal(await runFileMove(db, ids, files), 'committed');
   const child = sqlite.prepare("SELECT parent_id, relative_path FROM items WHERE id = 'child';").get();
   assert.deepEqual({ ...child }, { parent_id: 'folder', relative_path: 'renamed/字.jpg' });
+});
+
+test('favorites and history use the same item identity after a path change and isolate roots', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at) VALUES
+      ('root', 'fixture', 'local', 'Fixture', 'accessible', 1), ('other', 'other', 'local', 'Other', 'accessible', 1);
+    INSERT INTO items (id, root_id, kind, name, relative_path, added_at, state, scan_generation) VALUES
+      ('movie', 'root', 'video', 'original.mov', 'original.mov', 1, 'active', 1),
+      ('photo', 'root', 'photo', 'cover.jpg', 'cover.jpg', 1, 'active', 1),
+      ('other-movie', 'other', 'video', 'original.mov', 'original.mov', 1, 'active', 1);
+  `);
+  const playback = { rootId: 'root', itemId: 'movie', positionMs: 0, durationMs: 1000, playedAt: 1,
+    completed: false, enabled: true };
+  assert.equal(await setFavorite(db, 'root', 'movie', true, 1), true);
+  assert.equal(await setFavorite(db, 'other', 'movie', false, 1), false);
+  assert.equal(await savePlayback(db, playback), true);
+  assert.equal(await savePlayback(db, { ...playback, enabled: false, playedAt: 3, positionMs: 400 }), false);
+  assert.equal(await savePlayback(db, { ...playback, itemId: 'photo', playedAt: 3 }), false);
+  assert.equal(await savePlayback(db, { ...playback, playedAt: 0, positionMs: 300 }), false);
+
+  sqlite.exec("UPDATE items SET name = 'moved.mov', relative_path = 'albums/moved.mov' WHERE id = 'movie';");
+  assert.equal((await getFavorites(db, 'root', 10))[0].relative_path, 'albums/moved.mov');
+  assert.deepEqual(await getFavorites(db, 'other', 10), []);
+  assert.equal((await getPlaybackHistory(db, 'root', 10))[0].position_ms, 0);
+  assert.equal((await getPlaybackHistory(db, 'root', 10))[0].name, 'moved.mov');
+  assert.deepEqual(await getPlaybackHistory(db, 'other', 10), []);
+  sqlite.exec("DELETE FROM items WHERE id = 'movie';");
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM playback_histories;').get().count, 0);
 });

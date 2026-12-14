@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { fileIndexSchema } from './fileIndexSchema.ts';
+import { mediaSchema } from './mediaSchema.ts';
 
 export const themePreferences = ['system', 'light', 'dark'] as const;
 export type ThemePreference = (typeof themePreferences)[number];
@@ -39,7 +40,7 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
     const version = await tx.getFirstAsync<{ user_version: number }>(
       'PRAGMA user_version;',
     );
-    if (!version || version.user_version > 2) {
+    if (!version || version.user_version > 3) {
       throw new Error('Unsupported tidyin database version');
     }
     if (version.user_version === 0) {
@@ -55,6 +56,10 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
     if (version.user_version < 2) {
       await tx.execAsync(fileIndexSchema);
       await tx.execAsync('PRAGMA user_version = 2;');
+    }
+    if (version.user_version < 3) {
+      await tx.execAsync(mediaSchema);
+      await tx.execAsync('PRAGMA user_version = 3;');
     }
   });
 }

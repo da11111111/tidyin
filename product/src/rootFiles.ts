@@ -10,6 +10,7 @@ export type DirectoryListing =
 type RootFilesModule = {
   selectRoot: () => Promise<boolean>;
   readDirectory: (segments: readonly string[]) => Promise<DirectoryListing>;
+  activeRootId: () => Promise<string | null>;
   observeFile: (rootId: string, path: string) => Promise<FileObservation>;
   moveExclusive: (rootId: string, source: string, destination: string, fingerprint: string) => Promise<void>;
   createFolder: (rootId: string, path: string) => Promise<void>;
@@ -23,6 +24,10 @@ export function selectRoot(): Promise<boolean> {
 
 export function readDirectory(segments: readonly string[]): Promise<DirectoryListing> {
   return rootFiles?.readDirectory(segments) ?? Promise.resolve({ status: 'unavailable' });
+}
+
+export function activeRootId(): Promise<string | null> {
+  return rootFiles?.activeRootId() ?? Promise.resolve(null);
 }
 
 export function observeFile(rootId: string, path: string): Promise<FileObservation> {

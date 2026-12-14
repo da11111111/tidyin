@@ -6,6 +6,7 @@ import { ActionSheetIOS, ActivityIndicator, Alert, Button, FlatList, Pressable, 
 import { addIndexedDates, checkInterruptedMoves, createIndexedFolder, indexListing, moveIndexedFiles } from '../src/libraryIndex';
 import { useLabels } from '../src/labels';
 import { listVisible, type ListingOrder, type SortField } from '../src/libraryOrder';
+import { favoriteIndexedEntry } from '../src/mediaIndex';
 import { selectionPath, type MoveSelection } from '../src/moveSelection';
 import { readDirectory, selectRoot, type DirectoryListing } from '../src/rootFiles';
 import type { FileKind, ScannedEntry } from '../src/scanPlan';
@@ -232,6 +233,7 @@ export default function Library() {
     const label = <Text numberOfLines={1} testID={`library.item.${item.name}`} style={{ color: colors.text }}>{name}</Text>;
     const row = [styles.row, { borderBottomColor: colors.border }];
     const marked = selected?.some((entry) => selectionPath(entry) === [...path, item.name].join('/'));
+    const canFavorite = item.kind === 'folder' || item.kind === 'photo' || item.kind === 'video';
     const entry = folder || 'parentPath' in item ? (
       <Pressable accessibilityRole="button" testID={`library.folder.${item.name}`} disabled={loading} style={styles.fileName}
         onPress={() => { void load(folder ? [...parent, item.name] : parent); }}>
@@ -255,6 +257,14 @@ export default function Library() {
               const source = selection(item);
               if (source) setMoving([source]);
             }} />
+            {canFavorite && <Button title="☆" accessibilityLabel={text.addFavorite}
+              disabled={loading} onPress={() => {
+                const target = selection(item);
+                if (!target) return;
+                void favoriteIndexedEntry(db, target.rootId, selectionPath(target), target.expectedIdentity, Date.now())
+                  .then((saved) => setNotice(saved ? text.favoriteAdded : text.renameBlocked))
+                  .catch(() => setNotice(text.saveError));
+              }} />}
           </>
         )}
       </View>

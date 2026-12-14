@@ -144,6 +144,17 @@ private final class FolderBookmark {
         defer { if selection.securityScoped { root.stopAccessingSecurityScopedResource() } }
         return try body(root)
     }
+
+    func activeRootID() throws -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let selection = try currentSelection() else { return nil }
+        if selection.securityScoped {
+            guard selection.root.startAccessingSecurityScopedResource() else { return nil }
+            selection.root.stopAccessingSecurityScopedResource()
+        }
+        return selection.id
+    }
 }
 
 @MainActor
@@ -202,6 +213,10 @@ public final class TidyinFilesModule: Module {
             do { return try self.bookmark.read(segments: segments) }
             catch FolderError.requiresAccess { return ["status": "needs_access"] }
             catch { return ["status": "incomplete"] }
+        }
+
+        AsyncFunction("activeRootId") { () -> String? in
+            try? self.bookmark.activeRootID()
         }
 
         AsyncFunction("observeFile") { (scope: String, path: String) -> [String: Any] in
