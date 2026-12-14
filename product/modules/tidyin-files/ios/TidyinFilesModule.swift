@@ -1,0 +1,147 @@
+import ExpoModulesCore
+import Foundation
+import UIKit
+import UniformTypeIdentifiers
+
+private enum FolderError: Error {
+    case requiresAccess
+    case invalidChild
+    case unavailable
+}
+
+private final class FolderBookmark {
+    private let lock = NSLock()
+    private let manager = FileManager.default
+
+    private func storage() throws -> URL {
+        var folder = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                     appropriateFor: nil, create: true)
+            .appendingPathComponent("managed-root", isDirectory: true)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
+        return folder.appendingPathComponent("root.bookmark")
+    }
+
+    func select(_ url: URL) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
+        defer { url.stopAccessingSecurityScopedResource() }
+        let bookmark = try url.bookmarkData(options: .minimalBookmark,
+                                            includingResourceValuesForKeys: nil, relativeTo: nil)
+        try bookmark.write(to: storage(), options: [.atomic, .completeFileProtection])
+    }
+
+    func read(segments: [String]) throws -> [String: Any] {
+        lock.lock()
+        defer { lock.unlock() }
+        let bookmark: Data
+        do { bookmark = try Data(contentsOf: storage()) }
+        catch CocoaError.fileReadNoSuchFile { return ["status": "unselected"] }
+        var stale = false
+        let root = try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
+        guard !stale, root.startAccessingSecurityScopedResource() else {
+            throw FolderError.requiresAccess
+        }
+        defer { root.stopAccessingSecurityScopedResource() }
+
+        var target = root
+        for segment in segments {
+            guard !segment.isEmpty, segment != ".", segment != "..",
+                  !segment.contains("/"), !segment.contains("\0") else { throw FolderError.invalidChild }
+            target.appendPathComponent(segment, isDirectory: true)
+            let values = try target.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values.isDirectory == true, values.isSymbolicLink == false else {
+                throw FolderError.invalidChild
+            }
+        }
+
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .contentTypeKey]
+        var error: NSError?
+        var listing: Result<[[String: Any]], Error>?
+        NSFileCoordinator().coordinate(readingItemAt: target, options: [], error: &error) { directory in
+            listing = Result {
+                let boundary = root.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+                let resolved = directory.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+                guard resolved.starts(with: boundary) else { throw FolderError.invalidChild }
+                let children = try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))
+                return try children.compactMap { child in
+                    let values = try child.resourceValues(forKeys: keys)
+                    if values.isSymbolicLink == true { return nil }
+                    guard values.isDirectory == true || values.isRegularFile == true else { return nil }
+                    let kind: String
+                    if values.isDirectory == true { kind = "folder" }
+                    else if values.contentType?.conforms(to: .image) == true { kind = "photo" }
+                    else if values.contentType?.conforms(to: .movie) == true { kind = "video" }
+                    else if values.contentType?.conforms(to: .archive) == true { kind = "archive" }
+                    else { kind = "other" }
+                    return ["name": child.lastPathComponent, "kind": kind, "stableIdentity": NSNull()]
+                }
+            }
+        }
+        guard error == nil, let listing else { throw FolderError.unavailable }
+        return ["status": "complete", "label": root.lastPathComponent, "entries": try listing.get()]
+    }
+}
+
+@MainActor
+private final class FolderPicker: NSObject, UIDocumentPickerDelegate {
+    let completion: (URL?) -> Void
+
+    init(completion: @escaping (URL?) -> Void) { self.completion = completion }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        completion(urls.first)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        completion(nil)
+    }
+}
+
+public final class TidyinFilesModule: Module {
+    private let bookmark = FolderBookmark()
+    @MainActor private var selection: FolderPicker?
+
+    public func definition() -> ModuleDefinition {
+        Name("TidyinFiles")
+
+        AsyncFunction("selectRoot") { (promise: Promise) in
+            Task { @MainActor in
+                guard self.selection == nil,
+                      let parent = self.appContext?.utilities?.currentViewController(),
+                      parent.presentedViewController == nil else {
+                    promise.reject("ERR_PICKER_UNAVAILABLE", "The folder picker is unavailable")
+                    return
+                }
+                let controller = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+                let delegate = FolderPicker { [weak self] url in
+                    guard let self else { return }
+                    self.selection = nil
+                    guard let url else {
+                        promise.resolve(false)
+                        return
+                    }
+                    do {
+                        try self.bookmark.select(url)
+                        promise.resolve(true)
+                    } catch {
+                        promise.reject("ERR_ROOT_ACCESS", "The selected folder could not be saved")
+                    }
+                }
+                self.selection = delegate
+                controller.delegate = delegate
+                controller.modalPresentationStyle = .fullScreen
+                parent.present(controller, animated: true)
+            }
+        }
+
+        AsyncFunction("readDirectory") { (segments: [String]) -> [String: Any] in
+            do { return try self.bookmark.read(segments: segments) }
+            catch FolderError.requiresAccess { return ["status": "needs_access"] }
+            catch { return ["status": "incomplete"] }
+        }
+    }
+}
