@@ -50,6 +50,7 @@ jobs:
             -configuration Debug -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/tidyin-derived" build CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee "$RUNNER_TEMP/tidyin-build/xcodebuild.log"
+          cmp ios/tidyin-probe.png "$RUNNER_TEMP/tidyin-derived/Build/Products/Debug-iphoneos/TidyinProbe.app/tidyin-probe.fixture"
 
       - name: Select and boot an iPhone simulator
         if: ${{ inputs.simulator_tests }}
@@ -78,6 +79,7 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/tidyin-results/TidyinProbe.xcresult" \
             -parallel-testing-enabled NO test CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee "$RUNNER_TEMP/tidyin-results/xcodebuild.log"
+          cmp ios/tidyin-probe.png "$RUNNER_TEMP/tidyin-derived/Build/Products/Debug-iphonesimulator/TidyinProbe.app/tidyin-probe.fixture"
 
       - name: Capture the running app
         if: ${{ inputs.simulator_tests }}

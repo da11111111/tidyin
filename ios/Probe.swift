@@ -281,7 +281,7 @@ private func inspect(
             if let importedBytes {
                 bytes = importedBytes
             } else {
-                guard let sample = Bundle.main.url(forResource: "tidyin-probe", withExtension: "png")
+                guard let sample = Bundle.main.url(forResource: "tidyin-probe", withExtension: "fixture")
                     else { return "生成画像がありません" }
                 bytes = try Data(contentsOf: sample)
             }

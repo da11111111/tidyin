@@ -4,7 +4,7 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
-    sources: [Probe.swift, tidyin-probe.png]
+    sources: [Probe.swift, tidyin-probe.fixture]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.tidyin.probe
