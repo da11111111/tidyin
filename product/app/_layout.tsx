@@ -1,25 +1,23 @@
 import { Tabs } from 'expo-router';
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { SQLiteProvider } from 'expo-sqlite';
-import { useColorScheme } from 'react-native';
 
+import { AppearanceProvider } from '../src/appearance';
 import { migrate } from '../src/database';
-import { labels } from '../src/labels';
+import { useLabels } from '../src/labels';
 
 export default function RootLayout() {
-  const theme = useColorScheme() === 'dark' ? DarkTheme : DefaultTheme;
-  const text = labels();
+  const text = useLabels();
 
   return (
     <SQLiteProvider databaseName="tidyin.db" onInit={migrate}>
-      <ThemeProvider value={theme}>
+      <AppearanceProvider>
         <Tabs>
-          <Tabs.Screen name="index" options={{ title: text.library }} />
-          <Tabs.Screen name="favorites" options={{ title: text.favorites }} />
-          <Tabs.Screen name="history" options={{ title: text.history }} />
-          <Tabs.Screen name="settings" options={{ title: text.settings }} />
+          <Tabs.Screen name="index" options={{ title: text.library, tabBarButtonTestID: 'tab.library' }} />
+          <Tabs.Screen name="favorites" options={{ title: text.favorites, tabBarButtonTestID: 'tab.favorites' }} />
+          <Tabs.Screen name="history" options={{ title: text.history, tabBarButtonTestID: 'tab.history' }} />
+          <Tabs.Screen name="settings" options={{ title: text.settings, tabBarButtonTestID: 'tab.settings' }} />
         </Tabs>
-      </ThemeProvider>
+      </AppearanceProvider>
     </SQLiteProvider>
   );
 }

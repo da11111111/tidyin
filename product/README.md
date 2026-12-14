@@ -2,6 +2,8 @@
 
 フェーズ2の製品コード。Expo SDK 58、React Native、TypeScript、Expo Router、SQLiteを使用する。Swiftのファイルアクセス検証アプリは別ディレクトリの `ios/` に残す。
 
-Node.js 22.13以上のNode 22系で `npm ci` を実行する。ローカルの型チェックは `npm run typecheck`、SQLiteマイグレーション試験は `npm test`。フェーズ末にiOS開発ビルドとシミュレータを確認する。
+Node.js 22.13以上のNode 22系で `npm ci` を実行する。ローカル確認は `npm run typecheck`、`npm run lint`、`npm test`。JavaScriptのiOS用バンドルは `npx expo export --platform ios` で確認できる。
 
-現時点は4タブの画面枠、OS連動テーマ、OSの言語に応じた日本語・英語表示、設定テーブルの初期化を実装。WindowsでのSQLite試験は生成したインメモリDBを使用し、iOSのネイティブ動作は別途確認する。
+4タブの画面枠、システム・ホワイト・ダークの切替と保存、OSの言語に応じた日本語・英語表示、設定テーブルの初期化を実装。WindowsでのSQLite試験は生成したインメモリDBを使用する。
+
+フェーズ末は `develop` で `ios-build.yml` を `simulator_tests=true` で手動実行する。既定の対象は製品アプリ。iOS向けDebugコンパイルとJS同梱版のシミュレータ試験を実行し、4タブとテーマの再起動後の復元を確認する。検証アプリ単体を扱うときは `target=probe` を選ぶ。署名とiPhone実機はフェーズ7末に確認する。

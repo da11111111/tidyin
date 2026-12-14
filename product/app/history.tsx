@@ -1,6 +1,6 @@
 import { TabPage } from '../src/TabPage';
-import { labels } from '../src/labels';
+import { useLabels } from '../src/labels';
 
 export default function Screen() {
-  return <TabPage title={labels().history} />;
+  return <TabPage title={useLabels().history} testID="screen.history" />;
 }

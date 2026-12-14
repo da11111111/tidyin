@@ -2,14 +2,15 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { migrate } from '../src/database.ts';
+import { migrate, readTheme, saveTheme } from '../src/database.ts';
 
 function openFixture(t) {
   const sqlite = new DatabaseSync(':memory:');
   t.after(() => sqlite.close());
   const query = {
     execAsync: async (sql) => sqlite.exec(sql),
-    getFirstAsync: async (sql) => sqlite.prepare(sql).get(),
+    getFirstAsync: async (sql, ...parameters) => sqlite.prepare(sql).get(...parameters),
+    runAsync: async (sql, ...parameters) => sqlite.prepare(sql).run(...parameters),
   };
   const db = {
     ...query,
@@ -43,4 +44,25 @@ test('leaves a future schema version unchanged', async (t) => {
   await assert.rejects(migrate(db), /Unsupported tidyin database version/);
   assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 2);
   assert.equal(sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'settings'").get(), undefined);
+});
+
+test('stores each choice and defaults to system on a new database', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  assert.equal(await readTheme(db), 'system');
+  for (const choice of ['dark', 'light', 'system']) {
+    await saveTheme(db, choice);
+    assert.equal(await readTheme(db), choice);
+  }
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM settings WHERE key = 'theme'").get().count, 1);
+});
+
+test('falls back for malformed or unknown stored theme values', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  await saveTheme(db, 'dark');
+  for (const value of ['{', '"ultraviolet"', 'null']) {
+    sqlite.prepare("UPDATE settings SET value_json = ? WHERE key = 'theme'").run(value);
+    assert.equal(await readTheme(db), 'system');
+  }
 });
