@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import ExpoModulesCore
 import Foundation
 import UIKit
@@ -72,6 +73,8 @@ private final class FolderBookmark {
                 let resolved = directory.resolvingSymlinksInPath().standardizedFileURL.pathComponents
                 guard resolved.starts(with: boundary) else { throw FolderError.invalidChild }
                 let children = try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))
+                let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                defer { if descriptor >= 0 { close(descriptor) } }
                 return try children.compactMap { child in
                     let values = try child.resourceValues(forKeys: keys)
                     if values.isSymbolicLink == true { return nil }
@@ -82,7 +85,9 @@ private final class FolderBookmark {
                     else if values.contentType?.conforms(to: .movie) == true { kind = "video" }
                     else if values.contentType?.conforms(to: .archive) == true { kind = "archive" }
                     else { kind = "other" }
-                    return ["name": child.lastPathComponent, "kind": kind, "stableIdentity": NSNull()]
+                    let identity = ExclusiveMove.indexIdentity(directory: descriptor, name: child.lastPathComponent)
+                    return ["name": child.lastPathComponent, "kind": kind,
+                            "stableIdentity": identity.map { $0 as Any } ?? NSNull()]
                 }
             }
         }

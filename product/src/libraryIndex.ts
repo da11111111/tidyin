@@ -1,0 +1,115 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+import { applyDirectoryScan } from './directoryIndex';
+import { recordMovePlan } from './operationJournal';
+import { moveExclusive, observeFile, type DirectoryListing } from './rootFiles';
+import { runFileMove } from './runFileMove';
+
+type CompleteListing = Extract<DirectoryListing, { status: 'complete' }>;
+
+export async function checkInterruptedMoves(db: SQLiteDatabase, rootId: string): Promise<boolean> {
+  const pending = await db.getAllAsync<{ operation: string; item: string }>(
+    `SELECT operation.id AS operation, task.id AS item FROM operation_items AS task
+     JOIN operations AS operation ON operation.id = task.operation_id
+     WHERE operation.root_id = ? AND operation.kind = 'move'
+        AND task.state IN ('running', 'destination_verified', 'source_removed', 'needs_recovery')
+     ORDER BY operation.created_at, task."order";`,
+    rootId,
+  );
+  let clear = true;
+  for (const entry of pending) {
+    if (await runFileMove(db, entry, { observeFile, moveExclusive }) !== 'committed') clear = false;
+  }
+  return clear;
+}
+
+async function id(db: SQLiteDatabase): Promise<string> {
+  const result = await db.getFirstAsync<{ id: string }>('SELECT lower(hex(randomblob(16))) AS id;');
+  if (!result) throw new Error('Unable to create an index identifier');
+  return result.id;
+}
+
+export async function indexListing(
+  db: SQLiteDatabase,
+  listing: CompleteListing,
+  path: readonly string[],
+): Promise<boolean> {
+  if (listing.entries.some(({ stableIdentity }) => !stableIdentity)) return false;
+  const now = Date.now();
+  await db.runAsync(
+    `INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+     VALUES (?, ?, 'ios-files', ?, 'accessible', ?)
+     ON CONFLICT(id) DO UPDATE SET label = excluded.label, access_state = 'accessible';`,
+    listing.rootId, listing.rootId, listing.label, now,
+  );
+  let parentId: string | null = null;
+  if (path.length) {
+    const parent = await db.getFirstAsync<{ id: string }>(
+      "SELECT id FROM items WHERE root_id = ? AND relative_path = ? AND kind = 'folder' AND state = 'active';",
+      listing.rootId, path.join('/'),
+    );
+    if (!parent) return false;
+    parentId = parent.id;
+  }
+  // Generate IDs before the transaction on the parent connection, avoiding nested DB work.
+  const seeds = await db.getAllAsync<{ id: string }>(
+    `WITH RECURSIVE ids(n) AS (
+       SELECT 1 WHERE ? > 0 UNION ALL SELECT n + 1 FROM ids WHERE n < ?
+     ) SELECT lower(hex(randomblob(16))) AS id FROM ids;`,
+    listing.entries.length, listing.entries.length,
+  );
+  let next = 0;
+  const result = await applyDirectoryScan(
+    db, { rootId: listing.rootId, parentId }, { complete: true, entries: listing.entries },
+    { now, createId: () => {
+      const entry = seeds[next++];
+      if (!entry) throw new Error('Unable to create an index identifier');
+      return entry.id;
+    } },
+  );
+  return result.status === 'applied';
+}
+
+export async function moveIndexedFile(
+  db: SQLiteDatabase,
+  input: {
+    rootId: string;
+    path: readonly string[];
+    destinationPath: readonly string[];
+    name: string;
+    nextName: string;
+    expectedIdentity: string;
+  },
+): Promise<'committed' | 'blocked' | 'pending'> {
+  const { rootId, path, destinationPath, name, nextName, expectedIdentity } = input;
+  if (!nextName || nextName === '.' || nextName === '..' || /[\/\u0000]/.test(nextName)) {
+    return 'blocked';
+  }
+  const source = [...path, name].join('/');
+  const destination = [...destinationPath, nextName].join('/');
+  if (source === destination) return 'blocked';
+  const indexed = await db.getFirstAsync<{ id: string; provider_id: string | null }>(
+    "SELECT id, provider_id FROM items WHERE root_id = ? AND relative_path = ? AND kind <> 'folder' AND state = 'active';",
+    rootId, source,
+  );
+  if (!indexed?.provider_id || indexed.provider_id !== expectedIdentity) return 'blocked';
+  if (destinationPath.length > 0) {
+    const parent = await db.getFirstAsync<{ id: string }>(
+      "SELECT id FROM items WHERE root_id = ? AND relative_path = ? AND kind = 'folder' AND state = 'active';",
+      rootId, destinationPath.join('/'),
+    );
+    if (!parent) return 'blocked';
+  }
+  const before = await observeFile(rootId, source);
+  const target = await observeFile(rootId, destination);
+  if (before.state !== 'present' || before.fingerprint !== indexed.provider_id || target.state !== 'absent') {
+    return 'blocked';
+  }
+  const operation = await id(db);
+  const item = await id(db);
+  await recordMovePlan(db, {
+    id: operation, rootId, now: Date.now(),
+    items: [{ id: item, itemId: indexed.id, source, destination, fingerprint: before.fingerprint }],
+  });
+  return runFileMove(db, { operation, item }, { observeFile, moveExclusive });
+}

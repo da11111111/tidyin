@@ -11,6 +11,9 @@ const strings = {
     chooseFolderHint: 'iPhoneの「ファイル」からフォルダを選択してください。',
     folderAccess: 'アクセス権を更新するにはフォルダを選び直してください。',
     folderUnavailable: 'フォルダを読み込めませんでした。接続や権限を確認してください。',
+    rename: '名前を変更', move: '移動', moveHere: 'このフォルダへ移動', cancel: 'キャンセル',
+    renameBlocked: '操作できません。同名の項目やファイルの状態を確認してください。',
+    renamePending: '操作結果を確定できません。元のファイルと移動先を確認してください。',
   },
   en: {
     library: 'Library', favorites: 'Favorites', history: 'Playback History', settings: 'Settings',
@@ -22,6 +25,9 @@ const strings = {
     chooseFolderHint: 'Choose a folder from Files.',
     folderAccess: 'Choose the folder again to restore access.',
     folderUnavailable: 'The folder could not be read. Check the connection and access.',
+    rename: 'Rename', move: 'Move', moveHere: 'Move to this folder', cancel: 'Cancel',
+    renameBlocked: 'Could not complete the operation. Check for an existing name or a changed file.',
+    renamePending: 'The result is pending. Check the original and destination files.',
   },
 };
 

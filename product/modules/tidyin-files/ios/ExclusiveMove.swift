@@ -57,14 +57,17 @@ enum FileEvidence {
 }
 
 enum ExclusiveMove {
-    private static func observe(directory: Int32, name: String) -> FileEvidence {
+    private static func observe(directory: Int32, name: String, includeFolders: Bool = false) -> FileEvidence {
         var info = stat()
         guard fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
             return errno == ENOENT ? .absent : .unknown
         }
         let kind = Int32(info.st_mode) & Int32(S_IFMT)
-        // Renaming is enabled for regular files first. No symlink or directory writes here.
+        if includeFolders, kind == Int32(S_IFDIR), info.st_ino != 0, info.st_birthtimespec.tv_sec > 0 {
+            return .present("folder:\(info.st_dev):\(info.st_ino):\(info.st_birthtimespec.tv_sec):\(info.st_birthtimespec.tv_nsec)")
+        }
         guard kind == Int32(S_IFREG) else { return .present(nil) }
+        guard info.st_ino != 0, info.st_birthtimespec.tv_sec > 0 else { return .present(nil) }
         let fingerprint = [
             String(info.st_dev), String(info.st_ino), String(info.st_size),
             String(info.st_birthtimespec.tv_sec), String(info.st_birthtimespec.tv_nsec),
@@ -77,6 +80,13 @@ enum ExclusiveMove {
         guard let directory = try? address.openParent(in: root) else { return .unknown }
         defer { close(directory) }
         return observe(directory: directory, name: address.name)
+    }
+
+    static func indexIdentity(directory: Int32, name: String) -> String? {
+        guard directory >= 0, case .present(let fingerprint) = observe(
+            directory: directory, name: name, includeFolders: true
+        ) else { return nil }
+        return fingerprint
     }
 
     static func move(root: URL, source: RelativeFileAddress,
