@@ -57,7 +57,78 @@ private func importFixture(_ source: URL) -> String {
     return inspect(nil, create: true, advance: false, importedBytes: bytes)
 }
 
-private func inspect(_ selected: URL?, create: Bool, advance: Bool, importedBytes: Data? = nil) -> String {
+private struct ExternalCopy: Codable {
+    let bookmark: Data
+    let verified: Bool
+
+    func save(to journal: URL) throws {
+        try JSONEncoder().encode(self).write(to: journal, options: [.atomic, .completeFileProtection])
+    }
+}
+
+private func checkExternalCopy(_ journal: URL) throws -> String {
+    let entry = try JSONDecoder().decode(ExternalCopy.self, from: Data(contentsOf: journal))
+    var stale = false
+    let folder = try URL(resolvingBookmarkData: entry.bookmark, bookmarkDataIsStale: &stale)
+    guard !stale, folder.startAccessingSecurityScopedResource() else {
+        return "コピー先のアクセスを確認できません"
+    }
+    defer { folder.stopAccessingSecurityScopedResource() }
+    var error: NSError?
+    var verified = false
+    NSFileCoordinator().coordinate(readingItemAt: folder, options: [], error: &error) { destination in
+        verified = (try? verifyFixture(at: destination.appendingPathComponent("tidyin-export.png")))
+            == "生成画像と一致"
+    }
+    guard error == nil, verified else { return "コピー先の照合結果を保留" }
+    if !entry.verified { try ExternalCopy(bookmark: entry.bookmark, verified: true).save(to: journal) }
+    return "コピー先の照合完了。元ファイルは保持済み"
+}
+
+private func copyOutsideRoot(source: URL, target: URL, journal: URL) throws -> String {
+    do {
+        let entry = try JSONDecoder().decode(ExternalCopy.self, from: Data(contentsOf: journal))
+        if !entry.verified { return "先に前回のコピー先を再照合してください" }
+    } catch CocoaError.fileReadNoSuchFile {}
+    guard target.startAccessingSecurityScopedResource() else { return "コピー先の再選択が必要" }
+    defer { target.stopAccessingSecurityScopedResource() }
+
+    var sourceError: NSError?
+    var bytes: Data?
+    NSFileCoordinator().coordinate(readingItemAt: source, options: [], error: &sourceError) { url in
+        bytes = try? readFixture(at: url)
+    }
+    guard sourceError == nil, let bytes, compare(bytes) == "生成画像と一致" else {
+        return "コピー元の照合に失敗"
+    }
+
+    let bookmark = try target.bookmarkData(options: .minimalBookmark,
+        includingResourceValuesForKeys: nil, relativeTo: nil)
+    var destinationError: NSError?
+    var message = "コピー先の照合結果を保留"
+    NSFileCoordinator().coordinate(writingItemAt: target, options: [], error: &destinationError) { folder in
+        do {
+            guard try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty else {
+                message = "空の検証フォルダを選択してください。書込なし"
+                return
+            }
+            try ExternalCopy(bookmark: bookmark, verified: false).save(to: journal)
+            let destination = folder.appendingPathComponent("tidyin-export.png")
+            try bytes.write(to: destination, options: .withoutOverwriting)
+            guard try verifyFixture(at: destination) == "生成画像と一致" else { return }
+            try ExternalCopy(bookmark: bookmark, verified: true).save(to: journal)
+            message = "コピー先の照合完了。元ファイルは保持済み"
+        } catch {
+            message = "コピー結果を保留。既存ファイルは標準ファイルアプリで確認してください"
+        }
+    }
+    return destinationError == nil ? message : "コピー先のプロバイダ応答保留"
+}
+
+private func inspect(
+    _ selected: URL?, create: Bool, advance: Bool, importedBytes: Data? = nil,
+    exportTo: URL? = nil, recheckExport: Bool = false
+) -> String {
     accessLock.lock()
     defer { accessLock.unlock() }
     do {
@@ -123,6 +194,28 @@ private func inspect(_ selected: URL?, create: Bool, advance: Bool, importedByte
                 }
             }
             return routes[stage].reduce(folder) { $0.appendingPathComponent($1) }
+        }
+
+        if recheckExport || exportTo != nil {
+            let support = storage.appendingPathComponent("external-copy", isDirectory: true)
+            try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+            var excluded = URLResourceValues()
+            excluded.isExcludedFromBackup = true
+            var directory = support
+            try directory.setResourceValues(excluded)
+            let copyJournal = support.appendingPathComponent(key + ".json")
+            if recheckExport {
+                do { return try checkExternalCopy(copyJournal) }
+                catch CocoaError.fileReadNoSuchFile { return "未記録のためコピー先を照合できません" }
+            }
+            if let exportTo {
+                guard !interrupted, state == verified else {
+                    return "このフォルダで生成・照合済みの画像が必要です"
+                }
+                return try copyOutsideRoot(
+                    source: fixtureURL(root, step), target: exportTo, journal: copyJournal
+                )
+            }
         }
 
         var message = "照合保留"
@@ -227,18 +320,25 @@ private func inspect(_ selected: URL?, create: Bool, advance: Bool, importedByte
 struct Probe: App {
     @State private var picking = false
     @State private var pickingSource = false
+    @State private var pickingExport = false
     @State private var photo: PhotosPickerItem?
     @State private var status = "待機"
     @State private var confirming = false
     @State private var confirmingMove = false
     @State private var busy = false
 
-    @MainActor private func check(_ root: URL? = nil, create: Bool = false, advance: Bool = false) {
+    @MainActor private func check(
+        _ root: URL? = nil, create: Bool = false, advance: Bool = false,
+        exportTo: URL? = nil, recheckExport: Bool = false
+    ) {
         guard !busy else { return }
         busy = true
         status = "照合中"
         Task {
-            status = await Task.detached { inspect(root, create: create, advance: advance) }.value
+            status = await Task.detached {
+                inspect(root, create: create, advance: advance,
+                        exportTo: exportTo, recheckExport: recheckExport)
+            }.value
             busy = false
         }
     }
@@ -276,6 +376,12 @@ struct Probe: App {
                             busy = false
                         }
                     }
+                Button("生成PNGを別の空フォルダへコピー") { pickingExport = true }
+                    .fileImporter(isPresented: $pickingExport, allowedContentTypes: [.folder]) { result in
+                        guard case .success(let folder) = result else { return }
+                        check(exportTo: folder)
+                    }
+                Button("前回のコピー先を再照合") { check(recheckExport: true) }
                 PhotosPicker("写真から生成画像を照合", selection: $photo,
                              matching: .images, preferredItemEncoding: .current)
                 Text(status)
