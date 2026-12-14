@@ -12,6 +12,7 @@ type RootFilesModule = {
   readDirectory: (segments: readonly string[]) => Promise<DirectoryListing>;
   observeFile: (rootId: string, path: string) => Promise<FileObservation>;
   moveExclusive: (rootId: string, source: string, destination: string, fingerprint: string) => Promise<void>;
+  createFolder: (rootId: string, path: string) => Promise<void>;
 };
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
@@ -31,4 +32,9 @@ export function observeFile(rootId: string, path: string): Promise<FileObservati
 export async function moveExclusive(rootId: string, address: { source: string; destination: string; fingerprint: string }) {
   if (!rootFiles) throw new Error('The native file module is unavailable');
   await rootFiles.moveExclusive(rootId, address.source, address.destination, address.fingerprint);
+}
+
+export async function createFolder(rootId: string, path: string): Promise<void> {
+  if (!rootFiles) throw new Error('The native file module is unavailable');
+  await rootFiles.createFolder(rootId, path);
 }

@@ -5,6 +5,8 @@ export type ScannedEntry = {
   kind: FileKind;
   // Supply this only when the adapter can attest the identity is stable within the selected root.
   stableIdentity: string | null;
+  modifiedAt?: number | null;
+  sizeBytes?: number | null;
 };
 
 export type PreviousEntry = ScannedEntry & {

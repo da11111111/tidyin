@@ -1,0 +1,33 @@
+import type { FileKind, ScannedEntry } from './scanPlan';
+
+export type SortField = 'name' | 'modifiedAt' | 'sizeBytes';
+export type ListingOrder = { field: SortField; descending: boolean; foldersFirst: boolean };
+
+const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const normalized = (text: string) => text.normalize('NFKC').toLocaleLowerCase();
+
+export function listVisible(
+  entries: readonly ScannedEntry[],
+  query: string,
+  order: ListingOrder,
+  filter: FileKind | 'all',
+): ScannedEntry[] {
+  const term = normalized(query.trim());
+  return entries.filter((item) => (filter === 'all' || item.kind === filter)
+    && normalized(item.name).includes(term))
+    .sort((a, b) => {
+      if (order.foldersFirst) {
+        const folders = Number(b.kind === 'folder') - Number(a.kind === 'folder');
+        if (folders) return folders;
+      }
+      const nameOrder = names.compare(a.name, b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+      const direction = order.descending ? -1 : 1;
+      if (order.field === 'name') return direction * nameOrder;
+      const left = a[order.field];
+      const right = b[order.field];
+      if (left == null || right == null) {
+        return Number(left == null) - Number(right == null) || nameOrder;
+      }
+      return direction * (left - right) || nameOrder;
+    });
+}

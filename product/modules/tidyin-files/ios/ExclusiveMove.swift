@@ -79,7 +79,7 @@ enum ExclusiveMove {
     static func observe(root: URL, address: RelativeFileAddress) -> FileEvidence {
         guard let directory = try? address.openParent(in: root) else { return .unknown }
         defer { close(directory) }
-        return observe(directory: directory, name: address.name)
+        return observe(directory: directory, name: address.name, includeFolders: true)
     }
 
     static func indexIdentity(directory: Int32, name: String) -> String? {
@@ -89,9 +89,22 @@ enum ExclusiveMove {
         return fingerprint
     }
 
+    static func createFolder(root: URL, address: RelativeFileAddress) throws {
+        let parent = address.url(in: root).deletingLastPathComponent()
+        var error: NSError?
+        var created = false
+        NSFileCoordinator().coordinate(writingItemAt: parent, options: [], error: &error) { coordinated in
+            guard coordinated.standardizedFileURL == parent.standardizedFileURL,
+                  let fd = try? address.openParent(in: root) else { return }
+            defer { close(fd) }
+            created = mkdirat(fd, address.name, mode_t(0o700)) == 0
+        }
+        guard error == nil, created else { throw ExclusiveMoveError.unavailable }
+    }
+
     static func move(root: URL, source: RelativeFileAddress,
                      destination: RelativeFileAddress, expected: String) throws {
-        guard !expected.isEmpty, source.segments != destination.segments else {
+        guard !expected.isEmpty, !destination.segments.starts(with: source.segments) else {
             throw ExclusiveMoveError.invalidPath
         }
         let sourceURL = source.url(in: root)
@@ -112,7 +125,7 @@ enum ExclusiveMove {
                 defer { close(from) }
                 let to = try destination.openParent(in: root)
                 defer { close(to) }
-                guard case .present(let seen) = observe(directory: from, name: source.name),
+                guard case .present(let seen) = observe(directory: from, name: source.name, includeFolders: true),
                       seen == expected else { throw ExclusiveMoveError.sourceChanged }
                 guard case .absent = observe(directory: to, name: destination.name) else {
                     throw ExclusiveMoveError.unavailable

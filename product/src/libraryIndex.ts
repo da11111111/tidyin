@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { applyDirectoryScan } from './directoryIndex';
 import { recordMovePlan } from './operationJournal';
-import { moveExclusive, observeFile, type DirectoryListing } from './rootFiles';
+import { createFolder, moveExclusive, observeFile, type DirectoryListing } from './rootFiles';
 import { runFileMove } from './runFileMove';
 
 type CompleteListing = Extract<DirectoryListing, { status: 'complete' }>;
@@ -27,6 +27,52 @@ async function id(db: SQLiteDatabase): Promise<string> {
   const result = await db.getFirstAsync<{ id: string }>('SELECT lower(hex(randomblob(16))) AS id;');
   if (!result) throw new Error('Unable to create an index identifier');
   return result.id;
+}
+
+function validName(name: string): boolean {
+  return !!name && name !== '.' && name !== '..' && !/[\/\u0000]/.test(name);
+}
+
+export async function createIndexedFolder(
+  db: SQLiteDatabase,
+  rootId: string,
+  path: readonly string[],
+  name: string,
+): Promise<'committed' | 'blocked' | 'pending'> {
+  if (!validName(name)) return 'blocked';
+  const destination = [...path, name].join('/');
+  if ((await observeFile(rootId, destination)).state !== 'absent') return 'blocked';
+  const operation = await id(db);
+  const item = await id(db);
+  const startedAt = Date.now();
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    const root = await tx.getFirstAsync("SELECT id FROM roots WHERE id = ? AND access_state = 'accessible';", rootId);
+    if (!root) throw new Error('The selected root is unavailable');
+    await tx.runAsync(
+      `INSERT INTO operations (id, root_id, kind, state, created_at, updated_at)
+       VALUES (?, ?, 'create_folder', 'running', ?, ?);`,
+      operation, rootId, startedAt, startedAt,
+    );
+    await tx.runAsync(
+      `INSERT INTO operation_items (id, operation_id, "order", source_locator, destination_locator, state)
+       VALUES (?, ?, 1, '', ?, 'running');`,
+      item, operation, destination,
+    );
+  });
+  let verified = false;
+  try {
+    await createFolder(rootId, destination);
+    const evidence = await observeFile(rootId, destination);
+    verified = evidence.state === 'present' && evidence.fingerprint?.startsWith('folder:') === true;
+  } catch {
+    // A provider may have created the directory before returning an error. Do not retry automatically.
+  }
+  const state = verified ? 'committed' : 'needs_recovery';
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    await tx.runAsync('UPDATE operation_items SET state = ?, verified = ? WHERE id = ?;', state, Number(verified), item);
+    await tx.runAsync('UPDATE operations SET state = ?, updated_at = ? WHERE id = ?;', state, Date.now(), operation);
+  });
+  return verified ? 'committed' : 'pending';
 }
 
 export async function indexListing(
@@ -82,14 +128,14 @@ export async function moveIndexedFile(
   },
 ): Promise<'committed' | 'blocked' | 'pending'> {
   const { rootId, path, destinationPath, name, nextName, expectedIdentity } = input;
-  if (!nextName || nextName === '.' || nextName === '..' || /[\/\u0000]/.test(nextName)) {
+  if (!validName(nextName)) {
     return 'blocked';
   }
   const source = [...path, name].join('/');
   const destination = [...destinationPath, nextName].join('/');
-  if (source === destination) return 'blocked';
+  if (source === destination || destination.startsWith(source + '/')) return 'blocked';
   const indexed = await db.getFirstAsync<{ id: string; provider_id: string | null }>(
-    "SELECT id, provider_id FROM items WHERE root_id = ? AND relative_path = ? AND kind <> 'folder' AND state = 'active';",
+    "SELECT id, provider_id FROM items WHERE root_id = ? AND relative_path = ? AND state = 'active';",
     rootId, source,
   );
   if (!indexed?.provider_id || indexed.provider_id !== expectedIdentity) return 'blocked';

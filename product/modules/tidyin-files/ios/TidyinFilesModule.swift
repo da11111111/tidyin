@@ -64,7 +64,8 @@ private final class FolderBookmark {
             }
         }
 
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .contentTypeKey]
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey,
+                                         .contentTypeKey, .contentModificationDateKey, .fileSizeKey]
         var error: NSError?
         var listing: Result<[[String: Any]], Error>?
         NSFileCoordinator().coordinate(readingItemAt: target, options: [], error: &error) { directory in
@@ -86,8 +87,13 @@ private final class FolderBookmark {
                     else if values.contentType?.conforms(to: .archive) == true { kind = "archive" }
                     else { kind = "other" }
                     let identity = ExclusiveMove.indexIdentity(directory: descriptor, name: child.lastPathComponent)
-                    return ["name": child.lastPathComponent, "kind": kind,
-                            "stableIdentity": identity.map { $0 as Any } ?? NSNull()]
+                    var entry: [String: Any] = ["name": child.lastPathComponent, "kind": kind,
+                                                "stableIdentity": identity.map { $0 as Any } ?? NSNull()]
+                    if let date = values.contentModificationDate {
+                        entry["modifiedAt"] = (date.timeIntervalSince1970 * 1000).rounded()
+                    }
+                    if values.isRegularFile == true, let size = values.fileSize { entry["sizeBytes"] = size }
+                    return entry
                 }
             }
         }
@@ -183,6 +189,13 @@ public final class TidyinFilesModule: Module {
             let to = try RelativeFileAddress(destination)
             try self.bookmark.withSelectedRoot(matching: scope) {
                 try ExclusiveMove.move(root: $0, source: from, destination: to, expected: expected)
+            }
+        }
+
+        AsyncFunction("createFolder") { (scope: String, path: String) in
+            let address = try RelativeFileAddress(path)
+            try self.bookmark.withSelectedRoot(matching: scope) {
+                try ExclusiveMove.createFolder(root: $0, address: address)
             }
         }
     }

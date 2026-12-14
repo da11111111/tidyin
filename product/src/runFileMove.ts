@@ -6,6 +6,7 @@ import { advanceJournalItem, type ItemState } from './operationJournal.ts';
 type SavedMove = {
   rootId: string;
   itemId: string;
+  kind: string;
   source: string;
   destination: string;
   fingerprint: string | null;
@@ -23,17 +24,18 @@ export async function runFileMove(
   files: FilePort,
 ): Promise<'blocked' | 'pending' | 'committed'> {
   const saved = await db.getFirstAsync<SavedMove>(
-    `SELECT operation.root_id AS rootId, task.item_id AS itemId,
+    `SELECT operation.root_id AS rootId, task.item_id AS itemId, indexed.kind AS kind,
       task.source_locator AS source, task.destination_locator AS destination,
       task.expected_fingerprint AS fingerprint, task.state AS state
      FROM operation_items AS task JOIN operations AS operation ON task.operation_id = operation.id
      JOIN items AS indexed ON task.item_id = indexed.id AND indexed.root_id = operation.root_id
-     WHERE operation.id = ? AND task.id = ? AND operation.kind = 'move' AND indexed.kind <> 'folder';`,
+     WHERE operation.id = ? AND task.id = ? AND operation.kind = 'move';`,
     ids.operation, ids.item,
   );
   if (!saved?.fingerprint) return 'blocked';
   if (saved.state === 'committed') return 'committed';
   const address = { source: saved.source, destination: saved.destination, fingerprint: saved.fingerprint };
+  if (address.destination.startsWith(address.source + '/')) return 'blocked';
   const ports = {
     inspect: (path: string) => files.observeFile(saved.rootId, path),
     moveExclusive: () => files.moveExclusive(saved.rootId, address),
@@ -61,7 +63,7 @@ export async function runFileMove(
         }
         const indexChange = await tx.runAsync(
           `UPDATE items SET parent_id = ?, name = ?, relative_path = ?
-           WHERE id = ? AND root_id = ? AND relative_path = ? AND state = 'active' AND kind <> 'folder'
+           WHERE id = ? AND root_id = ? AND relative_path = ? AND state = 'active'
              AND NOT EXISTS (
                SELECT 1 FROM items WHERE root_id = ? AND relative_path = ? AND state = 'active'
              );`,
@@ -69,6 +71,32 @@ export async function runFileMove(
           saved.rootId, address.destination,
         );
         if (indexChange.changes !== 1) return;
+        if (saved.kind === 'folder') {
+          const prefix = address.source + '/';
+          const layout = await tx.getFirstAsync<{ invalid: number }>(
+            `WITH RECURSIVE descendants(id) AS (
+               SELECT id FROM items WHERE parent_id = ? AND root_id = ? AND state <> 'trashed'
+               UNION
+               SELECT child.id FROM items AS child JOIN descendants ON child.parent_id = descendants.id
+               WHERE child.root_id = ? AND child.state <> 'trashed'
+             )
+             SELECT COUNT(*) AS invalid FROM items WHERE id IN (SELECT id FROM descendants)
+             AND substr(relative_path, 1, length(?)) <> ?;`,
+            saved.itemId, saved.rootId, saved.rootId, prefix, prefix,
+          );
+          if (!layout || layout.invalid) throw new Error('The indexed folder structure changed during the move');
+          await tx.runAsync(
+            `WITH RECURSIVE descendants(id) AS (
+               SELECT id FROM items WHERE parent_id = ? AND root_id = ? AND state <> 'trashed'
+               UNION
+               SELECT child.id FROM items AS child JOIN descendants ON child.parent_id = descendants.id
+               WHERE child.root_id = ? AND child.state <> 'trashed'
+             )
+             UPDATE items SET relative_path = ? || substr(relative_path, length(?) + 1)
+             WHERE id IN (SELECT id FROM descendants);`,
+            saved.itemId, saved.rootId, saved.rootId, address.destination, address.source,
+          );
+        }
         await tx.runAsync(
           "UPDATE operation_items SET state = 'committed' WHERE operation_id = ? AND id = ?;",
           ids.operation, ids.item,

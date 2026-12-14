@@ -191,3 +191,29 @@ test('a confirmed file move commits the index and journal together while keeping
   assert.deepEqual({ ...row }, { parent_id: 'folder', relative_path: 'photos/b.jpg', added_at: 1 });
   assert.equal(sqlite.prepare("SELECT state FROM operations WHERE id = 'op';").get().state, 'committed');
 });
+
+test('moving a folder updates child paths while retaining their IDs and parent relationships', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);
+    INSERT INTO items (id, root_id, parent_id, kind, name, relative_path, added_at, state, scan_generation)
+    VALUES ('folder', 'root', NULL, 'folder', 'old', 'old', 1, 'active', 1),
+           ('child', 'root', 'folder', 'photo', '字.jpg', 'old/字.jpg', 1, 'active', 1);
+  `);
+  const ids = { operation: 'op', item: 'step' };
+  await recordMovePlan(db, {
+    id: ids.operation, rootId: 'root', now: 1,
+    items: [{ id: ids.item, itemId: 'folder', source: 'old', destination: 'renamed', fingerprint: 'folder-id' }],
+  });
+  let visible = 'old';
+  const files = {
+    observeFile: async (_root, path) => path === visible
+      ? { state: 'present', fingerprint: 'folder-id' } : { state: 'absent' },
+    moveExclusive: async (_root, address) => { visible = address.destination; },
+  };
+  assert.equal(await runFileMove(db, ids, files), 'committed');
+  const child = sqlite.prepare("SELECT parent_id, relative_path FROM items WHERE id = 'child';").get();
+  assert.deepEqual({ ...child }, { parent_id: 'folder', relative_path: 'renamed/字.jpg' });
+});
