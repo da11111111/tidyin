@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "tidyin",
+    "slug": "tidyin",
+    "scheme": "tidyin",
+    "platforms": [
+      "ios"
+    ],
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "local.tidyin.app",
+      "supportsTablet": true
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-localization"
+    ]
+  }
+}
