@@ -63,28 +63,51 @@ private func inspect(_ selected: URL?, create: Bool, advance: Bool, importedByte
     do {
         let storage = try FileManager.default.url(for: .applicationSupportDirectory,
             in: .userDomainMask, appropriateFor: nil, create: true)
-        var token = storage.appendingPathComponent("probe.bookmark")
         let root: URL
-        if let selected {
-            root = selected
+        let key: String
+        let requiresSecurityScope: Bool
+        #if DEBUG
+        let testID = ProcessInfo.processInfo.environment["TIDYIN_TEST_FIXTURE_ID"].flatMap(UUID.init(uuidString:))
+        #else
+        let testID: UUID? = nil
+        #endif
+        if let testID, selected == nil {
+            root = storage.appendingPathComponent("ui-test-" + testID.uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            requiresSecurityScope = false
+            key = "test-" + testID.uuidString
         } else {
-            var stale = false
-            root = try URL(resolvingBookmarkData: Data(contentsOf: token),
-                           bookmarkDataIsStale: &stale)
-            if stale { return "再選択が必要" }
+            var token = storage.appendingPathComponent("probe.bookmark")
+            let bookmark: Data
+            if let selected {
+                root = selected
+            } else {
+                var stale = false
+                root = try URL(resolvingBookmarkData: Data(contentsOf: token), bookmarkDataIsStale: &stale)
+                if stale { return "再選択が必要" }
+            }
+            guard root.startAccessingSecurityScopedResource() else { return "再許可が必要" }
+            do {
+                if selected != nil {
+                    let saved = try root.bookmarkData(options: .minimalBookmark,
+                    includingResourceValuesForKeys: nil, relativeTo: nil)
+                    try saved.write(to: token, options: [.atomic, .completeFileProtection])
+                    var values = URLResourceValues()
+                    values.isExcludedFromBackup = true
+                    try token.setResourceValues(values)
+                    bookmark = saved
+                } else {
+                    bookmark = try Data(contentsOf: token)
+                }
+            } catch {
+                root.stopAccessingSecurityScopedResource()
+                throw error
+            }
+            requiresSecurityScope = true
+            key = SHA256.hash(data: bookmark).map { String(format: "%02x", $0) }.joined()
         }
-        guard root.startAccessingSecurityScopedResource() else { return "再許可が必要" }
-        defer { root.stopAccessingSecurityScopedResource() }
-        if selected != nil {
-            let bookmark = try root.bookmarkData(options: .minimalBookmark,
-                includingResourceValuesForKeys: nil, relativeTo: nil)
-            try bookmark.write(to: token, options: [.atomic, .completeFileProtection])
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try token.setResourceValues(values)
-        }
+        defer { if requiresSecurityScope { root.stopAccessingSecurityScopedResource() } }
         var error: NSError?
-        let key = SHA256.hash(data: try Data(contentsOf: token)).map { String(format: "%02x", $0) }.joined()
         let journal = storage.appendingPathComponent("fixture-state-" + key)
         let pending = Data(("pending-" + key).utf8)
         let verified = Data(("verified-" + key).utf8)
@@ -251,12 +274,14 @@ struct Probe: App {
                 Button("保存した権限で照合") { check() }
                     .accessibilityIdentifier("probe.verify-folder")
                 Button("空の検証フォルダに生成画像を作成") { confirming = true }
+                    .accessibilityIdentifier("probe.create-fixture")
                     .confirmationDialog("専用テスト端末でのみ実行してください", isPresented: $confirming,
                                         titleVisibility: .visible) {
                         Button("tidyin-probe.png を新規作成") { check(create: true) }
                         Button("取消", role: .cancel) {}
                     }
                 Button("生成画像の改名・退避・復元を1段階進める") { confirmingMove = true }
+                    .accessibilityIdentifier("probe.advance-fixture")
                     .confirmationDialog("専用テスト端末でのみ実行してください", isPresented: $confirmingMove) {
                         Button("1段階進める") { check(advance: true) }
                         Button("取消", role: .cancel) {}
@@ -278,7 +303,7 @@ struct Probe: App {
                     }
                 PhotosPicker("写真から生成画像を照合", selection: $photo,
                              matching: .images, preferredItemEncoding: .current)
-                Text(status)
+                Text(status).accessibilityIdentifier("probe.status")
             }
             .disabled(busy)
             .onAppear { check() }
