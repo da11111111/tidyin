@@ -2,6 +2,11 @@ name: iOS Build
 
 on:
   workflow_dispatch:
+    inputs:
+      simulator_tests:
+        description: Run iPhone simulator UI tests and capture a screenshot
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -19,6 +24,7 @@ jobs:
         run: xcodebuild -version
 
       - name: List iPhone Simulators
+        if: ${{ inputs.simulator_tests }}
         run: xcrun simctl list devices available
 
       - name: Check out the selected revision
@@ -35,7 +41,18 @@ jobs:
           cd ios
           xcodegen generate --spec project.yml
 
+      - name: Compile iOS without launching a simulator
+        if: ${{ !inputs.simulator_tests }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tidyin-build"
+          xcodebuild -project ios/TidyinProbe.xcodeproj -scheme TidyinProbe \
+            -configuration Debug -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/tidyin-derived" build CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$RUNNER_TEMP/tidyin-build/xcodebuild.log"
+
       - name: Select and boot an iPhone simulator
+        if: ${{ inputs.simulator_tests }}
         id: simulator
         run: |
           set -euo pipefail
@@ -49,6 +66,7 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
 
       - name: Build iOS and run UI tests
+        if: ${{ inputs.simulator_tests }}
         env:
           SIMULATOR_ID: ${{ steps.simulator.outputs.udid }}
         run: |
@@ -62,6 +80,7 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/tidyin-results/xcodebuild.log"
 
       - name: Capture the running app
+        if: ${{ inputs.simulator_tests }}
         env:
           SIMULATOR_ID: ${{ steps.simulator.outputs.udid }}
         run: |
@@ -72,7 +91,7 @@ jobs:
           xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/tidyin-results/tidyin-iphone.png"
 
       - name: Summarize tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.simulator_tests }}
         run: |
           bundle="$RUNNER_TEMP/tidyin-results/TidyinProbe.xcresult"
           if [[ -d "$bundle" ]]; then
@@ -80,10 +99,19 @@ jobs:
           fi
 
       - name: Upload simulator screenshot and test evidence
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.simulator_tests }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: tidyin-ios-simulator
           path: ${{ runner.temp }}/tidyin-results/
+          retention-days: 3
+          if-no-files-found: ignore
+
+      - name: Upload the compile log
+        if: ${{ !cancelled() && !inputs.simulator_tests }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tidyin-ios-compile
+          path: ${{ runner.temp }}/tidyin-build/xcodebuild.log
           retention-days: 3
           if-no-files-found: ignore

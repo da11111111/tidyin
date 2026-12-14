@@ -1,11 +1,11 @@
 # iOS 検証ビルド
 
-既存の `iOS Build` をdevelop から切った作業ブランチで手動実行する。XcodeGen の定義は `ios/project.yml`。GitHub Actions は iPhone 17 Pro シミュレータでアプリをビルドして起動試験を行う。アーティファクトにPNG、xcodebuildログ、xcresult、テスト集計を保存する。
+既存の `iOS Build` を develop から切った作業ブランチで手動実行する。XcodeGen の定義は `ios/project.yml`。既定では署名なしのiPhone向けコンパイルを実行し、ログを `tidyin-ios-compile` に保存する。
 
 ```powershell
-gh workflow run ios-build.yml -R da11111111/tidyin --ref ios/phase1-ci
-gh run list -R da11111111/tidyin --workflow ios-build.yml --branch ios/phase1-ci
-gh run download <run-id> -R da11111111/tidyin -n tidyin-ios-simulator
+gh workflow run ios-build.yml -R da11111111/tidyin --ref <作業ブランチ>
+gh run list -R da11111111/tidyin --workflow ios-build.yml --branch <作業ブランチ>
+gh run download <run-id> -R da11111111/tidyin -n tidyin-ios-compile
 ```
 
-初期のUIテストは起動とフォルダ選択・照合・取り込みの入口表示を確認する。標準ファイルアプリやファイルプロバイダ、再起動時の永続権限、実機上の署名・動作は対応する実機試験で確認する。
+必要になった段階で `workflow run` に `-f simulator_tests=true` を追加すると、iPhoneシミュレータのUIテスト、スクリーンショット、xcresult、テスト集計を出力する。標準ファイルアプリ、ファイルプロバイダ、永続権限、署名は実機試験で確認する。
