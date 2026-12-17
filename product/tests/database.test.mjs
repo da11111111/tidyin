@@ -4,11 +4,14 @@ import test from 'node:test';
 
 import { migrate, readTheme, saveTheme } from '../src/database.ts';
 import { applyDirectoryScan } from '../src/directoryIndex.ts';
+import { recordDirectoryListing } from '../src/directoryRegistration.ts';
 import { advanceJournalItem, recordMovePlan } from '../src/operationJournal.ts';
 import { runFileMove } from '../src/runFileMove.ts';
 import { getFavorites, getPlaybackHistory, readAlbumCover, resetAlbumCover, saveAlbumCover, savePlayback, setFavorite } from '../src/mediaIndex.ts';
 import { limitHistory } from '../src/playbackSettings.ts';
 import { finishFileImport, recordCheckedImport, startFileImport } from '../src/importJournal.ts';
+import { removeFinishedTrashRecord } from '../src/trashRecords.ts';
+import { removePurgedIndexItems } from '../src/trashPurgeIndex.ts';
 
 function openFixture(t) {
   const sqlite = new DatabaseSync(':memory:');
@@ -40,16 +43,16 @@ test('creates the schema and preserves settings when opened again', async (t) =>
   await migrate(db);
   sqlite.prepare('INSERT INTO settings VALUES (?, ?, ?)').run('theme', '"dark"', 1);
   await migrate(db);
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 5);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 6);
   assert.equal(sqlite.prepare('PRAGMA foreign_keys;').get().foreign_keys, 1);
   assert.equal(sqlite.prepare('SELECT value_json FROM settings WHERE key = ?').get('theme').value_json, '"dark"');
 });
 
 test('leaves a future schema version unchanged', async (t) => {
   const { db, sqlite } = openFixture(t);
-  sqlite.exec('PRAGMA user_version = 6;');
+  sqlite.exec('PRAGMA user_version = 7;');
   await assert.rejects(migrate(db), /Unsupported tidyin database version/);
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 6);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 7);
   assert.equal(sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'settings'").get(), undefined);
 });
 
@@ -62,7 +65,7 @@ test('migrates a phase 2 database without losing theme settings', async (t) => {
   `);
   await migrate(db);
   assert.equal(await readTheme(db), 'light');
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 5);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 6);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('roots', 'items', 'operations', 'operation_items')").get().count, 4);
 });
 
@@ -381,4 +384,114 @@ test('adopts committed phase 5 retirements without classifying unfinished moves 
   await migrate(db);
   const records = sqlite.prepare('SELECT item_id, deleted_at, expires_at FROM trash').all();
   assert.deepEqual(records.map((row) => ({ ...row })), [{ item_id: 'held', deleted_at: 20, expires_at: 604800020 }]);
+});
+
+test('removes finished trash metadata atomically without deleting restored items or other entries', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'root', 'local', 'Root', 'accessible', 1), ('other', 'other', 'local', 'Other', 'accessible', 1);
+    INSERT INTO items (id, root_id, kind, name, relative_path, added_at, state, scan_generation)
+    VALUES ('restored-item', 'root', 'photo', 'a', 'a', 1, 'active', 1),
+           ('pending-item', 'root', 'photo', 'b', 'b', 1, 'trashed', 1);
+    INSERT INTO trash (id, root_id, item_id, original_locator, trash_locator, fingerprint, deleted_at, expires_at, state)
+    VALUES ('restore', 'root', 'restored-item', 'a', 'trash/a', 'a', 1, 604800001, 'restoring'),
+           ('purge', 'root', 'pending-item', 'b', 'trash/b', 'b', 1, 604800001, 'purge_pending');
+    INSERT INTO trash_members VALUES ('restore', 'restored-item', 'active'), ('purge', 'pending-item', 'active');
+  `);
+  await assert.rejects(db.withExclusiveTransactionAsync(async (tx) => {
+    await removeFinishedTrashRecord(tx, 'root', 'restore', 'restoring');
+    throw new Error('simulated commit failure');
+  }), /simulated commit failure/);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM trash_members').get().n, 2);
+  await assert.rejects(db.withExclusiveTransactionAsync((tx) => removeFinishedTrashRecord(tx, 'other', 'restore', 'restoring')), /changed/);
+  await assert.rejects(db.withExclusiveTransactionAsync((tx) => removeFinishedTrashRecord(tx, 'root', 'purge', 'restoring')), /changed/);
+  await db.withExclusiveTransactionAsync((tx) => removeFinishedTrashRecord(tx, 'root', 'restore', 'restoring'));
+  await db.withExclusiveTransactionAsync((tx) => removeFinishedTrashRecord(tx, 'root', 'purge', 'purge_pending'));
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM trash').get().n, 0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM trash_members').get().n, 0);
+  assert.equal(sqlite.prepare("SELECT state FROM items WHERE id = 'restored-item'").get().state, 'active');
+});
+
+test('cleans legacy finished trash on upgrade and preserves pending and held records', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    PRAGMA user_version = 5;
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'root', 'local', 'Root', 'accessible', 1);
+    INSERT INTO items (id, root_id, kind, name, relative_path, added_at, state, scan_generation)
+    VALUES ('active', 'root', 'photo', 'a', 'a', 1, 'active', 1),
+           ('held', 'root', 'photo', 'b', 'b', 1, 'trashed', 1);
+    INSERT INTO trash (id, root_id, item_id, original_locator, trash_locator, fingerprint, deleted_at, expires_at, state)
+    VALUES ('restored', 'root', 'active', 'a', 'trash/a', 'a', 1, 604800001, 'restored'),
+           ('purged', 'root', NULL, 'c', 'trash/c', 'c', 1, 604800001, 'purged'),
+           ('held', 'root', 'held', 'b', 'trash/b', 'b', 1, 604800001, 'held');
+    INSERT INTO trash_members VALUES ('restored', 'active', 'active'), ('held', 'held', 'active');
+  `);
+  await migrate(db);
+  assert.deepEqual(sqlite.prepare('SELECT id FROM trash ORDER BY id').all().map((row) => row.id), ['held']);
+  assert.deepEqual(sqlite.prepare('SELECT trash_id FROM trash_members').all().map((row) => row.trash_id), ['held']);
+  assert.equal(sqlite.prepare("SELECT state FROM items WHERE id = 'active'").get().state, 'active');
+});
+
+for (const foreignKeys of [true, false]) {
+  test(`purges only the selected index and its references with foreign keys ${foreignKeys ? 'on' : 'off'}`, async (t) => {
+    const { db, sqlite } = openFixture(t);
+    await migrate(db);
+    sqlite.exec(`
+      PRAGMA foreign_keys = ${foreignKeys ? 'ON' : 'OFF'};
+      INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+      VALUES ('root', 'root', 'local', 'Root', 'accessible', 1);
+      INSERT INTO items (id, root_id, parent_id, kind, name, relative_path, added_at, state, scan_generation)
+      VALUES ('folder', 'root', NULL, 'folder', 'folder', 'folder', 1, 'trashed', 1),
+             ('child', 'root', 'folder', 'photo', 'child', 'folder/child', 1, 'trashed', 1),
+             ('separate', 'root', 'folder', 'photo', 'separate', 'folder/separate', 1, 'trashed', 1),
+             ('album', 'root', NULL, 'folder', 'album', 'album', 1, 'active', 1);
+      INSERT INTO trash (id, root_id, item_id, original_locator, trash_locator, fingerprint, deleted_at, expires_at, state)
+      VALUES ('purge', 'root', 'folder', 'folder', 'trash/folder', 'f', 1, 604800001, 'purge_pending'),
+             ('keep', 'root', 'separate', 'folder/separate', 'trash/separate', 's', 1, 604800001, 'held');
+      INSERT INTO trash_members VALUES ('purge', 'folder', 'active'), ('purge', 'child', 'active'), ('keep', 'separate', 'active');
+      INSERT INTO favorites VALUES ('child', 1);
+      INSERT INTO playback_histories VALUES ('child', 1, NULL, 1, 0);
+      INSERT INTO thumbnails VALUES ('child', 'r', 'v', 'key', 1, 1);
+      INSERT INTO covers (owner_id, source_id, mode) VALUES ('album', 'child', 'manual'), ('child', NULL, 'auto');
+      INSERT INTO operations (id, kind, root_id, state, created_at, updated_at) VALUES ('op', 'trash', 'root', 'committed', 1, 1);
+      INSERT INTO operation_items (id, operation_id, "order", item_id, source_locator, destination_locator, state)
+      VALUES ('step', 'op', 1, 'child', 'folder/child', 'trash/child', 'committed');
+    `);
+    await db.withExclusiveTransactionAsync(async (tx) => {
+      await removePurgedIndexItems(tx, 'purge');
+      await removeFinishedTrashRecord(tx, 'root', 'purge', 'purge_pending');
+    });
+    assert.deepEqual(sqlite.prepare('SELECT id FROM items ORDER BY id').all().map((row) => row.id), ['album', 'separate']);
+    assert.equal(sqlite.prepare("SELECT parent_id FROM items WHERE id = 'separate'").get().parent_id, null);
+    assert.equal(sqlite.prepare("SELECT source_id FROM covers WHERE owner_id = 'album'").get().source_id, null);
+    assert.equal(sqlite.prepare("SELECT item_id FROM operation_items WHERE id = 'step'").get().item_id, null);
+    for (const table of ['favorites', 'playback_histories', 'thumbnails']) {
+      assert.equal(sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0);
+    }
+    assert.deepEqual(sqlite.prepare('SELECT id FROM trash').all().map((row) => row.id), ['keep']);
+    assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
+  });
+}
+
+test('commits root registration with the directory index and rolls both back on failure', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  const photo = { name: 'a.jpg', kind: 'photo', stableIdentity: 'a' };
+  const listing = { rootId: 'root', label: 'Original', entries: [photo] };
+  assert.equal(await recordDirectoryListing(db, listing, []), true);
+  assert.equal(await recordDirectoryListing(db, { ...listing, label: 'Invalid', entries: [photo, photo] }, []), false);
+  assert.equal(sqlite.prepare("SELECT label FROM roots WHERE id = 'root'").get().label, 'Original');
+  assert.equal(await recordDirectoryListing(db, { ...listing, rootId: 'missing' }, ['absent']), false);
+  assert.equal(sqlite.prepare("SELECT id FROM roots WHERE id = 'missing'").get(), undefined);
+  sqlite.exec(`CREATE TRIGGER fail_index BEFORE INSERT ON items WHEN NEW.name = 'fail.jpg'
+    BEGIN SELECT RAISE(ABORT, 'index failed'); END;`);
+  await assert.rejects(recordDirectoryListing(db, { ...listing, label: 'Failed', entries: [
+    photo, { name: 'fail.jpg', kind: 'photo', stableIdentity: 'fail' },
+  ] }, []), /index failed/);
+  assert.equal(sqlite.prepare("SELECT label FROM roots WHERE id = 'root'").get().label, 'Original');
+  assert.deepEqual(sqlite.prepare('SELECT name FROM items ORDER BY name').all().map((row) => row.name), ['a.jpg']);
 });

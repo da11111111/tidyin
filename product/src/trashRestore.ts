@@ -5,6 +5,7 @@ import { advanceJournalItem, type ItemState } from './operationJournal';
 import { moveExclusive, observeFile, verifyTrashContents } from './rootFiles';
 import { planRestoreName } from './trashPlan';
 import { readTrashManifest } from './trashManifest';
+import { removeFinishedTrashRecord } from './trashRecords';
 import type { SavedRestore, TrashRow } from './trashTypes';
 
 const restoring = new Set<string>();
@@ -116,9 +117,9 @@ async function settleRestore(db: SQLiteDatabase, rootId: string, task: SavedRest
              AND id IN (SELECT item_id FROM trash_members WHERE trash_id = ?);`,
           task.destination + '/', prefix, task.trashId, rootId, prefix, prefix, task.trashId,
         );
-        await tx.runAsync("UPDATE trash SET state = 'restored' WHERE id = ?;", task.trashId);
         await tx.runAsync("UPDATE operation_items SET state = 'committed' WHERE id = ?;", task.task);
         await tx.runAsync("UPDATE operations SET state = 'committed', updated_at = ? WHERE id = ?;", Date.now(), task.operation);
+        await removeFinishedTrashRecord(tx, rootId, task.trashId, 'restoring');
         committed = true;
       });
       return committed;

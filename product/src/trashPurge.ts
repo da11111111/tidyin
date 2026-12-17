@@ -5,6 +5,8 @@ import { purgeTrash } from './rootFiles';
 import { processExpiredTrash, trashRetentionMs } from './trashPlan';
 import { readTrashManifest } from './trashManifest';
 import { refreshRetentionClock } from './trashRetention';
+import { removeFinishedTrashRecord } from './trashRecords';
+import { removePurgedIndexItems } from './trashPurgeIndex';
 import type { TrashRow } from './trashTypes';
 
 const purging = new Set<string>();
@@ -49,18 +51,8 @@ export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: st
         "SELECT id FROM trash WHERE id = ? AND root_id = ? AND state = 'purge_pending';", id, rootId,
       );
       if (!kept) return;
-      await tx.runAsync(
-        `UPDATE operation_items SET item_id = NULL WHERE item_id IN (SELECT item_id FROM trash_members WHERE trash_id = ?);`, id,
-      );
-      await tx.runAsync(
-        `UPDATE items SET parent_id = NULL WHERE state = 'trashed'
-         AND parent_id IN (SELECT item_id FROM trash_members WHERE trash_id = ?)
-         AND id NOT IN (SELECT item_id FROM trash_members WHERE trash_id = ?);`, id, id,
-      );
-      await tx.runAsync(
-        "DELETE FROM items WHERE state = 'trashed' AND id IN (SELECT item_id FROM trash_members WHERE trash_id = ?);", id,
-      );
-      await tx.runAsync("UPDATE trash SET state = 'purged' WHERE id = ? AND root_id = ?;", id, rootId);
+      await removePurgedIndexItems(tx, id);
+      await removeFinishedTrashRecord(tx, rootId, id, 'purge_pending');
     });
     return true;
   } catch (error) {

@@ -40,3 +40,9 @@ export const adoptArchivedTrash = `
   JOIN operations op ON op.id = step.operation_id
   WHERE op.kind = 'archive_retire' AND trash.state = 'held';
 `;
+
+// Older versions retained terminal trash rows after the file operation completed.
+export const removeLegacyFinishedTrash = `
+  DELETE FROM trash_members WHERE trash_id IN (SELECT id FROM trash WHERE state IN ('restored', 'purged'));
+  DELETE FROM trash WHERE state IN ('restored', 'purged');
+`;

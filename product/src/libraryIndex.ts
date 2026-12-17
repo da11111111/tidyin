@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { reportException } from './diagnostics.ts';
 
-import { applyDirectoryScan } from './directoryIndex';
+import { recordDirectoryListing } from './directoryRegistration';
 import { buildMoveTargets, type MoveSelection } from './moveSelection';
 import { recordMovePlan } from './operationJournal';
 import { createFolder, moveExclusive, observeFile, trashUptimeMs, type DirectoryListing } from './rootFiles';
@@ -85,40 +85,7 @@ export async function indexListing(
   listing: CompleteListing,
   path: readonly string[],
 ): Promise<boolean> {
-  if (listing.entries.some(({ stableIdentity }) => !stableIdentity)) return false;
-  const now = Date.now();
-  await db.runAsync(
-    `INSERT INTO roots (id, locator, provider, label, access_state, created_at)
-     VALUES (?, ?, 'ios-files', ?, 'accessible', ?)
-     ON CONFLICT(id) DO UPDATE SET label = excluded.label, access_state = 'accessible';`,
-    listing.rootId, listing.rootId, listing.label, now,
-  );
-  let parentId: string | null = null;
-  if (path.length) {
-    const parent = await db.getFirstAsync<{ id: string }>(
-      "SELECT id FROM items WHERE root_id = ? AND relative_path = ? AND kind = 'folder' AND state = 'active';",
-      listing.rootId, path.join('/'),
-    );
-    if (!parent) return false;
-    parentId = parent.id;
-  }
-  // Generate IDs before the transaction on the parent connection, avoiding nested DB work.
-  const seeds = await db.getAllAsync<{ id: string }>(
-    `WITH RECURSIVE ids(n) AS (
-       SELECT 1 WHERE ? > 0 UNION ALL SELECT n + 1 FROM ids WHERE n < ?
-     ) SELECT lower(hex(randomblob(16))) AS id FROM ids;`,
-    listing.entries.length, listing.entries.length,
-  );
-  let next = 0;
-  const result = await applyDirectoryScan(
-    db, { rootId: listing.rootId, parentId }, { complete: true, entries: listing.entries },
-    { now, createId: () => {
-      const entry = seeds[next++];
-      if (!entry) throw new Error('Unable to create an index identifier');
-      return entry.id;
-    } },
-  );
-  return result.status === 'applied';
+  return recordDirectoryListing(db, listing, path);
 }
 
 export async function addIndexedDates(

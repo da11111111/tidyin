@@ -32,3 +32,11 @@ test('mediation privacy settings are applied before SDK initialization', () => {
   const started = monetization.indexOf('MobileAds.shared.start()');
   assert.ok(configured >= 0 && started > configured);
 });
+
+test('ad display days are recorded only on the SDK impression callback', () => {
+  const source = readFileSync(new URL('../modules/tidyin-files/ios/Monetization.swift', import.meta.url), 'utf8');
+  const callback = source.slice(source.indexOf('func adDidRecordImpression'), source.indexOf('func adDidDismissFullScreenContent'));
+  assert.match(callback, /impressionDay\?\.record\(on: day\(\)\)/);
+  assert.equal(source.split('impressionDay?.record(').length - 1, 1);
+  assert.match(source, /impressionDay\?\.hasShown\(on: day\(\)\)/);
+});

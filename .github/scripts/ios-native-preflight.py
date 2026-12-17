@@ -4,6 +4,7 @@ from pathlib import Path
 import plistlib
 import re
 import subprocess
+import tempfile
 import time
 
 root = Path.cwd()
@@ -34,6 +35,12 @@ for pod in manifest["cocoapods"] + manifest["npmPods"]:
 
 swift = sorted(str(file) for file in modules.rglob("*.swift"))
 run("Swift 構文", ["xcrun", "swiftc", "-frontend", "-parse", *swift])
+with tempfile.TemporaryDirectory(prefix="tidyin-ad-day-") as folder:
+    test = str(Path(folder) / "ad-day-tests")
+    run("広告表示日の単体試験をコンパイル", ["xcrun", "swiftc",
+        str(modules / "tidyin-files/ios/AdImpressionDay.swift"),
+        str(product / "scripts/ios-ad-impression-day-tests.swift"), "-o", test])
+    run("広告表示日の単体試験", [test])
 sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
 run("StoreKit API", ["xcrun", "swiftc", "-typecheck", "-target", "arm64-apple-ios16.4",
                      "-sdk", sdk, str(product / "scripts/ios-api-probe.swift")])

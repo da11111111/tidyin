@@ -15,7 +15,8 @@ PK=主キー、FK=外部キー。IDはアプリ生成の安定した文字列。
 | playback_histories | item_id TEXT PK FK, position_ms INTEGER, duration_ms INTEGER NULL, last_played_at INTEGER, completed INTEGER | 0秒も保存。個別・一括消去、上限設定 |
 | covers | owner_id TEXT PK FK, source_id TEXT FK NULL, mode TEXT, frame_ms INTEGER NULL, asset_key TEXT NULL, jpeg_base64 TEXT NULL | 手動表紙/動画フレーム。iOSのv4では縮小したJPEGをSQLiteに保存し、再生成キャッシュと分離 |
 | thumbnails | item_id TEXT FK, revision TEXT, variant TEXT, cache_key TEXT, bytes INTEGER, accessed_at INTEGER | PK(item_id,revision,variant)。再生成可能 |
-| trash | id TEXT PK, root_id TEXT FK, item_id TEXT FK, original_locator TEXT, original_parent TEXT, original_name TEXT, trash_locator TEXT, deleted_at INTEGER, expires_at INTEGER, state TEXT | expires_at=deleted_at+604800000。退避・復元・期限削除の状態 |
+| trash | id TEXT PK, root_id TEXT FK, item_id TEXT FK, original_locator TEXT, trash_locator TEXT, fingerprint TEXT, deleted_at INTEGER, expires_at INTEGER, state TEXT | expires_at=deleted_at+604800000。退避・復元・期限削除の状態 |
+| trash_members | trash_id TEXT FK, item_id TEXT FK, previous_state TEXT | フォルダを含む退避対象と復元前の状態。主キーは trash_id と item_id |
 | operations | id TEXT PK, kind TEXT, root_id TEXT FK, state TEXT, created_at INTEGER, updated_at INTEGER, cancel_requested INTEGER | 操作単位のジャーナル |
 | operation_items | id TEXT PK, operation_id TEXT FK, order INTEGER, item_id TEXT FK NULL, source_locator TEXT, destination_locator TEXT, temporary_locator TEXT NULL, expected_fingerprint TEXT NULL, verified INTEGER, state TEXT, error_code TEXT NULL | 実ファイル処理単位。UNIQUE(operation_id,order) |
 | settings | key TEXT PK, value_json TEXT, updated_at INTEGER | テーマ、列数、履歴設定、アクティブルート等。PINそのものは保存しない |
@@ -26,9 +27,11 @@ PK=主キー、FK=外部キー。IDはアプリ生成の安定した文字列。
 items(root_id,parent_id,state,name)、items(root_id,kind,state,added_at)、items(root_id,modified_at)、items(root_id,size_bytes)、items(root_id,provider_id)、items(root_id,size_bytes,content_hash)、playback_histories(last_played_at)、trash(state,expires_at)、operation_items(operation_id,state)、thumbnails(accessed_at)。検索は名前の正規化と部分一致（必要に応じ検索用索引を追加）。自然順比較、同値時の安定IDによる順序、ページ境界の重複防止を検証。フォルダ集計は差分更新か再計算。具体的なSQLは実装時に実行計画で評価。
 
 ## 状態と更新
-items: active / trashed / inaccessible / missing_pending。走査が完全成功し権限も有効な範囲だけ欠落を確定。外部改名はOS ID等で確実に同一と判定できる場合のみメタデータを継承。別ファイルへの置換は新ID。アプリ内移動・改名は同IDを維持し子孫パスも更新。ごみ箱中は履歴・表紙・お気に入りを保持。完全削除成功後に管理情報を整理。
+items: active / trashed / inaccessible / missing_pending。走査が完全成功し権限も有効な範囲だけ欠落を確定。外部改名はOS ID等で確実に同一と判定できる場合のみメタデータを継承。別ファイルへの置換は新ID。アプリ内移動・改名は同IDを維持し子孫パスも更新。ごみ箱中は履歴・表紙・お気に入りを保持。完全削除成功後は索引とごみ箱管理行を物理削除する。復元成功後は索引を有効化してごみ箱管理行を物理削除する。いずれも関連DB更新を同一トランザクションで行う。旧版の復元・削除済みごみ箱行はDB更新時に削除する。
 
 操作状態: planned → running → destination_verified → source_removed（必要な場合）→ committed。失敗・取消・復旧待ちを別管理。ファイル操作の前にジャーナルをコミットし、各段階の結果も永続化。再起動時は現物と記録を照合。コピー先の検証なしで元を消さない。曖昧な状態は保留・ユーザー通知。DB内の関連更新は短いトランザクションで実施し、長いファイルI/OをDBトランザクション内に保持しない。
+
+ルート登録・表示名・ディレクトリ索引更新は同一トランザクションで確定する。走査が保留または失敗した場合はルート更新も取り消す。ごみ箱の復元・完全削除は実ファイルの成功確認後に関連DB更新を一括確定する。
 
 ## 初期値・バックアップ
 REQUIREMENTS.md第7章を正とする。設定欠損は既定値で復旧。DB破損時は隔離し新規索引を再構築する案、元ファイルを変更しない。手動表紙とDBはOSバックアップ対象候補、生成キャッシュ・ログ・作業一時物は除外。復元後に権限と原本の存在を再検証。ストア購入は復元処理で照合。DBスキーマ・マイグレーション・バックアップ整合性は実装テストが必要。

@@ -9,7 +9,7 @@ final class Monetization: NSObject, FullScreenContentDelegate {
     private let purchases = StorePurchases()
     private var paid: Bool { purchases.paid }
     private var price: String { purchases.price }
-    private let datesKey = "tidyin.adImpressions"
+    private var impressionDay: AdImpressionDay?
     private let responseKey = "tidyin.lastAdResponse"
     private let sampleApp = "ca-app-pub-3940256099942544~1458002511"
     private let sampleUnit = "ca-app-pub-3940256099942544/4411468910"
@@ -43,6 +43,7 @@ final class Monetization: NSObject, FullScreenContentDelegate {
     func start(host: UIViewController?) async -> [String: Any] {
         if started { return state() }
         started = true
+        impressionDay = AdImpressionDay(today: day())
         purchases.onChange = { [weak self] in
             guard let self else { return }
             if self.purchases.paid { self.ad = nil }
@@ -121,7 +122,7 @@ final class Monetization: NSObject, FullScreenContentDelegate {
         return formatter.string(from: Date())
     }
     private func shownToday() -> Bool {
-        (UserDefaults.standard.stringArray(forKey: datesKey) ?? []).contains(day())
+        impressionDay?.hasShown(on: day()) ?? false
     }
     func present(host: UIViewController?) async -> String {
         guard ready, !paid, unit != nil, !shownToday(), presenting == nil,
@@ -152,9 +153,7 @@ final class Monetization: NSObject, FullScreenContentDelegate {
     func stopPresentation() { finish("skipped") }
     func adDidRecordImpression(_ ad: FullScreenPresentingAd) {
         guard let presenting, (ad as AnyObject) === presenting else { return }
-        var dates = UserDefaults.standard.stringArray(forKey: datesKey) ?? []
-        dates.append(day())
-        UserDefaults.standard.set(Array(dates.suffix(400)), forKey: datesKey)
+        impressionDay?.record(on: day())
         if let response = presenting.responseInfo.responseIdentifier, response.count <= 128,
            response.range(of: #"^[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil {
             UserDefaults.standard.set(response, forKey: responseKey)
