@@ -3,6 +3,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { AppState } from 'react-native';
 
 import { activeRootId } from './rootFiles';
+import { reportException } from './diagnostics.ts';
 import { purgeExpiredTrash } from './trash';
 
 export function TrashMaintenance() {
@@ -16,7 +17,8 @@ export function TrashMaintenance() {
       try {
         const root = await activeRootId();
         if (root && active) await purgeExpiredTrash(db, root);
-      } catch {
+      } catch (error) {
+        reportException('trashMaintenance', 'purgeExpired', error);
         // Unavailable providers remain in the journal and can be checked again.
       } finally {
         running = false;

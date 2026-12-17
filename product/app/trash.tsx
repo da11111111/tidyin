@@ -5,6 +5,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, Button, FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { useLabels } from '../src/labels';
+import { reportException } from '../src/diagnostics.ts';
 import { activeRootId } from '../src/rootFiles';
 import { listTrash, purgeTrashEntry, reconcileTrashRestores, refreshRetentionClock, restoreTrash, type TrashRow } from '../src/trash';
 import { trashRetentionMs } from '../src/trashPlan';
@@ -33,7 +34,7 @@ export default function Trash() {
         setRows(entries);
         setNotice('');
       }
-    })().catch(() => { if (focused) setNotice(text.readError); });
+    })().catch((error) => { reportException('trash', 'load', error); if (focused) setNotice(text.readError); });
     return () => { focused = false; };
   }, [db, text]));
 
@@ -57,7 +58,8 @@ export default function Trash() {
           pathname: '/', params: { restoreTrash: choose.map((entry) => entry.id).join(',') },
         }) },
       ]);
-    } catch {
+    } catch (error) {
+      reportException('trash', 'restore', error);
       setNotice(text.restoreFailed);
     } finally {
       acting.current = false;
@@ -75,7 +77,8 @@ export default function Trash() {
           setNotice('');
           if (!await purgeTrashEntry(db, root, item.id, true)) setNotice(text.purgeFailed);
           setRows(await listTrash(db, root));
-        })().catch(() => setNotice(text.purgeFailed)).finally(() => { acting.current = false; });
+        })().catch((error) => { reportException('trash', 'purge', error); setNotice(text.purgeFailed); })
+          .finally(() => { acting.current = false; });
       } },
     ]);
   }
@@ -95,7 +98,7 @@ export default function Trash() {
           <Text style={{ color: colors.text }}>{text.trashDays(Math.max(0, Math.ceil((trashRetentionMs - item.elapsed_ms) / 86_400_000)))}</Text>
           {item.state === 'held' && <Button title={text.restore} testID={`trash.restore.${item.name}`}
             onPress={() => { void restore([item]); }} />}
-          <Button title={text.purge} color={colors.notification} onPress={() => confirmPurge(item)} />
+          <Button title={text.purge} testID={`trash.purge.${item.name}`} color={colors.notification} onPress={() => confirmPurge(item)} />
         </View>}
         ListEmptyComponent={<Text style={{ color: colors.text }}>{text.trashEmpty}</Text>}
       />

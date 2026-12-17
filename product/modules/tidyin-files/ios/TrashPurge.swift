@@ -5,6 +5,16 @@ enum TrashPurge {
     enum Failure: Error { case unknownContents, removedPartially }
     enum Outcome: String { case removed, unchanged, pending }
 
+    static func continuousClockMs() -> Double? {
+        var timebase = mach_timebase_info_data_t()
+        let result = mach_timebase_info(&timebase)
+        guard result == KERN_SUCCESS, timebase.denom != 0 else {
+            NSLog("[tidyin-diag] operation=trashClock stage=timebase type=mach code=%d", result)
+            return nil
+        }
+        return Double(mach_continuous_time()) * Double(timebase.numer) / Double(timebase.denom) / 1_000_000
+    }
+
     static func matches(root: URL, address: RelativeFileAddress, ownedIdentity: String,
                         manifest: [String: String]) throws -> Bool {
         guard let container = ownedContainer(root: root, address: address, ownedIdentity: ownedIdentity, manifest: manifest) else {
@@ -33,13 +43,15 @@ enum TrashPurge {
                 return try removeKnownEntries(root: root, container: owner.name, address: address, manifest: manifest)
             }
         }
-        guard let result else { return .unchanged }
+        if let error { tidyinDiagnostic("purgeTrash", "coordinate", error) }
+        guard let result else { return error == nil ? .unchanged : .pending }
         do {
             if try result.get() { return .removed }
             return error == nil ? .unchanged : .pending
         } catch Failure.removedPartially {
             return .pending
         } catch {
+            tidyinDiagnostic("purgeTrash", "remove", error)
             return .unchanged
         }
     }
@@ -94,10 +106,11 @@ enum TrashPurge {
                     throw Failure.unknownContents
                 }
                 let flags = expected.hasPrefix("folder:") ? AT_REMOVEDIR : 0
-                guard unlinkat(parent, entry.name, flags) == 0 else { throw Failure.unknownContents }
+                guard unlinkat(parent, entry.name, flags) == 0 else { throw fileSystemError() }
                 removed = true
             }
         } catch {
+            tidyinDiagnostic("purgeTrash", "removeEntries", error)
             if removed { throw Failure.removedPartially }
             throw error
         }

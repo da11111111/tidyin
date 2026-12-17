@@ -5,6 +5,49 @@ final class ProductUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testTrashRestoresAndPermanentlyDeletesGeneratedFile() {
+        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
+        app.launch()
+        waitFor("library.item.tidyin-fixture.txt", in: app)
+        moveFixtureToTrash(in: app)
+        tap("tab.settings", in: app)
+        tap("settings.trash", in: app)
+        waitFor("trash.item.tidyin-fixture.txt", in: app)
+        tap("trash.restore.tidyin-fixture.txt", in: app)
+        let back = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Settings", "設定")).firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 15))
+        back.tap()
+        tap("tab.library", in: app)
+        waitFor("library.item.tidyin-fixture.txt", in: app)
+        moveFixtureToTrash(in: app)
+        tap("tab.settings", in: app)
+        tap("settings.trash", in: app)
+        tap("trash.purge.tidyin-fixture.txt", in: app)
+        let confirm = app.alerts.firstMatch.buttons.matching(
+            NSPredicate(format: "label == %@ OR label == %@", "Delete permanently", "完全に削除")
+        ).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.tap()
+        let removed = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in !self.element("trash.item.tidyin-fixture.txt", in: app).exists }, object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 20), .completed)
+    }
+
+    private func moveFixtureToTrash(in app: XCUIApplication) {
+        tap("library.actions.tidyin-fixture.txt", in: app)
+        let action = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@",
+                                                       "Move to Trash", "ごみ箱に移動")).firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 10))
+        action.tap()
+        let confirm = app.alerts.firstMatch.buttons.matching(
+            NSPredicate(format: "label == %@ OR label == %@", "Move to Trash", "ごみ箱に移動")
+        ).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.tap()
+    }
+
     func testTrashAndRestoreGeneratedFile() {
         let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString

@@ -27,4 +27,7 @@ test('wall-clock changes and reboot do not shorten the seven-day retention perio
   assert.equal(retainedElapsed(start, {
     wallMs: start.wallMs + trashRetentionMs, uptimeMs: start.uptimeMs + trashRetentionMs,
   }), trashRetentionMs);
+  assert.equal(retainedElapsed(start, {
+    wallMs: start.wallMs + 86_400_000, uptimeMs: start.uptimeMs + 86_400_000,
+  }), 86_400_000);
 });

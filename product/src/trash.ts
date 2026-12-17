@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { reportException } from './diagnostics.ts';
 
 import { moveToOwnedTrash, newTrashOperationID, readPublicDirectory, verifiedTrashOwner } from './archiveDisposal';
 import { indexListing } from './libraryIndex';
@@ -261,6 +262,7 @@ async function readTrashManifest(
 export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: string, manual = false) {
   if (purging.has(id)) return false;
   purging.add(id);
+  let stage = 'inspect';
   try {
     const entry = await db.getFirstAsync<Pick<TrashRow, 'trash_locator' | 'original_locator' | 'fingerprint' | 'state'>>(
       `SELECT trash_locator, original_locator, fingerprint, state FROM trash
@@ -272,17 +274,20 @@ export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: st
     const owner = await verifiedTrashOwner(db, rootId, entry.trash_locator);
     const manifest = await readTrashManifest(db, rootId, id, entry);
     if (!owner || !manifest) return false;
+    stage = 'reserve';
     const reserved = await db.runAsync(
       `UPDATE trash SET state = 'purge_pending' WHERE root_id = ? AND id = ?
        AND (state = 'purge_pending' OR (state = 'held' AND (? = 1 OR elapsed_ms >= ?)));`,
       rootId, id, Number(manual), trashRetentionMs,
     );
     if (reserved.changes !== 1) return false;
+    stage = 'remove';
     const outcome = await purgeTrash(rootId, entry.trash_locator, owner, manifest);
     if (outcome === 'unchanged' && entry.state === 'held') {
       await db.runAsync("UPDATE trash SET state = 'held' WHERE id = ? AND root_id = ? AND state = 'purge_pending';", id, rootId);
     }
     if (outcome !== 'removed') return false;
+    stage = 'commit';
     await db.withExclusiveTransactionAsync(async (tx) => {
       const kept = await tx.getFirstAsync(
         "SELECT id FROM trash WHERE id = ? AND root_id = ? AND state = 'purge_pending';", id, rootId,
@@ -302,6 +307,10 @@ export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: st
       await tx.runAsync("UPDATE trash SET state = 'purged' WHERE id = ? AND root_id = ?;", id, rootId);
     });
     return true;
+  } catch (error) {
+    reportException('purgeTrash', stage, error);
+    // The reserved entry remains pending if the provider or database failed.
+    return false;
   } finally {
     purging.delete(id);
   }
