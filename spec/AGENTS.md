@@ -28,6 +28,8 @@ REQUIREMENTS.md → TBD.md → DESIGN.md → DATABASE.md → UI_DESIGN.md → TE
 PC/NAS接続、独自サーバー、FFmpeg/LibVLC、独自クラウド、類似画像/動画分類の初期実装。TBD機能を先回りして実装しない。
 
 ## 完了報告
+
+iOS CI の計測・キャッシュ方針は [CI_PERFORMANCE.md](CI_PERFORMANCE.md) を参照する。
 変更ファイル、実装した要件、実行したコマンドと結果、未検証項目・リスクを示す。文書に変更がある場合は関連文書も更新する。コード実装とリリース可能性を区別する。
 
 
