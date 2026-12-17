@@ -12,6 +12,7 @@ StoreKit 2 の検証済み非消費型購入を使い、購入・復元・返金
 
 - Google Mobile Ads SDK 13.13.0、User Messaging Platform 3.1.0 を固定。非個人化を指定し、SDKの発行元識別子と粗い位置情報の収集を無効化する。広告用に原本・名称・パスを渡さない。追跡許可は要求しない。
 - 非個人化でもSDK側の識別子利用が完全になくなるとは限らない。通信監査・同意設定・審査適合が未検証のため、本番広告は初期状態で無効。監査後に `TIDYIN_ADMOB_APP_ID`、`TIDYIN_ADMOB_INTERSTITIAL_ID`、`TIDYIN_ADS_APPROVED=1` をビルド環境に設定する。開発用テスト広告はデバッグ・シミュレータで `TIDYIN_ADS_TEST=1` を指定する。
+- SDKのクラッシュ報告は無効化し、SDK初期化完了後に広告を取得する。Swiftでは `UserMessagingPlatform` をインポートする。
 - AppLovin・Unity Adsは候補。追加SDKの追跡なし要件、同意、通信、ライセンスが確認できるまで導入しない。SDKによる広告秒数や任意の閉じる操作の変更は行わない。広告報告の受領先とストア設定は公開前に確認する。
 
 ## 検証

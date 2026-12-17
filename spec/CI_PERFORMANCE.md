@@ -28,3 +28,15 @@ npm と CocoaPods はダウンロードキャッシュを使用し、依存関�
 両実行の Xcode は26.6、macOS は26.7.3。ランナーイメージは #16 が `20261207.0551.1`、#17 が `20261215.0569.1` だった。#17 では Debug 中にシミュレーターが起動していた。ログだけではイメージ更新と起動負荷の寄与を確定できない。
 
 シミュレーター起動を実機向け Debug の後に移し、Debug の経過時間・CPU時間・最大常駐メモリを `/usr/bin/time -lp` で記録する。値はビルドログと `build-metrics.json` の `process_resources` に保存する。最大常駐メモリは全プロセスの同時使用量の合計ではない。
+
+実機向け Debug の実行中は30秒ごとにビルド関連プロセスのCPU使用率、常駐メモリ、経過時間を記録する。詳細は `product-debug-processes.jsonl` に保存する。コマンド引数は収集しない。CPU使用率は `ps` の値であり、合計は100%を超える場合がある。
+
+## CI #19 のコンパイル失敗
+
+[CI #19](https://github.com/da11111111/tidyin/actions/runs/50062261292) は `Monetization.swift` の `GoogleUserMessagingPlatform` を解決できず、実機向け Debug で失敗した。CocoaPods のパッケージ名は `GoogleUserMessagingPlatform`、配布されたフレームワークと Swift モジュール名は `UserMessagingPlatform`。インポートを修正し、回帰テストを追加した。
+
+固定版の Google SDK 配布ファイルのヘッダーと公開手順を照合し、広告 SDK の非同期初期化完了を待つよう変更した。SDK のクラッシュ報告は無効化した。ローカルの型チェック、lint、単体試験63件、計測処理の試験2件と Swift 構文解析を確認した。Xcode の再コンパイル、シミュレーター、実機は未確認。
+
+- [Google UMP 設定](https://developers.google.com/admob/ios/privacy)
+- [Google SDK の初期化](https://developers.google.com/admob/ios/quick-start)
+- [Google SDK のクラッシュ報告設定](https://developers.google.com/admob/ios/global-settings)

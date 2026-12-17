@@ -101,6 +101,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/tidyin-build"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/ios-process-monitor.py" "$RUNNER_TEMP/tidyin-build/product-debug-processes.jsonl" &
+          monitor_pid=$!
+          trap 'kill "$monitor_pid" 2>/dev/null || true; wait "$monitor_pid" 2>/dev/null || true' EXIT
           /usr/bin/time -lp xcodebuild -workspace ios/tidyin.xcworkspace -scheme tidyin -configuration Debug \
             -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/tidyin-product" \
             -showBuildTimingSummary build CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tidyin-build/product-debug.log"

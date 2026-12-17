@@ -1,6 +1,6 @@
 import Foundation
 @preconcurrency import GoogleMobileAds
-import GoogleUserMessagingPlatform
+import UserMessagingPlatform
 import StoreKit
 import UIKit
 
@@ -17,6 +17,7 @@ final class Monetization: NSObject, FullScreenContentDelegate {
     private var ready = false
     private var started = false
     private var sdkStarted = false
+    private var sdkStarting = false
     private var loading = false
     private var price = ""
     private var product: Product?
@@ -146,10 +147,14 @@ final class Monetization: NSObject, FullScreenContentDelegate {
         onChange?()
         guard ConsentInformation.shared.canRequestAds, !paid else { return }
         if !sdkStarted {
+            guard !sdkStarting else { return }
+            sdkStarting = true
+            defer { sdkStarting = false }
+            MobileAds.shared.disableSDKCrashReporting()
             MobileAds.shared.requestConfiguration.publisherPrivacyPersonalizationState = .disabled
             MobileAds.shared.requestConfiguration.setPublisherFirstPartyIDEnabled(false)
             MobileAds.shared.requestConfiguration.coarseLocationCollectionEnabled = false
-            MobileAds.shared.start()
+            _ = await MobileAds.shared.start()
             sdkStarted = true
         }
         await preload()
