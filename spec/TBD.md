@@ -41,6 +41,8 @@ V16 の画面・アイコン案は [PHASE8_DESIGN.md](PHASE8_DESIGN.md) を参�
 
 広告SDK、購入、バックグラウンド処理の検証と公開条件は [PHASE9_VALIDATION.md](PHASE9_VALIDATION.md) を参照する。V08・V09 は実機・ストア確認まで未解決。
 
+V13 の合成データ測定と V14・V15 の公開確認項目は [PHASE10_VALIDATION.md](PHASE10_VALIDATION.md) に記録する。実機閾値、商標、審査、通信監査の判断は保留する。
+
 
 ## 2026-12-17 広告・バックグラウンド追加仕様
 詳細・優先仕様は [addenda/tidyin_ads_background_spec.md](addenda/tidyin_ads_background_spec.md) を参照する。

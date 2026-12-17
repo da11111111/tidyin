@@ -26,7 +26,9 @@ const outputs = [[destination, content], ...['ja', 'en'].map((language) => [
 ])];
 if (process.argv.includes('--check')) {
   for (const [file, value] of outputs) {
-    if (fs.readFileSync(file, 'utf8') !== value) throw new Error('Localization catalog needs regeneration');
+    if (fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') !== value) {
+      throw new Error('Localization catalog needs regeneration: ' + path.relative(root, file));
+    }
   }
 } else {
   for (const [file, value] of outputs) {

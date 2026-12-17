@@ -147,12 +147,15 @@ export default function Library() {
     if (!retrying) releaseImportSources();
     let subscription: ReturnType<typeof watchImportProgress>;
     let success = false;
+    let ad: Promise<void> = Promise.resolve();
+    let notice = '';
+    let copiesToKeep: ImportedCopy[] = [];
     const retryable: Awaited<ReturnType<typeof pickImportFiles>> = [];
     try {
       const selectedFiles = await pick();
       if (selectedFiles.length) {
         backgroundId.current = await beginWork('import', text.importTitle, text.backgroundProcessing, controller);
-        offerAd('import');
+        ad = offerAd('import');
       }
       let saved = 0;
       let skipped = 0;
@@ -187,15 +190,18 @@ export default function Library() {
         setListing(refreshed.listing);
         setIndexed(refreshed.indexed);
         setRecoveryPending(refreshed.recoveryPending);
-        setNotice([text.importResult(saved, skipped, issues, controller.signal.aborted), ...[...reasons].map((key) => text[key])].join('\n'));
+        notice = [text.importResult(saved, skipped, issues, controller.signal.aborted), ...[...reasons].map((key) => text[key])].join('\n');
       }
-      if (fromFiles && !controller.signal.aborted && batch.length) setKeepSource(batch);
+      if (fromFiles && !controller.signal.aborted && batch.length) copiesToKeep = batch;
       success = !controller.signal.aborted && issues === 0;
     } catch (error) { reportException('index', 'import', error);
-      setNotice(text.importError);
+      notice = text.importError;
     } finally {
       await endWork(backgroundId.current, success);
       backgroundId.current = null;
+      await ad;
+      if (notice) setNotice(notice);
+      if (copiesToKeep.length) setKeepSource(copiesToKeep);
       subscription?.remove();
       if (retryable.length && !controller.signal.aborted) setRetryImport(retryable);
       else if (!fromFiles || controller.signal.aborted) releaseImportSources();
@@ -578,9 +584,11 @@ export default function Library() {
     runOperation(async () => {
       let progress: ReturnType<typeof watchArchiveProgress>;
       let success = false;
+      let ad: Promise<void> = Promise.resolve();
+      let notice = '';
       try {
         backgroundId.current = await beginWork(mode, text[mode], text.backgroundProcessing, controller);
-        offerAd(mode);
+        ad = offerAd(mode);
         setZipProgress({ mode, percent: 0 });
         progress = watchArchiveProgress(({ completed, total }) => {
           if (total > 0) {
@@ -595,12 +603,14 @@ export default function Library() {
         if (outcome === 'committed') return 'committed';
         if (outcome === 'pending') return 'pending';
         const reason = failureMessageKey(outcome);
-        setNotice(outcome === 'cancelled' ? text.archiveCancelled
-          : reason ? text[reason] : mode === 'compress' ? text.archiveFailed : text.extractFailed);
+        notice = outcome === 'cancelled' ? text.archiveCancelled
+          : reason ? text[reason] : mode === 'compress' ? text.archiveFailed : text.extractFailed;
         return 'handled';
       } finally {
         await endWork(backgroundId.current, success);
         backgroundId.current = null;
+        await ad;
+        if (notice) setNotice(notice);
         progress?.remove();
         setZipProgress(undefined);
         archiveJob.current = null;

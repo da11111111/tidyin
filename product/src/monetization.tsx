@@ -52,8 +52,9 @@ export function useMonetization() {
   if (!value) throw new Error('Monetization context is missing');
   return value;
 }
-export function offerAd(operation: AdOperation) {
+export async function offerAd(operation: AdOperation): Promise<void> {
   if (native && shouldOfferAd(latest, operation)) {
-    void native.offerInterstitial().catch((error) => reportException('ads', 'offer', error));
+    try { await native.offerInterstitial(); }
+    catch (error) { reportException('ads', 'offer', error); }
   }
 }

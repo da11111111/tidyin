@@ -10,6 +10,15 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "local.tidyin.app",
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyAccessedAPITypes": [
+          { "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults", "NSPrivacyAccessedAPITypeReasons": ["CA92.1"] },
+          { "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPITypeReasons": ["85F4.1", "E174.1"] },
+          { "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPITypeReasons": ["C617.1", "3B52.1"] },
+          { "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime", "NSPrivacyAccessedAPITypeReasons": ["35F9.1"] }
+        ]
+      },
       "infoPlist": { "NSFaceIDUsageDescription": "Use Face ID to unlock tidyin.", "CFBundleAllowMixedLocalizations": true,
         "BGTaskSchedulerPermittedIdentifiers": ["local.tidyin.app.processing.*"], "UIBackgroundModes": ["processing"] },
       "supportsTablet": true

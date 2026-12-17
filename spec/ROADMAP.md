@@ -35,3 +35,7 @@
 
 ## 2026-12-17 広告・バックグラウンド追加仕様
 詳細・優先仕様は [addenda/tidyin_ads_background_spec.md](addenda/tidyin_ads_background_spec.md) を参照する。
+
+## iOS 実装と検証の記録
+
+フェーズ7〜9の実装を `develop` に統合した。各フェーズの検証範囲と未実施事項は [フェーズ7](PHASE7_VALIDATION.md)、[フェーズ8](PHASE8_DESIGN.md)、[フェーズ9](PHASE9_VALIDATION.md) を参照する。フェーズ10では合成データ測定と公開証拠台帳を追加した。実機・ストア・最終CIとシミュレータの結果は [PHASE10_VALIDATION.md](PHASE10_VALIDATION.md) に従って記録する。公開条件が揃うまで公開判定は保留する。

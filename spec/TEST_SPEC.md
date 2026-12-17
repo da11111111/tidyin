@@ -50,3 +50,5 @@ iOSは各フェーズ末にシミュレータで確認する。フェーズ1〜7
 
 ## 2026-12-17 広告・バックグラウンド追加仕様
 詳細・優先仕様は [addenda/tidyin_ads_background_spec.md](addenda/tidyin_ads_background_spec.md) を参照する。
+
+フェーズ10の合成データ測定、実機測定手順、T01〜T30と公開条件の証拠台帳は [PHASE10_VALIDATION.md](PHASE10_VALIDATION.md) を参照する。合成データ測定の結果は実機試験の合格には使用しない。
