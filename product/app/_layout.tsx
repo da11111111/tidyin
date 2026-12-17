@@ -16,6 +16,7 @@ export default function RootLayout() {
           <Tabs.Screen name="favorites" options={{ title: text.favorites, tabBarButtonTestID: 'tab.favorites' }} />
           <Tabs.Screen name="history" options={{ title: text.history, tabBarButtonTestID: 'tab.history' }} />
           <Tabs.Screen name="settings" options={{ title: text.settings, tabBarButtonTestID: 'tab.settings' }} />
+          <Tabs.Screen name="trash" options={{ title: text.trash, href: null }} />
         </Tabs>
       </AppearanceProvider>
     </SQLiteProvider>

@@ -2,12 +2,13 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { executeMove, reconcileMove, type FileObservation } from './moveRecovery.ts';
 import { advanceJournalItem, type ItemState } from './operationJournal.ts';
+import { trashRetentionMs } from './trashPlan.ts';
 
 type SavedMove = {
   rootId: string;
   itemId: string;
   kind: string;
-  operationKind: 'move' | 'archive_retire';
+  operationKind: 'move' | 'archive_retire' | 'trash';
   source: string;
   destination: string;
   fingerprint: string | null;
@@ -30,7 +31,7 @@ export async function runFileMove(
       task.expected_fingerprint AS fingerprint, task.state AS state
      FROM operation_items AS task JOIN operations AS operation ON task.operation_id = operation.id
      JOIN items AS indexed ON task.item_id = indexed.id AND indexed.root_id = operation.root_id
-     WHERE operation.id = ? AND task.id = ? AND operation.kind IN ('move', 'archive_retire');`,
+     WHERE operation.id = ? AND task.id = ? AND operation.kind IN ('move', 'archive_retire', 'trash');`,
     ids.operation, ids.item,
   );
   if (!saved?.fingerprint) return 'blocked';
@@ -63,11 +64,13 @@ export async function runFileMove(
           if (!parent) return;
           parentId = parent.id;
         }
-        const indexChange = saved.operationKind === 'archive_retire' ? await tx.runAsync(
-          `UPDATE items SET state = 'trashed'
-           WHERE id = ? AND root_id = ? AND relative_path = ? AND provider_id = ?
-             AND kind = 'archive' AND state = 'active';`,
-          saved.itemId, saved.rootId, address.source, address.fingerprint,
+        const isTrashing = saved.operationKind !== 'move';
+        const now = Date.now();
+        const indexChange = isTrashing ? await tx.runAsync(
+          `INSERT INTO trash (id, root_id, item_id, original_locator, trash_locator, fingerprint, deleted_at, expires_at, state)
+           SELECT ?, root_id, id, relative_path, ?, provider_id, ?, ?, 'held'
+           FROM items WHERE id = ? AND root_id = ? AND relative_path = ? AND provider_id = ? AND state = 'active';`,
+          ids.item, address.destination, now, now + trashRetentionMs, saved.itemId, saved.rootId, address.source, address.fingerprint,
         ) : await tx.runAsync(
           `UPDATE items SET parent_id = ?, name = ?, relative_path = ?
            WHERE id = ? AND root_id = ? AND relative_path = ? AND state = 'active'
@@ -78,7 +81,22 @@ export async function runFileMove(
           saved.rootId, address.destination,
         );
         if (indexChange.changes !== 1) return;
-        if (saved.kind === 'folder') {
+        if (isTrashing) {
+          await tx.runAsync(
+            `WITH RECURSIVE subtree(id, state) AS (
+               SELECT id, state FROM items WHERE id = ? AND root_id = ? AND state <> 'trashed'
+               UNION
+               SELECT child.id, child.state FROM items AS child JOIN subtree ON child.parent_id = subtree.id
+               WHERE child.root_id = ? AND child.state <> 'trashed'
+             )
+             INSERT INTO trash_members (trash_id, item_id, previous_state) SELECT ?, id, state FROM subtree;`,
+            saved.itemId, saved.rootId, saved.rootId, ids.item,
+          );
+          await tx.runAsync(
+            "UPDATE items SET state = 'trashed' WHERE id IN (SELECT item_id FROM trash_members WHERE trash_id = ?);",
+            ids.item,
+          );
+        } else if (saved.kind === 'folder') {
           const prefix = address.source + '/';
           const layout = await tx.getFirstAsync<{ invalid: number }>(
             `WITH RECURSIVE descendants(id) AS (
@@ -113,7 +131,7 @@ export async function runFileMove(
              CASE WHEN EXISTS (SELECT 1 FROM operation_items WHERE operation_id = ? AND state <> 'committed')
              THEN 'running' ELSE 'committed' END
            WHERE id = ?;`,
-          Date.now(), ids.operation, ids.operation,
+          now, ids.operation, ids.operation,
         );
         committed = true;
       });

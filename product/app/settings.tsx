@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { ActionSheetIOS, Button, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
@@ -13,6 +14,7 @@ export default function Screen() {
   const { colors } = useTheme();
   const { preference, pending, failed, update } = useAppearance();
   const db = useSQLiteContext();
+  const router = useRouter();
   const [settings, setSettings] = useState<Awaited<ReturnType<typeof readPlaybackSettings>>>();
   const [playbackError, setPlaybackError] = useState(false);
   useEffect(() => {
@@ -75,6 +77,7 @@ export default function Screen() {
       ))}
       {settings && <Button title={`${text.historyLimit} ${settings.historyLimit}`} onPress={setHistoryLimit} />}
       {playbackError && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
+      <Button title={text.trash} testID="settings.trash" onPress={() => router.push('/trash')} />
     </ScrollView>
   );
 }

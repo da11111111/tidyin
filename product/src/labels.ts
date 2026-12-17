@@ -40,6 +40,11 @@ const strings = {
     archiveToTrash: '取込済みアーカイブをごみ箱に移動',
     archiveToTrashExplanation: '解凍して保存したファイルと取り込み元は保持します。',
     archiveTrashed: '取込済みアーカイブをごみ箱に移しました。',
+    trash: 'ごみ箱', trashEmpty: 'ごみ箱は空です。', moveToTrash: 'ごみ箱に移動',
+    moveToTrashExplanation: 'ごみ箱から元の場所へ復元できます。',
+    restore: '復元', restoreAll: 'すべて復元', restoreWhere: '元のフォルダを開けません。',
+    restoreToRoot: '管理フォルダの直下へ復元', restoreFailed: '一部の項目を復元できませんでした。',
+    trashDays: (days: number) => `残り${days}日`,
     importProgress: (file: number, count: number, percent: number) => `取り込み中 ${file}/${count}件（${percent}%）`,
     importResult: (saved: number, skipped: number, issues: number, cancelled: boolean) =>
       `${cancelled ? '取り込みを中止しました。' : ''}保存 ${saved}件、スキップ ${skipped}件、確認が必要 ${issues}件。`,
@@ -89,6 +94,11 @@ const strings = {
     archiveToTrash: 'Move imported archives to Trash',
     archiveToTrashExplanation: 'Extracted files and the original import sources will be kept.',
     archiveTrashed: 'Imported archives moved to Trash.',
+    trash: 'Trash', trashEmpty: 'Trash is empty.', moveToTrash: 'Move to Trash',
+    moveToTrashExplanation: 'You can restore these items from Trash.',
+    restore: 'Restore', restoreAll: 'Restore all', restoreWhere: 'The original folder could not be opened.',
+    restoreToRoot: 'Restore to the library root', restoreFailed: 'Some items could not be restored.',
+    trashDays: (days: number) => `${days} ${days === 1 ? 'day' : 'days'} remaining`,
     importProgress: (file: number, count: number, percent: number) => `Importing ${file} of ${count} (${percent}%)`,
     importResult: (saved: number, skipped: number, issues: number, cancelled: boolean) =>
       `${cancelled ? 'Import cancelled. ' : ''}${saved} saved, ${skipped} skipped, ${issues} need attention.`,

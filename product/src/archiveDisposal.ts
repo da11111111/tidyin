@@ -9,7 +9,7 @@ import { runFileMove } from './runFileMove';
 
 type IndexedArchive = { id: string; source: ArchiveSource; selection: MoveSelection };
 
-async function randomId(db: SQLiteDatabase) {
+export async function newTrashOperationID(db: SQLiteDatabase) {
   const row = await db.getFirstAsync<{ id: string }>('SELECT lower(hex(randomblob(16))) AS id;');
   if (!row) throw new Error('Archive operation identifier unavailable');
   return row.id;
@@ -47,6 +47,13 @@ async function ownedFolder(db: SQLiteDatabase, rootId: string) {
   return { name, identity };
 }
 
+export async function belongsToTrashFolder(db: SQLiteDatabase, rootId: string, locator: string) {
+  const folder = await ownedFolder(db, rootId);
+  if (!folder || locator.split('/').length !== 2 || !locator.startsWith(folder.name + '/')) return false;
+  const evidence = await observeFile(rootId, folder.name);
+  return evidence.state === 'present' && evidence.fingerprint === folder.identity;
+}
+
 export async function readPublicDirectory(db: SQLiteDatabase, path: readonly string[]) {
   const listing = await readDirectory(path);
   if (listing.status !== 'complete' || path.length) return listing;
@@ -59,12 +66,19 @@ export async function readPublicDirectory(db: SQLiteDatabase, path: readonly str
 export async function retireArchives(db: SQLiteDatabase, rootId: string, sources: readonly ArchiveSource[]) {
   const copies = await activeImportedArchives(db, rootId, sources);
   if (!copies.length || copies.length !== sources.length) return false;
+  return moveToOwnedTrash(db, rootId, copies, 'archive_retire');
+}
+
+export async function moveToOwnedTrash(
+  db: SQLiteDatabase, rootId: string, copies: readonly IndexedArchive[], kind: 'archive_retire' | 'trash',
+) {
+  if (!copies.length) return false;
   let folder = await ownedFolder(db, rootId);
   if (folder) {
     const current = await observeFile(rootId, folder.name);
     if (current.state !== 'present' || current.fingerprint !== folder.identity) return false;
   } else {
-    const name = '.tidyin-trash-' + await randomId(db);
+    const name = '.tidyin-trash-' + await newTrashOperationID(db);
     await createFolder(rootId, name);
     const current = await observeFile(rootId, name);
     if (current.state !== 'present' || !current.fingerprint?.startsWith('folder:')) return false;
@@ -72,15 +86,15 @@ export async function retireArchives(db: SQLiteDatabase, rootId: string, sources
     await saveSetting(db, trashKey(rootId), name + '|' + current.fingerprint);
   }
   const owned = folder;
-  const operation = await randomId(db);
+  const operation = await newTrashOperationID(db);
   const items = await Promise.all(copies.map(async ({ id, source, selection }) => {
-    const task = await randomId(db);
+    const task = await newTrashOperationID(db);
     return {
       id: task, itemId: id, source: source.path,
       destination: `${owned.name}/${task}-${selection.name}`, fingerprint: source.fingerprint,
     };
   }));
-  await recordMovePlan(db, { id: operation, rootId, items, now: Date.now(), kind: 'archive_retire' });
+  await recordMovePlan(db, { id: operation, rootId, items, now: Date.now(), kind });
   for (const item of items) {
     const evidence = await observeFile(rootId, owned.name);
     if (evidence.state !== 'present' || evidence.fingerprint !== owned.identity) return false;

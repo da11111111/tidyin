@@ -27,6 +27,7 @@ import type { FileKind, ScannedEntry } from '../src/scanPlan';
 import { searchLibrary, type LibraryMatch } from '../src/searchLibrary';
 import { planZipSelection, type ZipSelection } from '../src/zipSelection';
 import { planRarGroup } from '../src/rarVolumes';
+import { trashSelected } from '../src/trash';
 
 async function readAndIndex(db: SQLiteDatabase, path: readonly string[], expectedRoot?: string) {
   let listing = await readPublicDirectory(db, path);
@@ -439,6 +440,14 @@ export default function Library() {
     ]);
   }
 
+  function requestTrash(entries: readonly ZipSelection[]) {
+    if (!entries.length || inFlight.current) return;
+    Alert.alert(text.moveToTrash, text.moveToTrashExplanation, [
+      { text: text.cancel, style: 'cancel' },
+      { text: text.moveToTrash, style: 'destructive', onPress: () => runOperation(() => trashSelected(db, entries)) },
+    ]);
+  }
+
   function showMissing(names: Iterable<string>) {
     missingVolumes.current = names[Symbol.iterator]();
     setMissingNames([]);
@@ -622,6 +631,10 @@ export default function Library() {
       const actions = [
         { title: text.rename, run: () => requestRename(item) },
         { title: text.move, run: beginMove },
+        { title: text.moveToTrash, run: () => {
+          const target = selection(item);
+          if (target) requestTrash([target]);
+        } },
         ...(canExtract ? [{ title: text.extract, run: () => requestExtract(item) }] : []),
         ...(canFavorite ? [{ title: text.compress, run: () => {
           const target = selection(item);
@@ -695,8 +708,8 @@ export default function Library() {
           <>
             <Button title={text.rename} testID={`library.rename.${item.name}`} disabled={loading} onPress={() => requestRename(item)} />
             <Button title={text.move} testID={`library.move.${item.name}`} disabled={loading} onPress={beginMove} />
-            {(canFavorite || canExtract) && <Button title="…" accessibilityLabel={text.itemActions}
-              testID={`library.actions.${item.name}`} disabled={loading} onPress={options} />}
+            <Button title="…" accessibilityLabel={text.itemActions}
+              testID={`library.actions.${item.name}`} disabled={loading} onPress={options} />
           </>
         ) : <Button title="…" accessibilityLabel={text.itemActions}
           testID={`library.actions.${item.name}`} disabled={loading} onPress={options} />)}
@@ -788,6 +801,7 @@ export default function Library() {
                 }} />}
               {selected && <Button title={text.compress} testID="library.compress" disabled={!selected.length}
                 onPress={() => requestZip()} />}
+              {selected && <Button title={text.moveToTrash} disabled={!selected.length} onPress={() => requestTrash(selected)} />}
             </View>
           )}
           <TextInput
