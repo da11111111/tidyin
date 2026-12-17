@@ -316,14 +316,17 @@ export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: st
   }
 }
 
-export async function purgeExpiredTrash(db: SQLiteDatabase, rootId: string) {
+export async function purgeExpiredTrash(db: SQLiteDatabase, rootId: string, shouldContinue = () => true) {
   await refreshRetentionClock(db, rootId);
   const expired = await db.getAllAsync<{ id: string }>(
     `SELECT id FROM trash WHERE root_id = ? AND
        ((state = 'held' AND elapsed_ms >= ?) OR state = 'purge_pending') ORDER BY deleted_at, id;`,
     rootId, trashRetentionMs,
   );
+  let complete = true;
   for (const entry of expired) {
-    await purgeTrashEntry(db, rootId, entry.id);
+    if (!shouldContinue()) return false;
+    if (!await purgeTrashEntry(db, rootId, entry.id)) complete = false;
   }
+  return complete;
 }

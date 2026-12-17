@@ -125,6 +125,8 @@ jobs:
             build CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tidyin-results/product-simulator.log"
           app="$RUNNER_TEMP/tidyin-product-simulator/Build/Products/Release-iphonesimulator/tidyin.app"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = local.tidyin.app
+          /usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes' "$app/Info.plist" | grep -q processing
+          /usr/libexec/PlistBuddy -c 'Print :BGTaskSchedulerPermittedIdentifiers' "$app/Info.plist" | grep -q com.expo.modules.backgroundtask.processing
           xcrun simctl install "$SIMULATOR_ID" "$app"
 
       - name: Build iOS and run UI tests

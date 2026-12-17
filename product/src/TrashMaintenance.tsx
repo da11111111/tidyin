@@ -5,12 +5,14 @@ import { AppState } from 'react-native';
 import { activeRootId } from './rootFiles';
 import { reportException } from './diagnostics.ts';
 import { purgeExpiredTrash } from './trash';
+import { registerTrashBackground } from './trashBackground';
 
 export function TrashMaintenance() {
   const db = useSQLiteContext();
   useEffect(() => {
     let active = true;
     let running = false;
+    void registerTrashBackground();
     async function check() {
       if (!active || running || AppState.currentState !== 'active') return;
       running = true;
