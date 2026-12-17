@@ -19,6 +19,49 @@ struct VerifiedCopy {
 enum VerifiedFileCopy {
     private static let bufferSize = 1024 * 1024
 
+    static func identical(root: URL, first: RelativeFileAddress, second: RelativeFileAddress,
+                          firstIdentity: String, secondIdentity: String) throws -> Bool {
+        let left = try first.openParent(in: root)
+        defer { close(left) }
+        let right = try second.openParent(in: root)
+        defer { close(right) }
+        guard ExclusiveMove.indexIdentity(directory: left, name: first.name) == firstIdentity,
+              ExclusiveMove.indexIdentity(directory: right, name: second.name) == secondIdentity else { return false }
+        let flags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC
+        let leftFD = openat(left, first.name, flags)
+        guard leftFD >= 0 else { return false }
+        let input = FileHandle(fileDescriptor: leftFD, closeOnDealloc: true)
+        let rightFD = openat(right, second.name, flags)
+        guard rightFD >= 0 else { return false }
+        let candidate = FileHandle(fileDescriptor: rightFD, closeOnDealloc: true)
+        var a = stat(), b = stat()
+        guard fstat(leftFD, &a) == 0, fstat(rightFD, &b) == 0,
+              isRegular(a), isRegular(b), a.st_size == b.st_size else { return false }
+        while true {
+            let lhs = try input.read(upToCount: bufferSize) ?? Data()
+            let rhs = try candidate.read(upToCount: bufferSize) ?? Data()
+            if lhs != rhs { return false }
+            if lhs.isEmpty { break }
+        }
+        var currentA = stat(), currentB = stat()
+        return fstat(leftFD, &currentA) == 0 && fstat(rightFD, &currentB) == 0
+            && unchanged(a, currentA) && unchanged(b, currentB)
+            && sameFile(parent: left, name: first.name, descriptor: leftFD)
+            && sameFile(parent: right, name: second.name, descriptor: rightFD)
+            && ExclusiveMove.indexIdentity(directory: left, name: first.name) == firstIdentity
+            && ExclusiveMove.indexIdentity(directory: right, name: second.name) == secondIdentity
+    }
+
+    static func discard(root: URL, staged: RelativeFileAddress, identity: String) throws -> Bool {
+        guard staged.name.range(of: "^\\.tidyin-import-[a-f0-9]{32}\\.partial$", options: .regularExpression) != nil else {
+            return false
+        }
+        let parent = try staged.openParent(in: root)
+        defer { close(parent) }
+        guard ExclusiveMove.indexIdentity(directory: parent, name: staged.name) == identity else { return false }
+        return unlinkat(parent, staged.name, 0) == 0
+    }
+
     /// The caller coordinates the security-scoped source and owns the staging directory.
     /// The temporary destination is exclusively created and the original is only opened for reading.
     static func stage(

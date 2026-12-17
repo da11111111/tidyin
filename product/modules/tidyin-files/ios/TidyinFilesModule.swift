@@ -2,6 +2,7 @@ import CryptoKit
 import Darwin
 import ExpoModulesCore
 import Foundation
+import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
 
@@ -241,6 +242,17 @@ private final class FolderPicker: NSObject, UIDocumentPickerDelegate {
     }
 }
 
+@MainActor
+private final class ImportPhotoPicker: NSObject, PHPickerViewControllerDelegate {
+    let completion: ([NSItemProvider]) -> Void
+
+    init(completion: @escaping ([NSItemProvider]) -> Void) { self.completion = completion }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true) { [completion] in completion(results.map(\.itemProvider)) }
+    }
+}
+
 public final class TidyinFilesModule: Module {
     private let bookmark = FolderBookmark()
     private let thumbnailStore = ThumbnailStore()
@@ -248,6 +260,7 @@ public final class TidyinFilesModule: Module {
     private let importSources = SelectedImportFiles()
     private let importQueue = DispatchQueue(label: "tidyin.import", qos: .userInitiated)
     @MainActor private var selection: FolderPicker?
+    @MainActor private var photoSelection: ImportPhotoPicker?
     @MainActor private var media: MediaPresentation?
 
     public func definition() -> ModuleDefinition {
@@ -316,34 +329,53 @@ public final class TidyinFilesModule: Module {
             }
         }
 
+        AsyncFunction("pickImportPhotos") { (promise: Promise) in
+            Task { @MainActor in
+                guard self.selection == nil, self.photoSelection == nil, self.media == nil,
+                      let parent = self.appContext?.utilities?.currentViewController(),
+                      parent.presentedViewController == nil else { promise.resolve([]); return }
+                var config = PHPickerConfiguration()
+                config.filter = .any(of: [.images, .videos])
+                config.selectionLimit = 0
+                config.preferredAssetRepresentationMode = .current
+                let controller = PHPickerViewController(configuration: config)
+                let delegate = ImportPhotoPicker { [weak self] providers in
+                    guard let self else { promise.resolve([]); return }
+                    self.photoSelection = nil
+                    promise.resolve(self.importSources.selectPhotos(providers))
+                }
+                self.photoSelection = delegate
+                controller.delegate = delegate
+                parent.present(controller, animated: true)
+            }
+        }
+
         Function("cancelImport") { self.importSources.cancel() }
         Function("releaseImportSources") { self.importSources.release() }
-        AsyncFunction("stageImport") { (scope: String, token: String, temporary: String) -> [String: Any] in
-            do {
-                let address = try RelativeFileAddress(temporary)
-                // Only the import journal may choose staging names.
-                guard address.name.hasPrefix(".tidyin-import-"), address.name.hasSuffix(".partial") else {
-                    return ["status": "unavailable"]
+        AsyncFunction("sameImportedBytes") {
+            (scope: String, staged: String, fingerprint: String, candidate: String, candidateIdentity: String) -> Bool in
+            (try? self.bookmark.withSelectedRoot(matching: scope) {
+                try VerifiedFileCopy.identical(root: $0, first: RelativeFileAddress(staged),
+                                               second: RelativeFileAddress(candidate),
+                                               firstIdentity: fingerprint, secondIdentity: candidateIdentity)
+            }) ?? false
+        }.runOnQueue(importQueue)
+        AsyncFunction("discardStagedImport") { (scope: String, staged: String, fingerprint: String) -> Bool in
+            (try? self.bookmark.withSelectedRoot(matching: scope) {
+                try VerifiedFileCopy.discard(root: $0, staged: RelativeFileAddress(staged), identity: fingerprint)
+            }) ?? false
+        }.runOnQueue(importQueue)
+        AsyncFunction("stageImport") { (scope: String, token: String, temporary: String, promise: Promise) in
+            if let (provider, type) = self.importSources.photo(token) {
+                _ = provider.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
+                    guard let url else { promise.resolve(["status": "unavailable"]); return }
+                    // The provider owns this URL until its completion callback returns.
+                    promise.resolve(self.stageImportedFile(scope: scope, token: token, temporary: temporary, photoURL: url))
                 }
-                var reportedAt = ProcessInfo.processInfo.systemUptime - 1
-                let copy = try self.bookmark.withSelectedRoot(matching: scope) { root in
-                    try self.importSources.stage(id: token, root: root, temporary: address) { copied, total in
-                        let now = ProcessInfo.processInfo.systemUptime
-                        guard now - reportedAt >= 0.2 || copied == total else { return }
-                        reportedAt = now
-                        self.sendEvent("onImportProgress", ["id": token, "copied": Double(copied), "total": Double(total)])
-                    }
-                }
-                return ["status": "verified", "fingerprint": copy.fingerprint, "sha256": copy.sha256, "bytes": Double(copy.size)]
-            } catch is CancellationError {
-                return ["status": "cancelled"]
-            } catch FileCopyError.insufficientCapacity {
-                return ["status": "capacity"]
-            } catch {
-                return ["status": "unavailable"]
+            } else {
+                promise.resolve(self.stageImportedFile(scope: scope, token: token, temporary: temporary, photoURL: nil))
             }
         }.runOnQueue(importQueue)
-
         AsyncFunction("readDirectory") { (segments: [String]) -> [String: Any] in
             do { return try self.bookmark.read(segments: segments) }
             catch FolderError.requiresAccess { return ["status": "needs_access"] }
@@ -417,4 +449,34 @@ public final class TidyinFilesModule: Module {
             }
         }
     }
+
+    private func stageImportedFile(scope: String, token: String, temporary: String, photoURL: URL?) -> [String: Any] {
+        do {
+            let address = try RelativeFileAddress(temporary)
+            guard address.name.range(of: "^\\.tidyin-import-[a-f0-9]{32}\\.partial$", options: .regularExpression) != nil else {
+                return ["status": "unavailable"]
+            }
+            var reportedAt = ProcessInfo.processInfo.systemUptime - 1
+            let progress: (UInt64, UInt64) -> Void = { copied, total in
+                let now = ProcessInfo.processInfo.systemUptime
+                guard now - reportedAt >= 0.2 || copied == total else { return }
+                reportedAt = now
+                self.sendEvent("onImportProgress", ["id": token, "copied": Double(copied), "total": Double(total)])
+            }
+            let copy = try bookmark.withSelectedRoot(matching: scope) { root in
+                if let photoURL {
+                    return try importSources.stageRepresentation(photoURL, root: root, temporary: address, progress: progress)
+                }
+                return try importSources.stage(id: token, root: root, temporary: address, progress: progress)
+            }
+            return ["status": "verified", "fingerprint": copy.fingerprint, "sha256": copy.sha256, "bytes": Double(copy.size)]
+        } catch is CancellationError {
+            return ["status": "cancelled"]
+        } catch FileCopyError.insufficientCapacity {
+            return ["status": "capacity"]
+        } catch {
+            return ["status": "unavailable"]
+        }
+    }
+
 }

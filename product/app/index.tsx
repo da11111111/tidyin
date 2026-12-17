@@ -16,7 +16,7 @@ import { favoriteIndexedEntry, resetAlbumCover, saveAlbumCover } from '../src/me
 import { openLibraryMedia, type LibraryMedia } from '../src/openLibraryMedia';
 import { selectionPath, type MoveSelection } from '../src/moveSelection';
 import {
-  cancelImport, descendantAccessibilityLabel, getCoverImage, pickImportFiles, readDirectory, releaseImportSources,
+  cancelImport, descendantAccessibilityLabel, getCoverImage, pickImportFiles, pickImportPhotos, readDirectory, releaseImportSources,
   selectRoot, watchImportProgress, type DirectoryListing,
 } from '../src/rootFiles';
 import type { FileKind, ScannedEntry } from '../src/scanPlan';
@@ -76,6 +76,7 @@ export default function Library() {
   const inFlight = useRef(false);
   const importJob = useRef<AbortController | null>(null);
   const [importProgress, setImportProgress] = useState<{ file: number; count: number; percent: number }>();
+  const [retryImport, setRetryImport] = useState<Awaited<ReturnType<typeof pickImportFiles>>>([]);
   const currentColumns = selected || moving ? 1 : columns;
 
   useEffect(() => {
@@ -98,7 +99,7 @@ export default function Library() {
     });
   }
 
-  async function importFiles() {
+  async function importFiles(pick: typeof pickImportFiles, retrying = false) {
     if (listing.status !== 'complete' || inFlight.current) return;
     const rootId = listing.rootId;
     const controller = new AbortController();
@@ -106,12 +107,16 @@ export default function Library() {
     inFlight.current = true;
     setLoading(true);
     setNotice('');
+    setRetryImport([]);
+    if (!retrying) releaseImportSources();
     let subscription: ReturnType<typeof watchImportProgress>;
+    const retryable: Awaited<ReturnType<typeof pickImportFiles>> = [];
     try {
-      const selectedFiles = await pickImportFiles();
+      const selectedFiles = await pick();
       let saved = 0;
       let skipped = 0;
       let issues = 0;
+      const batch: Parameters<typeof importPickedFile>[5] = [];
       for (const [index, file] of selectedFiles.entries()) {
         if (controller.signal.aborted) break;
         const progress = { file: index + 1, count: selectedFiles.length, percent: 0 };
@@ -119,12 +124,15 @@ export default function Library() {
         subscription = watchImportProgress(({ id, copied, total }) => {
           if (id === file.id && total > 0) setImportProgress({ ...progress, percent: Math.round(copied / total * 100) });
         });
-        const result = await importPickedFile(db, rootId, path, file, controller.signal);
+        const result = await importPickedFile(db, rootId, path, file, controller.signal, batch);
         subscription?.remove();
         subscription = undefined;
         if (result === 'committed') saved++;
-        else if (result === 'skipped') skipped++;
-        else if (result !== 'cancelled') issues++;
+        else if (result === 'skipped' || result === 'duplicate') skipped++;
+        else if (result !== 'cancelled') {
+          issues++;
+          if (result === 'capacity' || result === 'unavailable' || result === 'failed') retryable.push(file);
+        }
       }
       if (selectedFiles.length) {
         const refreshed = await readAndIndex(db, path, rootId);
@@ -137,7 +145,8 @@ export default function Library() {
       setNotice(text.importError);
     } finally {
       subscription?.remove();
-      releaseImportSources();
+      if (retryable.length && !controller.signal.aborted) setRetryImport(retryable);
+      else releaseImportSources();
       importJob.current = null;
       inFlight.current = false;
       setImportProgress(undefined);
@@ -148,6 +157,8 @@ export default function Library() {
   const load = useCallback(async (segments: readonly string[], selecting = false) => {
     if (inFlight.current) return;
     inFlight.current = true;
+    setRetryImport([]);
+    releaseImportSources();
     setLoading(true);
     setSelectionFailed(false);
     setNotice('');
@@ -556,7 +567,13 @@ export default function Library() {
           </View>
           {indexed && !globalMatches && !expanding && <Button title={text.createFolder} onPress={requestFolder} />}
           {indexed && !moving && !selected && !globalMatches && !expanding && (
-            <Button title={text.importFiles} onPress={() => { void importFiles(); }} />
+            <View style={[styles.fileRow, styles.toolbar]}>
+              <Button title={text.importFiles} onPress={() => { void importFiles(pickImportFiles); }} />
+              <Button title={text.importPhotos} onPress={() => { void importFiles(pickImportPhotos); }} />
+              {retryImport.length > 0 && (
+                <Button title={text.retryImport} onPress={() => { void importFiles(async () => retryImport, true); }} />
+              )}
+            </View>
           )}
           {indexed && !globalMatches && !moving && (
             <View style={styles.fileRow}>

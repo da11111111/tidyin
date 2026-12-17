@@ -3,7 +3,9 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { archiveLeafName } from './archiveEntries';
 import { finishFileImport, recordCheckedImport, startFileImport } from './importJournal';
 import { publishImport } from './importRecovery';
-import { moveExclusive, observeFile, stageImport, type PickedFile } from './rootFiles';
+import { discardStagedImport, moveExclusive, observeFile, sameImportedBytes, stageImport, type PickedFile } from './rootFiles';
+
+type DuplicateCandidate = { path: string; identity: string; bytes: number };
 
 export async function reconcileImports(db: SQLiteDatabase, rootId: string) {
   const rows = await db.getAllAsync<{ operation: string; item: string; staged: string; destination: string; fingerprint: string }>(
@@ -25,6 +27,7 @@ export async function reconcileImports(db: SQLiteDatabase, rootId: string) {
 
 export async function importPickedFile(
   db: SQLiteDatabase, rootId: string, folder: readonly string[], picked: PickedFile, signal: AbortSignal,
+  batch: DuplicateCandidate[],
 ) {
   if (signal.aborted) return 'cancelled';
   if (!archiveLeafName(picked.name)) return 'failed';
@@ -32,7 +35,7 @@ export async function importPickedFile(
   if (target.state !== 'absent') return target.state === 'present' ? 'skipped' : 'failed';
   const task = await startFileImport(db, rootId, folder, picked.name, picked.id);
   if (!task) return 'failed';
-  const finish = (state: 'committed' | 'failed' | 'cancelled' | 'needs_recovery') =>
+  const finish = (state: Parameters<typeof finishFileImport>[3]) =>
     finishFileImport(db, task.operation, task.item, state);
   try {
     if (signal.aborted) { await finish('cancelled'); return 'cancelled'; }
@@ -44,6 +47,26 @@ export async function importPickedFile(
       return staged.status;
     }
     if (!await recordCheckedImport(db, task.item, staged.fingerprint)) return 'pending';
+    const discard = async (reason: 'cancelled' | 'duplicate') => {
+      if (!await discardStagedImport(rootId, task.staged, staged.fingerprint)) {
+        await finish('needs_recovery');
+        return 'pending' as const;
+      }
+      await finish(reason === 'duplicate' ? 'skipped' : 'cancelled');
+      return reason;
+    };
+    const indexed = await db.getAllAsync<{ path: string; identity: string }>(
+      `SELECT relative_path AS path, provider_id AS identity FROM items
+       WHERE root_id = ? AND state = 'active' AND kind <> 'folder' AND size_bytes = ? AND provider_id IS NOT NULL;`,
+      rootId, staged.bytes,
+    );
+    for (const candidate of [...batch.filter(({ bytes }) => bytes === staged.bytes), ...indexed]) {
+      if (signal.aborted) return await discard('cancelled');
+      if (await sameImportedBytes(rootId, task.staged, staged.fingerprint, candidate.path, candidate.identity)) {
+        return await discard('duplicate');
+      }
+    }
+    if (signal.aborted) return await discard('cancelled');
     const result = await publishImport({
       inspect: (path) => observeFile(rootId, path),
       markPublishing: async () => {
@@ -59,7 +82,10 @@ export async function importPickedFile(
       }),
       commit: async () => { await finish('committed'); return true; },
     }, { ...task, fingerprint: staged.fingerprint }, true);
-    if (result === 'committed') return result;
+    if (result === 'committed') {
+      batch.push({ path: task.destination, identity: staged.fingerprint, bytes: staged.bytes });
+      return result;
+    }
     await finish('needs_recovery');
     return 'pending';
   } catch {

@@ -43,7 +43,7 @@ export async function recordCheckedImport(
 }
 
 export async function finishFileImport(db: SQLiteDatabase, operation: string, item: string,
-  state: 'committed' | 'failed' | 'cancelled' | 'needs_recovery') {
+  state: 'committed' | 'failed' | 'cancelled' | 'needs_recovery' | 'skipped') {
   await db.withExclusiveTransactionAsync(async (tx) => {
     const change = await tx.runAsync(
       `UPDATE operation_items SET state = ? WHERE id = ? AND operation_id = ? AND state <> 'committed'

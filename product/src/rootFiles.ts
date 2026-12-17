@@ -9,7 +9,10 @@ export type DirectoryListing =
 
 type RootFilesModule = {
   pickImportFiles: () => Promise<PickedFile[]>;
+  pickImportPhotos: () => Promise<PickedFile[]>;
   stageImport: (rootId: string, token: string, staged: string) => Promise<StagedFile>;
+  sameImportedBytes: (rootId: string, staged: string, fingerprint: string, candidate: string, candidateId: string) => Promise<boolean>;
+  discardStagedImport: (rootId: string, staged: string, fingerprint: string) => Promise<boolean>;
   cancelImport: () => void;
   releaseImportSources: () => void;
   addListener: (event: 'onImportProgress', listener: (event: ImportProgress) => void) => { remove(): void };
@@ -43,8 +46,20 @@ export function pickImportFiles() {
   return rootFiles?.pickImportFiles?.() ?? Promise.resolve([]);
 }
 
+export function pickImportPhotos() {
+  return rootFiles?.pickImportPhotos?.() ?? Promise.resolve([]);
+}
+
 export function stageImport(rootId: string, token: string, staged: string): Promise<StagedFile> {
   return rootFiles?.stageImport(rootId, token, staged) ?? Promise.resolve({ status: 'unavailable' });
+}
+
+export function sameImportedBytes(rootId: string, staged: string, fingerprint: string, candidate: string, candidateId: string) {
+  return rootFiles?.sameImportedBytes?.(rootId, staged, fingerprint, candidate, candidateId) ?? Promise.resolve(false);
+}
+
+export function discardStagedImport(rootId: string, staged: string, fingerprint: string) {
+  return rootFiles?.discardStagedImport?.(rootId, staged, fingerprint) ?? Promise.resolve(false);
 }
 
 export function cancelImport() { rootFiles?.cancelImport(); }

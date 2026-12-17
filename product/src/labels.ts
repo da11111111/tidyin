@@ -29,6 +29,8 @@ const strings = {
     historyOff: '再生履歴の保存はオフです。', speed: '再生速度',
     itemCount: (count: number) => `${count}件`, availableSpace: '空き容量',
     importFiles: 'ファイルから取り込む',
+    importPhotos: '写真から取り込む',
+    retryImport: '失敗した取り込みを再試行',
     importProgress: (file: number, count: number, percent: number) => `取り込み中 ${file}/${count}件（${percent}%）`,
     importResult: (saved: number, skipped: number, issues: number, cancelled: boolean) =>
       `${cancelled ? '取り込みを中止しました。' : ''}保存 ${saved}件、スキップ ${skipped}件、確認が必要 ${issues}件。`,
@@ -67,6 +69,8 @@ const strings = {
     historyOff: 'Playback history recording is off.', speed: 'Playback speed',
     itemCount: (count: number) => `${count} items`, availableSpace: 'Available',
     importFiles: 'Import from Files',
+    importPhotos: 'Import from Photos',
+    retryImport: 'Retry failed imports',
     importProgress: (file: number, count: number, percent: number) => `Importing ${file} of ${count} (${percent}%)`,
     importResult: (saved: number, skipped: number, issues: number, cancelled: boolean) =>
       `${cancelled ? 'Import cancelled. ' : ''}${saved} saved, ${skipped} skipped, ${issues} need attention.`,
