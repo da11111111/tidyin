@@ -58,11 +58,13 @@ enum ArchiveOutput {
         let destination = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? destination.close() }
         var written: UInt64 = 0
-        try decode { chunk in
-            try checkCancellation()
-            guard UInt64(chunk.count) <= bytes - written else { throw Failure.unexpectedSize }
-            try destination.write(contentsOf: chunk)
-            written += UInt64(chunk.count)
+        try withoutActuallyEscaping(checkCancellation) { check in
+            try decode { chunk in
+                try check()
+                guard UInt64(chunk.count) <= bytes - written else { throw Failure.unexpectedSize }
+                try destination.write(contentsOf: chunk)
+                written += UInt64(chunk.count)
+            }
         }
         try checkCancellation()
         guard written == bytes else { throw Failure.unexpectedSize }
