@@ -1,6 +1,7 @@
 """Run checks requiring the installed Apple SDK after CocoaPods resolution."""
 import json
 from pathlib import Path
+import plistlib
 import re
 import subprocess
 import time
@@ -36,6 +37,31 @@ run("Swift 構文", ["xcrun", "swiftc", "-frontend", "-parse", *swift])
 sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
 run("StoreKit API", ["xcrun", "swiftc", "-typecheck", "-target", "arm64-apple-ios16.4",
                      "-sdk", sdk, str(product / "scripts/ios-api-probe.swift")])
+
+
+def device_framework_parent(name):
+    matches = list((ios / "Pods").rglob(name + ".xcframework"))
+    if len(matches) != 1:
+        raise SystemExit(f"[native-preflight] {name} XCFramework を一意に特定できません")
+    framework = matches[0]
+    with (framework / "Info.plist").open("rb") as stream:
+        libraries = plistlib.load(stream)["AvailableLibraries"]
+    device = [library for library in libraries if library.get("SupportedPlatform") == "ios"
+              and not library.get("SupportedPlatformVariant")
+              and "arm64" in library.get("SupportedArchitectures", [])]
+    if len(device) != 1:
+        raise SystemExit(f"[native-preflight] {name} の iOS arm64 スライスが不明です")
+    parent = framework / device[0]["LibraryIdentifier"]
+    if not (parent / device[0]["LibraryPath"]).exists():
+        raise SystemExit(f"[native-preflight] {name} のフレームワークが見つかりません")
+    return str(parent)
+
+
+ad_frameworks = ["AppLovinSDK", "UnityAds", "UnityCoherenceLib"]
+framework_flags = [flag for name in ad_frameworks for flag in ("-F", device_framework_parent(name))]
+run("広告 SDK のプライバシー API", ["xcrun", "swiftc", "-typecheck", "-swift-version", "5",
+     "-target", "arm64-apple-ios16.4", "-sdk", sdk, *framework_flags,
+     str(modules / "tidyin-files/ios/AdMediationPrivacy.swift")])
 bridge = modules / "tidyin-files/ios/engines/TidyinRARBridge.cpp"
 run("C++ ブリッジ構文", ["xcrun", "--sdk", "iphoneos", "clang++", "-target", "arm64-apple-ios16.4",
                           "-isysroot", sdk, "-std=c++17", "-DRARDLL=1", "-D_FILE_OFFSET_BITS=64",

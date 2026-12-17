@@ -6,8 +6,6 @@ final class AppSecurity {
     static let shared = AppSecurity()
     private let vault = PinVault.shared
     private var observers: [NSObjectProtocol] = []
-    private var covers: [ObjectIdentifier: UIView] = [:]
-    private var accessibilityHidden: [ObjectIdentifier: Bool] = [:]
     private var enabled = false
     private var biometric = false
     private var recoveryRequired = false
@@ -17,45 +15,16 @@ final class AppSecurity {
     private var backgroundGeneration = 0
     private var idleSeconds = 300.0
     private var lastActivity: Double?
-    private var idleTimer: Timer?
+    private let screenCover = SecurityScreenCover()
+    private let idleMonitor = SecurityIdleTimer()
     var onLock: (() -> Void)?
 
-    private var windows: [UIWindow] {
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-            .filter { $0.windowLevel == .normal }
-    }
-    private func cover() {
-        for window in windows {
-            let id = ObjectIdentifier(window)
-            if let existing = covers[id] {
-                window.bringSubviewToFront(existing)
-                continue
-            }
-            window.endEditing(true)
-            accessibilityHidden[id] = window.accessibilityElementsHidden
-            window.accessibilityElementsHidden = true
-            let view = UIView(frame: window.bounds)
-            view.backgroundColor = .systemBackground
-            view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            view.isAccessibilityElement = false
-            window.addSubview(view)
-            covers[id] = view
-        }
-    }
-    private func uncover() {
-        for (id, view) in covers {
-            if let window = view.window { window.accessibilityElementsHidden = accessibilityHidden[id] ?? false }
-            view.removeFromSuperview()
-        }
-        covers.removeAll()
-        accessibilityHidden.removeAll()
-    }
     private func observe() {
         guard observers.isEmpty else { return }
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification,
                                             object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.cover() }
+            MainActor.assumeIsolated { self?.screenCover.cover() }
         })
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification,
                                             object: nil, queue: .main) { [weak self] _ in
@@ -65,8 +34,7 @@ final class AppSecurity {
                 if self.enabled {
                     self.locked = true
                     self.lockScreenReady = false
-                    self.idleTimer?.invalidate()
-                    self.idleTimer = nil
+                    self.idleMonitor.stop()
                     self.onLock?()
                 }
             }
@@ -75,26 +43,21 @@ final class AppSecurity {
                                             object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if !self.locked || self.lockScreenReady { self.uncover() }
+                if !self.locked || self.lockScreenReady { self.screenCover.uncover() }
             }
         })
     }
     private func startIdleTimer() {
-        idleTimer?.invalidate()
-        guard enabled, !locked else { idleTimer = nil; return }
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.checkIdle() }
-        }
-        idleTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
+        idleMonitor.stop()
+        guard enabled, !locked else { return }
+        idleMonitor.start { [weak self] in self?.checkIdle() }
     }
     private func lockNow() {
         guard enabled, !locked else { return }
-        cover()
+        screenCover.cover()
         locked = true
         lockScreenReady = false
-        idleTimer?.invalidate()
-        idleTimer = nil
+        idleMonitor.stop()
         onLock?()
     }
     private func checkIdle() {
@@ -131,21 +94,22 @@ final class AppSecurity {
         locked = enabled
         started = true
         lastActivity = TrashPurge.continuousClockMs()
-        if !locked && UIApplication.shared.applicationState == .active { uncover() }
+        if !locked && UIApplication.shared.applicationState == .active { screenCover.uncover() }
         return state()
     }
     func screenReady() async -> Bool {
         guard locked else { return true }
-        for window in windows where window.rootViewController?.presentedViewController != nil {
+        for window in screenCover.windows where window.rootViewController?.presentedViewController != nil {
             window.rootViewController?.dismiss(animated: false)
         }
         for _ in 0..<30 {
-            if windows.allSatisfy({ $0.rootViewController?.presentedViewController == nil }) {
+            if screenCover.windows.allSatisfy({ $0.rootViewController?.presentedViewController == nil }) {
                 lockScreenReady = true
-                if UIApplication.shared.applicationState == .active { uncover() }
+                if UIApplication.shared.applicationState == .active { screenCover.uncover() }
                 return true
             }
-            try? await Task.sleep(nanoseconds: 100_000_000)
+            do { try await Task.sleep(nanoseconds: 100_000_000) }
+            catch { return false }
         }
         return false
     }
@@ -155,7 +119,7 @@ final class AppSecurity {
         lastActivity = TrashPurge.continuousClockMs()
         startIdleTimer()
         lockScreenReady = false
-        uncover()
+        screenCover.uncover()
         return "ok"
     }
     func unlockPin(_ pin: String) async -> String {
@@ -199,7 +163,7 @@ final class AppSecurity {
                 enabled = true
                 lastActivity = TrashPurge.continuousClockMs()
                 if generation != backgroundGeneration || UIApplication.shared.applicationState != .active {
-                    locked = true; lockScreenReady = false; cover(); onLock?()
+                    locked = true; lockScreenReady = false; screenCover.cover(); onLock?()
                 } else { startIdleTimer() }
             }
             return result.rawValue
@@ -226,8 +190,8 @@ final class AppSecurity {
             }
             if result == .ok {
                 UserDefaults.standard.set(false, forKey: "tidyin.appLockExpected")
-                enabled = false; biometric = false; locked = false; uncover()
-                idleTimer?.invalidate(); idleTimer = nil
+                enabled = false; biometric = false; locked = false; screenCover.uncover()
+                idleMonitor.stop()
             }
             return result.rawValue
         } catch { tidyinDiagnostic("security", "disablePin", error); return "unavailable" }
@@ -249,7 +213,7 @@ final class AppSecurity {
                   UIApplication.shared.applicationState == .active else { return "unavailable" }
             UserDefaults.standard.set(false, forKey: "tidyin.appLockExpected")
             recoveryRequired = false; enabled = false; biometric = false; locked = false
-            lockScreenReady = false; uncover()
+            lockScreenReady = false; screenCover.uncover()
             return "ok"
         } catch let error as LAError {
             if [.userCancel, .systemCancel, .appCancel, .userFallback].contains(error.code) { return "cancelled" }

@@ -21,6 +21,8 @@ Windows では既存の Node.js 22、npm、Git を使う。`product` で `npm ci
 
 Swift の静的検査は構文解析器や型検査器の代替にならない。未登録 API、オーバーロード、型推論、OS 可用性、並行処理、リンク、SDK の実際の組み合わせは見逃す場合がある。SDK 全体の検査と実行時動作は Xcode・シミュレーター・実機で確認する。Ruby Podspec の動的評価にも限界がある。
 
+広告 SDK のプライバシー設定は、macOS で Pod 解決後に iOS arm64 の XCFramework を使って実装ファイルを型検査する。SDK の通信や配信の適合性は型検査では確認できない。
+
 ## API の根拠
 
 `product/native-podspecs/sources.json` に固定版の公式 Podspec と出典を記録する。Swift API のラベルを静的に照合する対象は `swift-api-contracts.json` に記録する。追加・更新時は使用版のヘッダーまたは公式ドキュメントを確認し、契約と試験を更新する。現在の StoreKit 確認元は [Transaction.latest](https://developer.apple.com/documentation/storekit/transaction/latest(for:)) と [Product.products](https://developer.apple.com/documentation/storekit/product/products(for:))。

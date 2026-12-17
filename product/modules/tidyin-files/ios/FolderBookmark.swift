@@ -1,0 +1,245 @@
+import CryptoKit
+import Foundation
+import UIKit
+import UniformTypeIdentifiers
+
+enum FolderError: Error {
+    case requiresAccess
+    case invalidChild
+    case unavailable
+}
+
+final class FolderBookmark {
+    private let lock = NSLock()
+    private let manager = FileManager.default
+
+    private func scopeIdentifier(_ bookmark: Data) -> String {
+        SHA256.hash(data: bookmark).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private struct Selection {
+        let root: URL
+        let id: String
+        let securityScoped: Bool
+    }
+
+    private func currentSelection() throws -> Selection? {
+#if targetEnvironment(simulator)
+        if let value = ProcessInfo.processInfo.environment["TIDYIN_SIMULATOR_FIXTURE"],
+           let fixture = UUID(uuidString: value) {
+            let root = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                       appropriateFor: nil, create: true)
+                .appendingPathComponent("tidyin-simulator-" + fixture.uuidString, isDirectory: true)
+            if !manager.fileExists(atPath: root.path) {
+                try manager.createDirectory(at: root, withIntermediateDirectories: false)
+                try manager.createDirectory(at: root.appendingPathComponent("tidyin-target"),
+                                            withIntermediateDirectories: false)
+                try Data("tidyin simulator fixture".utf8).write(
+                    to: root.appendingPathComponent("tidyin-fixture.txt"), options: .withoutOverwriting)
+                try Data("existing simulator fixture".utf8).write(
+                    to: root.appendingPathComponent("tidyin-existing.txt"), options: .withoutOverwriting)
+                let gallery = root.appendingPathComponent("tidyin-gallery", isDirectory: true)
+                let child = gallery.appendingPathComponent("tidyin-subfolder", isDirectory: true)
+                try manager.createDirectory(at: child, withIntermediateDirectories: true)
+                if let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAGklEQVR4nGMQSzlBEmIY1TCqYVTDqAbaagAAnoTjEBtv2HgAAAAASUVORK5CYII=") {
+                    for folder in [gallery, child] {
+                        try png.write(to: folder.appendingPathComponent("tidyin-photo.png"), options: .withoutOverwriting)
+                    }
+                }
+                // Generated 32×32 H.264 fixture with no audio.
+                if let video = Data(base64Encoded: """
+                    AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAPRbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAVfAAAQAAAQAA
+                    AAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAA
+                    Avx0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAVfAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAA
+                    AAAAAAAAAAAAAABAAAAAACAAAAAgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAFXwAAAAAAABAAAAAAJ0bWRpYQAAACBtZGhk
+                    AAAAAAAAAAAAAAAAAABAAAAFgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAACH21p
+                    bmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAd9zdGJsAAAAt3N0c2QA
+                    AAAAAAAAAQAAAKdhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAIABIAAAASAAAAAAAAAABFUxhdmM2MS4xOS4xMDAgbGli
+                    eDI2NAAAAAAAAAAAAAAAGP//AAAALWF2Y0MBQsAK/+EAFmdCwAraJbARAAADAAEAAAMABA8SJqABAARozg/IAAAAEHBhc3AAAAAB
+                    AAAAAQAAABRidHJ0AAAAAAAAAX8AAAF/AAAAGHN0dHMAAAAAAAAAAQAAACwAACAAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3Rz
+                    YwAAAAAAAAABAAAAAQAAACwAAAABAAAAxHN0c3oAAAAAAAAAAAAAACwAAAJwAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAA
+                    AAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoA
+                    AAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAABRzdGNv
+                    AAAAAAAAAAEAAAQBAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAA
+                    ACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2MS43LjEwMAAAAAhmcmVlAAAEJm1kYXQAAAJTBgX//0/cRem95tlIt5Ys2CDZI+7v
+                    eDI2NCAtIGNvcmUgMTY0IHIzMTkyIGMyNGUwNmMgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDI0
+                    IC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MCByZWY9MSBkZWJsb2NrPTA6MDow
+                    IGFuYWx5c2U9MDowIG1lPWRpYSBzdWJtZT0wIHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTAgbWVfcmFuZ2U9MTYg
+                    Y2hyb21hX21lPTEgdHJlbGxpcz0wIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBf
+                    b2Zmc2V0PTAgdGhyZWFkcz0xIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50
+                    ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1
+                    MCBrZXlpbnRfbWluPTIgc2NlbmVjdXQ9MCBpbnRyYV9yZWZyZXNoPTAgcmM9Y3JmIG1idHJlZT0wIGNyZj0yMy4wIHFjb21wPTAu
+                    NjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTAAgAAAABVliIQ6EYoAAjFxwABDyjgACAXJ114A
+                    AAAGQZogEqLAAAAABkGaQBOiwAAAAAZBmmATosAAAAAGQZqAE6LAAAAABkGaoBOiwAAAAAZBmsATosAAAAAGQZrgE6LAAAAABkGb
+                    ABOiwAAAAAZBmyATosAAAAAGQZtAE6LAAAAABkGbYBOiwAAAAAZBm4ATosAAAAAGQZugE6LAAAAABkGbwBOiwAAAAAZBm+ATosAA
+                    AAAGQZoAE6LAAAAABkGaIBOiwAAAAAZBmkATosAAAAAGQZpgE6LAAAAABkGagBOiwAAAAAZBmqATosAAAAAGQZrAE6LAAAAABkGa
+                    4BOiwAAAAAZBmwATosAAAAAGQZsgE6LAAAAABkGbQBOiwAAAAAZBm2ATosAAAAAGQZuAE6LAAAAABkGboBOiwAAAAAZBm8ATosAA
+                    AAAGQZvgE6LAAAAABkGaABOiwAAAAAZBmiATosAAAAAGQZpAE6LAAAAABkGaYBOiwAAAAAZBmoATosAAAAAGQZqgE6LAAAAABkGa
+                    wBOiwAAAAAZBmuATosAAAAAGQZsAE6LAAAAABkGbIBOiwAAAAAZBm0ATosAAAAAGQZtgE6LA
+                    """, options: .ignoreUnknownCharacters) {
+                    try video.write(to: gallery.appendingPathComponent("tidyin-video.mp4"), options: .withoutOverwriting)
+                }
+                let archives = root.appendingPathComponent("tidyin-archives", isDirectory: true)
+                try manager.createDirectory(at: archives, withIntermediateDirectories: false)
+                let samples: [(String, String)] = [
+                    ("tidyin-split.part1.rar", "UmFyIRoHAFpucxEBDQAAAAAAAABAo3QCgDIACgAAABcAAAAD0/PV6AAAAAAUMBIApIEAAG5lc3RlZC9maXh0dXJlLnR4dHRpZHlpbiBhcmNh13sBAAcA"),
+                    ("tidyin-split.part2.rar", "UmFyIRoHABl6cxEADQAAAAAAAACCy3QBgDIADQAAABcAAAAD+nSRIAAAAAAUMBIApIEAAG5lc3RlZC9maXh0dXJlLnR4dGhpdmUgZml4dHVyZQoEsHsAAAcA"),
+                    ("tidyin-incomplete.part1.rar", "UmFyIRoHAFpucxEBDQAAAAAAAABAo3QCgDIACgAAABcAAAAD0/PV6AAAAAAUMBIApIEAAG5lc3RlZC9maXh0dXJlLnR4dHRpZHlpbiBhcmNh13sBAAcA"),
+                    ("tidyin-rar.rar", "UmFyIRoHAM+QcwAADQAAAAAAAAA86nQAgDIAFwAAABcAAAAD+nSRIAAAAAAUMBIApIEAAG5lc3RlZC9maXh0dXJlLnR4dHRpZHlpbiBhcmNoaXZlIGZpeHR1cmUKBLB7AAAHAA=="),
+                    ("tidyin-zip.zip", "UEsDBBQAAAAIAGZ8kV36dJEgGQAAABcAAAASAAAAbmVzdGVkL2ZpeHR1cmUudHh0K8lMqczMU0gsSs7ILEtVSMusKCktSuUCAFBLAwQUAAAACABmfJFdAAAAAAIAAAAAAAAABgAAAGVtcHR5LwMAUEsBAhQAFAAAAAgAZnyRXfp0kSAZAAAAFwAAABIAAAAAAAAAAAAAAIABAAAAAG5lc3RlZC9maXh0dXJlLnR4dFBLAQIUABQAAAAIAGZ8kV0AAAAAAgAAAAAAAAAGAAAAAAAAAAAAEAD9QUkAAABlbXB0eS9QSwUGAAAAAAIAAgB0AAAAbwAAAAAA"),
+                ]
+                for (name, encoded) in samples {
+                    if let bytes = Data(base64Encoded: encoded) {
+                        try bytes.write(to: archives.appendingPathComponent(name), options: .withoutOverwriting)
+                    }
+                }
+                try Data("Invalid ZIP fixture".utf8).write(
+                    to: archives.appendingPathComponent("tidyin-invalid.zip"), options: .withoutOverwriting)
+                try Data("Unsupported video fixture".utf8).write(
+                    to: gallery.appendingPathComponent("unsupported.mp4"), options: .withoutOverwriting)
+            }
+            return Selection(root: root, id: "simulator-" + fixture.uuidString, securityScoped: false)
+        }
+#endif
+        let bookmark: Data
+        do { bookmark = try Data(contentsOf: storage()) }
+        catch CocoaError.fileReadNoSuchFile { return nil }
+        var stale = false
+        let root = try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
+        guard !stale else { throw FolderError.requiresAccess }
+        return Selection(root: root, id: scopeIdentifier(bookmark), securityScoped: true)
+    }
+
+    private func storage() throws -> URL {
+        var folder = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                     appropriateFor: nil, create: true)
+            .appendingPathComponent("managed-root", isDirectory: true)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
+        return folder.appendingPathComponent("root.bookmark")
+    }
+
+    func select(_ url: URL) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
+        defer { url.stopAccessingSecurityScopedResource() }
+        let bookmark = try url.bookmarkData(options: .minimalBookmark,
+                                            includingResourceValuesForKeys: nil, relativeTo: nil)
+        try bookmark.write(to: storage(), options: [.atomic, .completeFileProtection])
+    }
+
+    func read(segments: [String]) throws -> [String: Any] {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let selection = try currentSelection() else { return ["status": "unselected"] }
+        let root = selection.root
+        guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
+            throw FolderError.requiresAccess
+        }
+        defer { if selection.securityScoped { root.stopAccessingSecurityScopedResource() } }
+
+        var target = root
+        for segment in segments {
+            guard !segment.isEmpty, segment != ".", segment != "..",
+                  !segment.contains("/"), !segment.contains("\0") else { throw FolderError.invalidChild }
+            target.appendPathComponent(segment, isDirectory: true)
+            let values = try target.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values.isDirectory == true, values.isSymbolicLink == false else {
+                throw FolderError.invalidChild
+            }
+        }
+
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey,
+                                         .contentTypeKey, .contentModificationDateKey, .fileSizeKey]
+        var error: NSError?
+        var listing: Result<[[String: Any]], Error>?
+        NSFileCoordinator().coordinate(readingItemAt: target, options: [], error: &error) { directory in
+            listing = Result {
+                let boundary = root.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+                let resolved = directory.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+                guard resolved.starts(with: boundary) else { throw FolderError.invalidChild }
+                let children = try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))
+                let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                defer { if descriptor >= 0 { close(descriptor) } }
+                return try children.compactMap { child in
+                    let values = try child.resourceValues(forKeys: keys)
+                    if values.isSymbolicLink == true { return nil }
+                    guard values.isDirectory == true || values.isRegularFile == true else { return nil }
+                    let kind: String
+                    if values.isDirectory == true { kind = "folder" }
+                    else if values.contentType?.conforms(to: .image) == true { kind = "photo" }
+                    else if values.contentType?.conforms(to: .movie) == true { kind = "video" }
+                    else if values.contentType?.conforms(to: .archive) == true
+                                || child.lastPathComponent.range(of: "\\.(zip|rar|[r-z][0-9]{2})$",
+                                                                options: [.regularExpression, .caseInsensitive]) != nil {
+                        kind = "archive"
+                    }
+                    else { kind = "other" }
+                    let identity = ExclusiveMove.indexIdentity(directory: descriptor, name: child.lastPathComponent)
+                    var entry: [String: Any] = ["name": child.lastPathComponent, "kind": kind,
+                                                "stableIdentity": identity.map { $0 as Any } ?? NSNull()]
+                    if let date = values.contentModificationDate {
+                        entry["modifiedAt"] = (date.timeIntervalSince1970 * 1000).rounded()
+                    }
+                    if values.isRegularFile == true, let size = values.fileSize { entry["sizeBytes"] = size }
+                    return entry
+                }
+            }
+        }
+        guard error == nil, let listing else { throw FolderError.unavailable }
+        var result: [String: Any] = ["status": "complete", "label": root.lastPathComponent,
+                                     "rootId": selection.id, "entries": try listing.get()]
+        if let bytes = try? root.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity {
+            result["availableBytes"] = bytes
+        }
+        return result
+    }
+
+    func withSelectedRoot<T>(matching scope: String, _ body: (URL) throws -> T) throws -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let selection = try currentSelection(), selection.id == scope else { throw FolderError.requiresAccess }
+        let root = selection.root
+        guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
+            throw FolderError.requiresAccess
+        }
+        defer { if selection.securityScoped { root.stopAccessingSecurityScopedResource() } }
+        return try body(root)
+    }
+
+    func activeRootID() throws -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let selection = try currentSelection() else { return nil }
+        if selection.securityScoped {
+            guard selection.root.startAccessingSecurityScopedResource() else { return nil }
+            selection.root.stopAccessingSecurityScopedResource()
+        }
+        return selection.id
+    }
+
+    func mediaLease(scope: String, path: String, expected: String?) throws -> MediaLease {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let selection = try currentSelection(), selection.id == scope else { throw FolderError.requiresAccess }
+        let root = selection.root
+        guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
+            throw FolderError.requiresAccess
+        }
+        do {
+            let address = try RelativeFileAddress(path)
+            guard case .present(let fingerprint) = ExclusiveMove.observe(root: root, address: address),
+                  expected == nil || expected == fingerprint else { throw FolderError.invalidChild }
+            let url = address.url(in: root)
+            let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard info.isRegularFile == true, info.isSymbolicLink == false else { throw FolderError.invalidChild }
+            return MediaLease(url: url, root: root, scoped: selection.securityScoped)
+        } catch {
+            if selection.securityScoped { root.stopAccessingSecurityScopedResource() }
+            throw error
+        }
+    }
+}

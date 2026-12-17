@@ -1,6 +1,36 @@
 {
   "contracts": [
     {
+      "call": "ALPrivacySettings.setHasUserConsent",
+      "labels": ["_"],
+      "source": "https://support.applovin.com/en/max/ios/overview/privacy",
+      "scope": "AppLovinSDK 13.7.0, iOS privacy settings"
+    },
+    {
+      "call": "ALPrivacySettings.setDoNotSell",
+      "labels": ["_"],
+      "source": "https://developers.google.com/admob/ios/mediation/applovin",
+      "scope": "AppLovinSDK 13.7.0, iOS privacy settings"
+    },
+    {
+      "call": "UnityAds.setUserConsent",
+      "labels": ["_"],
+      "source": "https://docs.unity.com/en-us/ads-ios/4.21.0/sdk-integration/api/ios-api-swift",
+      "scope": "UnityAds 4.21.0, iOS privacy settings"
+    },
+    {
+      "call": "UnityAds.setUserOptOut",
+      "labels": ["_"],
+      "source": "https://docs.unity.com/en-us/ads-ios/4.21.0/sdk-integration/api/ios-api-swift",
+      "scope": "UnityAds 4.21.0, iOS privacy settings"
+    },
+    {
+      "call": "UnityAds.setNonBehavioral",
+      "labels": ["_"],
+      "source": "https://docs.unity.com/en-us/ads-ios/4.21.0/sdk-integration/api/ios-api-swift",
+      "scope": "UnityAds 4.21.0, iOS privacy settings"
+    },
+    {
       "call": "Transaction.latest",
       "labels": ["for"],
       "source": "https://developer.apple.com/documentation/storekit/transaction/latest(for:)",

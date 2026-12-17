@@ -30,6 +30,56 @@
       "file": "GoogleUserMessagingPlatform-3.1.0.podspec.json",
       "url": "https://raw.githubusercontent.com/CocoaPods/Specs/master/Specs/7/e/f/GoogleUserMessagingPlatform/3.1.0/GoogleUserMessagingPlatform.podspec.json",
       "sha256": "856a6da1f548172032088075b11a2bd7a68ea08efed5e3d6a4ba2df45dd52337"
+    },
+    {
+      "name": "GoogleMobileAdsMediationAppLovin",
+      "version": "13.7.0.0",
+      "modules": [
+        "AppLovinAdapter"
+      ],
+      "file": "GoogleMobileAdsMediationAppLovin-13.7.0.0.podspec.json",
+      "url": "https://raw.githubusercontent.com/CocoaPods/Specs/master/Specs/7/5/f/GoogleMobileAdsMediationAppLovin/13.7.0.0/GoogleMobileAdsMediationAppLovin.podspec.json",
+      "sha256": "74887bb9f648f586a80304bac94956038e945c769e861ee8cca0c0ba719cb1b0"
+    },
+    {
+      "name": "AppLovinSDK",
+      "version": "13.7.0",
+      "modules": [
+        "AppLovinSDK"
+      ],
+      "file": "AppLovinSDK-13.7.0.podspec.json",
+      "url": "https://raw.githubusercontent.com/CocoaPods/Specs/master/Specs/9/c/c/AppLovinSDK/13.7.0/AppLovinSDK.podspec.json",
+      "sha256": "02b6e47ea5d3b05850837cbddc2430b14009547797599606d86644d7ca04ed8d"
+    },
+    {
+      "name": "GoogleMobileAdsMediationUnity",
+      "version": "4.21.0.0",
+      "modules": [
+        "UnityAdapter"
+      ],
+      "file": "GoogleMobileAdsMediationUnity-4.21.0.0.podspec.json",
+      "url": "https://raw.githubusercontent.com/CocoaPods/Specs/master/Specs/5/6/b/GoogleMobileAdsMediationUnity/4.21.0.0/GoogleMobileAdsMediationUnity.podspec.json",
+      "sha256": "b869f536dd19865d6f7a69111474e1cf0038c80145056bdb805e0f79c0b3f28f"
+    },
+    {
+      "name": "UnityAds",
+      "version": "4.21.0",
+      "modules": [
+        "UnityAds"
+      ],
+      "file": "UnityAds-4.21.0.podspec.json",
+      "url": "https://raw.githubusercontent.com/CocoaPods/Specs/master/Specs/2/e/8/UnityAds/4.21.0/UnityAds.podspec.json",
+      "sha256": "36ace2cdfa2d3b9e5289a2f64296b7105edaef5659ccaa9cbb4a02338338c2c6"
+    },
+    {
+      "name": "UnityCoherenceLib",
+      "version": "0.2.0",
+      "modules": [
+        "UnityCoherenceLib"
+      ],
+      "file": "UnityCoherenceLib-0.2.0.podspec.json",
+      "url": "https://raw.githubusercontent.com/CocoaPods/Specs/master/Specs/1/7/8/UnityCoherenceLib/0.2.0/UnityCoherenceLib.podspec.json",
+      "sha256": "f96e59395d540ea4176617e93ba5a1e7eb5c6ed153b3660666692281aec31469"
     }
   ],
   "npmPods": [

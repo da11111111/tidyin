@@ -17,10 +17,15 @@ on:
         default: false
         type: boolean
       device_runner:
-        description: Standard macOS runner for the optional device IPA
+        description: Standard macOS runner for the build
         default: macos-latest
         type: choice
         options: [macos-latest, macos-26-intel]
+      ads_mode:
+        description: Ad configuration to validate
+        default: disabled
+        type: choice
+        options: [disabled, test, approved]
 
 permissions:
   contents: read
@@ -28,10 +33,14 @@ permissions:
 
 jobs:
   build:
-    runs-on: ${{ inputs.device_ipa && inputs.device_runner || 'macos-latest' }}
+    runs-on: ${{ inputs.device_runner || 'macos-latest' }}
     env:
       EXPO_NO_TELEMETRY: "1"
       TIDYIN_DEVICE_DEV_BUILD: ${{ inputs.device_ipa && '1' || '0' }}
+      TIDYIN_ADMOB_APP_ID: ${{ inputs.ads_mode == 'approved' && vars.TIDYIN_ADMOB_APP_ID || '' }}
+      TIDYIN_ADMOB_INTERSTITIAL_ID: ${{ inputs.ads_mode == 'approved' && vars.TIDYIN_ADMOB_INTERSTITIAL_ID || '' }}
+      TIDYIN_ADS_APPROVED: ${{ inputs.ads_mode == 'approved' && vars.TIDYIN_ADS_APPROVED == '1' && '1' || '0' }}
+      TIDYIN_ADS_TEST: ${{ inputs.ads_mode == 'test' && '1' || '0' }}
 
     steps:
       - name: Check macOS
@@ -42,6 +51,14 @@ jobs:
         run: |
           echo 'Device IPA requires target=product' >&2
           exit 1
+
+      - name: Validate approved ad configuration
+        if: ${{ inputs.ads_mode == 'approved' }}
+        run: |
+          if [[ "$TIDYIN_ADS_APPROVED" != 1 || "${{ inputs.device_ipa }}" == true || "${{ inputs.simulator_tests }}" == true ]]; then
+            echo 'Approved ads require explicit approval and cannot run in device or simulator testing' >&2
+            exit 1
+          fi
 
       - name: Check Xcode
         run: xcodebuild -version
@@ -66,6 +83,11 @@ jobs:
         if: ${{ inputs.target == 'product' }}
         working-directory: product
         run: npm run check:native
+
+      - name: Check ad configuration before installing
+        if: ${{ inputs.target == 'product' }}
+        working-directory: product
+        run: node -e "require('./app.config.js')({config:require('./app.json').expo})"
 
       - name: Test iOS build diagnostics
         if: ${{ inputs.target == 'product' }}
@@ -119,6 +141,24 @@ jobs:
         if: ${{ inputs.target == 'product' && inputs.simulator_tests }}
         id: derived_key
         run: python3 .github/scripts/ios-ci-cache.py derived '${{ steps.cache_keys.outputs.base }}'
+
+      - name: Verify installed pods and calculate device cache key
+        if: ${{ inputs.target == 'product' }}
+        id: device_key
+        run: python3 .github/scripts/ios-ci-cache.py device '${{ steps.cache_keys.outputs.base }}'
+
+      - name: Restore exact device DerivedData
+        if: ${{ inputs.target == 'product' }}
+        id: device_cache
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/tidyin-product/Build/Intermediates.noindex
+            ${{ runner.temp }}/tidyin-product/Build/Products
+            ${{ runner.temp }}/tidyin-product/ModuleCache.noindex
+            ${{ runner.temp }}/tidyin-product/SDKStatCaches.noindex
+          key: ${{ steps.device_key.outputs.key }}
 
       - name: Compile the product iPhone development build
         if: ${{ inputs.target == 'product' }}
@@ -245,13 +285,20 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/tidyin-results"
-          tests=TidyinProbeUITests/TidyinProbeUITests
-          if [[ "$BUILD_TARGET" == product ]]; then tests=TidyinProbeUITests/ProductUITests; fi
+          tests=(-only-testing:TidyinProbeUITests/TidyinProbeUITests)
+          if [[ "$BUILD_TARGET" == product ]]; then
+            tests=(
+              -only-testing:TidyinProbeUITests/ProductNavigationUITests
+              -only-testing:TidyinProbeUITests/ProductTrashUITests
+              -only-testing:TidyinProbeUITests/ProductArchiveUITests
+              -only-testing:TidyinProbeUITests/ProductLibraryUITests
+            )
+          fi
           xcodebuild -project ios/TidyinProbe.xcodeproj -scheme TidyinProbe \
             -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -derivedDataPath "$RUNNER_TEMP/tidyin-derived" \
             -resultBundlePath "$RUNNER_TEMP/tidyin-results/TidyinProbe.xcresult" \
-            -showBuildTimingSummary -parallel-testing-enabled NO -only-testing:"$tests" test CODE_SIGNING_ALLOWED=NO \
+            -showBuildTimingSummary -parallel-testing-enabled NO "${tests[@]}" test CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee "$RUNNER_TEMP/tidyin-results/xcodebuild.log"
           cmp ios/tidyin-probe.png "$RUNNER_TEMP/tidyin-derived/Build/Products/Debug-iphonesimulator/TidyinProbe.app/tidyin-probe.fixture"
 
@@ -352,6 +399,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/ios-ci-cache.py budget 3072 "$RUNNER_TEMP/tidyin-product-simulator"
+
+      - name: Check device cache storage budget
+        if: ${{ success() && inputs.target == 'product' && steps.device_cache.outputs.cache-hit != 'true' }}
+        id: device_budget
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/ios-ci-cache.py budget 3072 "$RUNNER_TEMP/tidyin-product"
+
+      - name: Save exact device DerivedData
+        if: ${{ success() && steps.device_budget.outputs.allowed == 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/tidyin-product/Build/Intermediates.noindex
+            ${{ runner.temp }}/tidyin-product/Build/Products
+            ${{ runner.temp }}/tidyin-product/ModuleCache.noindex
+            ${{ runner.temp }}/tidyin-product/SDKStatCaches.noindex
+          key: ${{ steps.device_key.outputs.key }}
 
       - name: Save exact simulator DerivedData
         if: ${{ success() && steps.derived_budget.outputs.allowed == 'true' }}

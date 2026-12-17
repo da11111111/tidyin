@@ -1,30 +1,26 @@
 import Foundation
 @preconcurrency import GoogleMobileAds
 import UserMessagingPlatform
-import StoreKit
 import UIKit
 
 @MainActor
 final class Monetization: NSObject, FullScreenContentDelegate {
     static let shared = Monetization()
-    private let productID = "local.tidyin.app.removeads"
-    private let paidKey = "tidyin.verifiedRemoveAds"
+    private let purchases = StorePurchases()
+    private var paid: Bool { purchases.paid }
+    private var price: String { purchases.price }
     private let datesKey = "tidyin.adImpressions"
     private let responseKey = "tidyin.lastAdResponse"
     private let sampleApp = "ca-app-pub-3940256099942544~1458002511"
     private let sampleUnit = "ca-app-pub-3940256099942544/4411468910"
-    private var paid = false
     private var ready = false
     private var started = false
     private var sdkStarted = false
     private var sdkStarting = false
     private var loading = false
-    private var price = ""
-    private var product: Product?
     private var ad: InterstitialAd?
     private var presenting: InterstitialAd?
     private var presentation: CheckedContinuation<String, Never>?
-    private var updates: Task<Void, Never>?
     var onChange: (() -> Void)?
 
     private var unit: String? {
@@ -44,93 +40,37 @@ final class Monetization: NSObject, FullScreenContentDelegate {
         ["ready": ready, "paid": paid, "price": price, "privacyRequired": privacyRequired,
          "adsConfigured": unit != nil, "canReport": UserDefaults.standard.string(forKey: responseKey) != nil]
     }
-    private func setPaid(_ value: Bool) {
-        paid = value
-        UserDefaults.standard.set(value, forKey: paidKey)
-        if value { ad = nil }
-        onChange?()
-    }
     func start(host: UIViewController?) async -> [String: Any] {
         if started { return state() }
         started = true
-        paid = UserDefaults.standard.bool(forKey: paidKey)
-        updates = Task { [weak self] in
-            for await result in Transaction.updates {
-                guard let self else { return }
-                await self.handle(result)
+        purchases.onChange = { [weak self] in
+            guard let self else { return }
+            if self.purchases.paid { self.ad = nil }
+            self.onChange?()
+        }
+        purchases.onRevoked = { [weak self] in
+            Task { @MainActor in
+                guard let self, self.unit != nil else { return }
+                await self.prepareAds(host: nil)
             }
         }
-        await refreshEntitlements(authoritative: false)
+        await purchases.start()
         ready = true
         onChange?()
-        Task { [weak self] in await self?.loadProduct() }
+        Task { [weak self] in await self?.purchases.loadProduct() }
         if unit != nil && !paid && AppSecurity.shared.canPresentContent {
             await prepareAds(host: host)
         }
         return state()
     }
-    private func refreshEntitlements(authoritative: Bool) async {
-        var found = false
-        var unverified = false
-        for await result in Transaction.currentEntitlements {
-            switch result {
-            case .verified(let transaction):
-                if transaction.productID == productID && transaction.revocationDate == nil { found = true }
-            case .unverified(let transaction, _):
-                if transaction.productID == productID { unverified = true }
-            }
-        }
-        if found { setPaid(true); return }
-        if let latest = await Transaction.latest(for: productID), case .verified(let transaction) = latest,
-           transaction.revocationDate != nil { setPaid(false); return }
-        // Preserve a previously verified purchase while offline or verification is unavailable.
-        if authoritative && !unverified { setPaid(false) }
-    }
-    private func handle(_ result: VerificationResult<Transaction>) async {
-        switch result {
-        case .verified(let transaction):
-            guard transaction.productID == productID else { return }
-            setPaid(transaction.revocationDate == nil)
-            await transaction.finish()
-            if !paid && unit != nil { await prepareAds(host: nil) }
-        case .unverified(let transaction, let error):
-            if transaction.productID == productID { tidyinDiagnostic("purchase", "verify", error) }
-        }
-    }
-    private func loadProduct() async {
-        do {
-            product = try await Product.products(for: [productID]).first
-            price = product?.displayPrice ?? ""
-            onChange?()
-        } catch { tidyinDiagnostic("purchase", "loadProduct", error) }
-    }
-    func purchase() async -> String {
-        if paid { return "owned" }
-        if product == nil { await loadProduct() }
-        guard let product else { return "unavailable" }
-        do {
-            let purchase = try await product.purchase()
-            switch purchase {
-            case .success(let result):
-                guard case .verified(let transaction) = result else { return "unverified" }
-                guard transaction.productID == productID, transaction.revocationDate == nil else { return "unverified" }
-                setPaid(true)
-                await transaction.finish()
-                return "owned"
-            case .pending: return "pending"
-            case .userCancelled: return "cancelled"
-            @unknown default: return "unavailable"
-            }
-        } catch { tidyinDiagnostic("purchase", "buy", error); return "unavailable" }
-    }
+    func purchase() async -> String { await purchases.purchase() }
+
     func restore(host: UIViewController?) async -> String {
-        do {
-            try await AppStore.sync()
-            await refreshEntitlements(authoritative: true)
-            if !paid && unit != nil { await prepareAds(host: host) }
-            return paid ? "owned" : "none"
-        } catch { tidyinDiagnostic("purchase", "restore", error); return "unavailable" }
+        let result = await purchases.restore()
+        if result == "none" && unit != nil { await prepareAds(host: host) }
+        return result
     }
+
     private func prepareAds(host: UIViewController?) async {
         guard ready, !paid, unit != nil else { return }
         do {
@@ -154,6 +94,7 @@ final class Monetization: NSObject, FullScreenContentDelegate {
             MobileAds.shared.requestConfiguration.publisherPrivacyPersonalizationState = .disabled
             MobileAds.shared.requestConfiguration.setPublisherFirstPartyIDEnabled(false)
             MobileAds.shared.requestConfiguration.coarseLocationCollectionEnabled = false
+            AdMediationPrivacy.configure()
             _ = await MobileAds.shared.start()
             sdkStarted = true
         }

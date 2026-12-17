@@ -3,8 +3,13 @@ module.exports = ({ config }) => {
   const appId = process.env.TIDYIN_ADMOB_APP_ID || sampleApp;
   const unitId = process.env.TIDYIN_ADMOB_INTERSTITIAL_ID || '';
   const deviceDevelopment = process.env.TIDYIN_DEVICE_DEV_BUILD === '1';
+  const adsApproved = process.env.TIDYIN_ADS_APPROVED === '1';
+  const adsTest = process.env.TIDYIN_ADS_TEST === '1';
   if (!/^ca-app-pub-\d{16}~\d{10}$/.test(appId)) throw new Error('Invalid AdMob app ID');
   if (unitId && !/^ca-app-pub-\d{16}\/\d{10}$/.test(unitId)) throw new Error('Invalid AdMob ad unit ID');
+  if (adsApproved && (adsTest || appId === sampleApp || !unitId || unitId === 'ca-app-pub-3940256099942544/4411468910')) {
+    throw new Error('Approved ads require production AdMob IDs and test mode off');
+  }
   return {
     ...config,
     ios: {
@@ -14,8 +19,8 @@ module.exports = ({ config }) => {
         GADApplicationIdentifier: appId,
         GADDelayAppMeasurementInit: true,
         TidyinAdUnitID: unitId,
-        TidyinAdsApproved: process.env.TIDYIN_ADS_APPROVED === '1',
-        TidyinAdsTest: process.env.TIDYIN_ADS_TEST === '1',
+        TidyinAdsApproved: adsApproved,
+        TidyinAdsTest: adsTest,
         ...(deviceDevelopment ? {
           NSLocalNetworkUsageDescription: 'Connect to the local development server for tidyin.',
           NSAppTransportSecurity: { NSAllowsLocalNetworking: true },

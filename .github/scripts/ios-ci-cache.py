@@ -36,6 +36,9 @@ def keys():
         os.environ.get("ImageVersion", ""),
         os.environ["GITHUB_WORKSPACE"],
         os.environ["RUNNER_TEMP"],
+        *(os.environ.get(name, "") for name in (
+            "TIDYIN_DEVICE_DEV_BUILD", "TIDYIN_ADS_APPROVED", "TIDYIN_ADS_TEST",
+            "TIDYIN_ADMOB_APP_ID", "TIDYIN_ADMOB_INTERSTITIAL_ID")),
     )
     tracked = command("git", "ls-files", "-s", "--", "product", "ios",
                       ".github/workflows/ios-build.yml", ".github/scripts")
@@ -46,12 +49,17 @@ def keys():
     output("base", digest(toolchain, source, lock))
 
 
-def derived(base):
+def installed_pod_lock():
     lock = Path("product/ios/Podfile.lock").read_text(encoding="utf-8")
     manifest = Path("product/ios/Pods/Manifest.lock").read_text(encoding="utf-8")
     if lock != manifest:
         raise RuntimeError("Pod lock and installed manifest differ")
-    output("key", "ios-simulator-derived-v1-" + digest(base, lock))
+    return lock
+
+
+def derived(base, destination):
+    lock = installed_pod_lock()
+    output("key", f"ios-{destination}-derived-v1-" + digest(base, lock, destination, "Debug" if destination == "device" else "Release"))
 
 
 def budget(limit_mib, paths):
@@ -77,7 +85,9 @@ if __name__ == "__main__":
     if sys.argv[1] == "keys":
         keys()
     elif sys.argv[1] == "derived":
-        derived(sys.argv[2])
+        derived(sys.argv[2], "simulator")
+    elif sys.argv[1] == "device":
+        derived(sys.argv[2], "device")
     elif sys.argv[1] == "budget":
         budget(int(sys.argv[2]), sys.argv[3:])
     else:

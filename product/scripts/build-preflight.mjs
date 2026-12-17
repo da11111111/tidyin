@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,14 +12,20 @@ const start = performance.now();
 function run(label, command, args, quiet = false) {
   const before = performance.now();
   console.log('[build-check] ' + label);
-  const result = spawnSync(command, args, { cwd: root, env, stdio: quiet ? ['ignore', 'ignore', 'inherit'] : 'inherit',
-    shell: process.platform === 'win32' && command.endsWith('.cmd') });
+  const result = spawnSync(command, args, { cwd: root, env, stdio: quiet ? ['ignore', 'ignore', 'inherit'] : 'inherit' });
   console.log('[build-check] ' + label + ' ' + ((performance.now() - before) / 1000).toFixed(1) + '秒');
   if (result.error || result.status !== 0) throw new Error(label + ' に失敗しました');
 }
 try {
-  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  run('型・Lint・単体試験・依存照合', npm, ['run', 'check']);
+  if (process.platform === 'win32') {
+    const dirs = [path.dirname(process.execPath), ...(process.env.PATH ?? '').split(path.delimiter)];
+    const npmCli = [process.env.npm_execpath, ...dirs.map((dir) => path.join(dir, 'node_modules/npm/bin/npm-cli.js'))]
+      .find((candidate) => candidate && existsSync(candidate));
+    if (!npmCli) throw new Error('npm の実行ファイルを特定できません');
+    run('型・Lint・単体試験・依存照合', process.execPath, [npmCli, 'run', 'check']);
+  } else {
+    run('型・Lint・単体試験・依存照合', 'npm', ['run', 'check']);
+  }
   run('Expo 依存版', process.execPath, [expo, 'install', '--check']);
   if (!quick) {
     run('Expo 設定とプラグイン', process.execPath, [expo, 'config', '--type', 'introspect', '--json'], true);
