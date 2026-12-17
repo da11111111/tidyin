@@ -1,0 +1,186 @@
+name: iOS regression (one-off)
+
+on:
+  push:
+    branches: [develop]
+    paths: [".github/workflows/regression-20261217.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    env:
+      EXPO_NO_TELEMETRY: "1"
+
+    steps:
+      - name: Check macOS
+        run: sw_vers
+
+      - name: Check Xcode
+        run: xcodebuild -version
+
+      - name: List iPhone Simulators
+        if: ${{ true }}
+        run: xcrun simctl list devices available
+
+      - name: Check out the selected revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node for the Expo app
+        if: ${{ true }}
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.24.0
+          package-manager-cache: false
+
+      - name: Install, type-check, lint, and test the Expo app
+        if: ${{ true }}
+        working-directory: product
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm exec --offline -- expo install --check
+          npm run typecheck
+          npm run lint
+          npm test
+
+      - name: Generate the product Xcode project and install pods
+        if: ${{ true }}
+        working-directory: product
+        run: |
+          set -euo pipefail
+          npm exec --offline -- expo prebuild --platform ios --no-install
+          cd ios
+          pod install
+
+      - name: Compile the product iPhone development build
+        if: ${{ true }}
+        working-directory: product
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tidyin-build"
+          xcodebuild -workspace ios/tidyin.xcworkspace -scheme tidyin -configuration Debug \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/tidyin-product" \
+            build CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tidyin-build/product-debug.log"
+
+      - name: Install XcodeGen and generate project
+        if: ${{ false || true }}
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          xcodegen --version
+          cd ios
+          xcodegen generate --spec project.yml
+
+      - name: Compile iOS without launching a simulator
+        if: ${{ false && !true }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tidyin-build"
+          xcodebuild -project ios/TidyinProbe.xcodeproj -scheme TidyinProbe \
+            -configuration Debug -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/tidyin-derived" build CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$RUNNER_TEMP/tidyin-build/xcodebuild.log"
+          cmp ios/tidyin-probe.png "$RUNNER_TEMP/tidyin-derived/Build/Products/Debug-iphoneos/TidyinProbe.app/tidyin-probe.fixture"
+
+      - name: Select and boot an iPhone simulator
+        if: ${{ true }}
+        id: simulator
+        run: |
+          set -euo pipefail
+          udid="$(xcrun simctl list devices available --json | jq -er '
+            .devices | to_entries | map(select(.key | contains("SimRuntime.iOS-")))
+            | sort_by(.key | split("iOS-")[1] | split("-") | map(tonumber)) | reverse
+            | map(.value[]) | map(select(.isAvailable and .name == "iPhone 17 Pro"))
+            | first.udid')"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+
+      - name: Build and install the bundled product for the simulator
+        if: ${{ true && true }}
+        working-directory: product
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tidyin-results"
+          xcodebuild -workspace ios/tidyin.xcworkspace -scheme tidyin -configuration Release \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -derivedDataPath "$RUNNER_TEMP/tidyin-product-simulator" \
+            build CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tidyin-results/product-simulator.log"
+          app="$RUNNER_TEMP/tidyin-product-simulator/Build/Products/Release-iphonesimulator/tidyin.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = local.tidyin.app
+          xcrun simctl install "$SIMULATOR_ID" "$app"
+
+      - name: Build iOS and run UI tests
+        if: ${{ true }}
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.udid }}
+          BUILD_TARGET: product
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tidyin-results"
+          tests=TidyinProbeUITests/TidyinProbeUITests
+          if [[ "$BUILD_TARGET" == product ]]; then tests=TidyinProbeUITests/ProductUITests; fi
+          xcodebuild -project ios/TidyinProbe.xcodeproj -scheme TidyinProbe \
+            -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -derivedDataPath "$RUNNER_TEMP/tidyin-derived" \
+            -resultBundlePath "$RUNNER_TEMP/tidyin-results/TidyinProbe.xcresult" \
+            -parallel-testing-enabled NO -only-testing:"$tests" test CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$RUNNER_TEMP/tidyin-results/xcodebuild.log"
+          cmp ios/tidyin-probe.png "$RUNNER_TEMP/tidyin-derived/Build/Products/Debug-iphonesimulator/TidyinProbe.app/tidyin-probe.fixture"
+
+      - name: Capture the running app
+        if: ${{ true }}
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.udid }}
+          BUILD_TARGET: product
+        run: |
+          set -euo pipefail
+          xcrun simctl status_bar "$SIMULATOR_ID" override --time "9:41" --batteryState charged --batteryLevel 100
+          bundle=local.tidyin.probe
+          if [[ "$BUILD_TARGET" == product ]]; then bundle=local.tidyin.app; fi
+          xcrun simctl launch --terminate-running-process "$SIMULATOR_ID" "$bundle"
+          sleep 3
+          xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/tidyin-results/tidyin-iphone.png"
+
+      - name: Collect native diagnostic logs
+        if: ${{ !cancelled() && true && steps.simulator.outputs.udid != '' }}
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/tidyin-results"
+          xcrun simctl spawn "$SIMULATOR_ID" log show --last 25m --style compact --predicate 'eventMessage CONTAINS "[tidyin-rar-diag]" OR eventMessage CONTAINS "[tidyin-diag]"' | tee "$RUNNER_TEMP/tidyin-results/native-diagnostics.log"
+
+      - name: Summarize tests
+        if: ${{ !cancelled() && true }}
+        run: |
+          bundle="$RUNNER_TEMP/tidyin-results/TidyinProbe.xcresult"
+          if [[ -d "$bundle" ]]; then
+            xcrun xcresulttool get test-results summary --path "$bundle" --format json | tee "$RUNNER_TEMP/tidyin-results/test-summary.json"
+          fi
+
+      - name: Upload simulator screenshot and test evidence
+        if: ${{ !cancelled() && true }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tidyin-ios-simulator
+          path: ${{ runner.temp }}/tidyin-results/
+          retention-days: 3
+          if-no-files-found: ignore
+
+      - name: Upload the compile log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tidyin-ios-compile
+          path: ${{ runner.temp }}/tidyin-build/
+          retention-days: 3
+          if-no-files-found: ignore

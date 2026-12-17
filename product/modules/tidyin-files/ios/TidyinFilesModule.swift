@@ -356,6 +356,7 @@ public final class TidyinFilesModule: Module {
                         try self.bookmark.select(url)
                         promise.resolve(true)
                     } catch {
+                        tidyinDiagnostic("selectRoot", "save", error)
                         promise.reject("ERR_ROOT_ACCESS", "The selected folder could not be saved")
                     }
                 }
@@ -444,7 +445,7 @@ public final class TidyinFilesModule: Module {
         AsyncFunction("readDirectory") { (segments: [String]) -> [String: Any] in
             do { return try self.bookmark.read(segments: segments) }
             catch FolderError.requiresAccess { return ["status": "needs_access"] }
-            catch { return ["status": "incomplete"] }
+            catch { tidyinDiagnostic("readDirectory", "read", error); return ["status": "incomplete"] }
         }
 
         AsyncFunction("activeRootId") { () -> String? in
@@ -495,22 +496,33 @@ public final class TidyinFilesModule: Module {
                     ExclusiveMove.observe(root: $0, address: address).result
                 }
             } catch {
+                tidyinDiagnostic("observeFile", "observe", error)
                 return FileEvidence.unknown.result
             }
         }
 
         AsyncFunction("moveExclusive") { (scope: String, source: String, destination: String, expected: String) in
+            do {
             let from = try RelativeFileAddress(source)
             let to = try RelativeFileAddress(destination)
             try self.bookmark.withSelectedRoot(matching: scope) {
                 try ExclusiveMove.move(root: $0, source: from, destination: to, expected: expected)
             }
+            } catch {
+                tidyinDiagnostic("moveExclusive", "execute", error)
+                throw error
+            }
         }
 
         AsyncFunction("createFolder") { (scope: String, path: String) in
+            do {
             let address = try RelativeFileAddress(path)
             try self.bookmark.withSelectedRoot(matching: scope) {
                 try ExclusiveMove.createFolder(root: $0, address: address)
+            }
+            } catch {
+                tidyinDiagnostic("createFolder", "execute", error)
+                throw error
             }
         }
     }
@@ -540,6 +552,7 @@ public final class TidyinFilesModule: Module {
         } catch FileCopyError.insufficientCapacity {
             return ["status": "capacity"]
         } catch {
+            tidyinDiagnostic("import", "stage", error)
             return ["status": "unavailable"]
         }
     }
@@ -592,6 +605,7 @@ public final class TidyinFilesModule: Module {
         } catch FileCopyError.insufficientCapacity {
             return ["status": "capacity"]
         } catch {
+            tidyinDiagnostic("compress", "stage", error)
             return ["status": "unavailable"]
         }
     }
@@ -720,8 +734,10 @@ public final class TidyinFilesModule: Module {
         } catch is CancellationError {
             return ["status": "cancelled"]
         } catch RarExtraction.Failure.missing(let name) {
+            NSLog("[tidyin-rar-diag] stage missing volume")
             return ["status": "missing", "names": [name]]
         } catch RarExtraction.Failure.encrypted {
+            NSLog("[tidyin-rar-diag] stage encrypted")
             return ["status": "encrypted"]
         } catch RarExtraction.Failure.insufficientCapacity {
             return ["status": "capacity"]
@@ -730,8 +746,20 @@ public final class TidyinFilesModule: Module {
         } catch FileCopyError.insufficientCapacity {
             return ["status": "capacity"]
         } catch {
+            tidyinDiagnostic("extract", "stage", error)
+            if let rar = error as? RarExtraction.Failure {
+                switch rar {
+                case .missing: NSLog("[tidyin-rar-diag] rar failure=missingVolume")
+                default: NSLog("[tidyin-rar-diag] rar failure=%@", String(describing: rar))
+                }
+            }
             return ["status": "unavailable"]
         }
     }
 
+}
+
+private func tidyinDiagnostic(_ operation: String, _ stage: String, _ error: Error) {
+    let native = error as NSError
+    NSLog("[tidyin-diag] operation=%@ stage=%@ type=%@ code=%ld", operation, stage, String(reflecting: type(of: error)), native.code)
 }
