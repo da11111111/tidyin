@@ -6,6 +6,7 @@ import { SymbolView } from 'expo-symbols';
 import { ActionSheetIOS, ActivityIndicator, Alert, Button, FlatList, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { LibraryPreview } from '../src/LibraryPreview';
+import { importPickedFile, reconcileImports } from '../src/importFiles';
 import { readSetting, saveSetting } from '../src/database';
 import { addIndexedDates, checkInterruptedMoves, createIndexedFolder, indexListing, moveIndexedFiles } from '../src/libraryIndex';
 import { descendantMedia, type VisibleMedia } from '../src/descendantMedia';
@@ -14,7 +15,10 @@ import { filterVisible, listVisible, type ListingOrder, type SortField } from '.
 import { favoriteIndexedEntry, resetAlbumCover, saveAlbumCover } from '../src/mediaIndex';
 import { openLibraryMedia, type LibraryMedia } from '../src/openLibraryMedia';
 import { selectionPath, type MoveSelection } from '../src/moveSelection';
-import { descendantAccessibilityLabel, getCoverImage, readDirectory, selectRoot, type DirectoryListing } from '../src/rootFiles';
+import {
+  cancelImport, descendantAccessibilityLabel, getCoverImage, pickImportFiles, readDirectory, releaseImportSources,
+  selectRoot, watchImportProgress, type DirectoryListing,
+} from '../src/rootFiles';
 import type { FileKind, ScannedEntry } from '../src/scanPlan';
 import { searchLibrary, type LibraryMatch } from '../src/searchLibrary';
 
@@ -23,6 +27,7 @@ async function readAndIndex(db: SQLiteDatabase, path: readonly string[], expecte
   if (expectedRoot && listing.status === 'complete' && listing.rootId !== expectedRoot) {
     return { listing, indexed: false, recoveryPending: false };
   }
+  if (listing.status === 'complete') await reconcileImports(db, listing.rootId).catch(() => {});
   const recoveryPending = listing.status === 'complete'
     && !await checkInterruptedMoves(db, listing.rootId).catch(() => false);
   const indexed = listing.status === 'complete' && !recoveryPending
@@ -69,6 +74,8 @@ export default function Library() {
   const [moving, setMoving] = useState<readonly MoveSelection[] | null>(null);
   const [selected, setSelected] = useState<readonly MoveSelection[] | null>(null);
   const inFlight = useRef(false);
+  const importJob = useRef<AbortController | null>(null);
+  const [importProgress, setImportProgress] = useState<{ file: number; count: number; percent: number }>();
   const currentColumns = selected || moving ? 1 : columns;
 
   useEffect(() => {
@@ -89,6 +96,53 @@ export default function Library() {
       if (!next) return;
       void saveSetting(db, 'libraryColumns', next).then(() => setColumns(next)).catch(() => setNotice(text.saveError));
     });
+  }
+
+  async function importFiles() {
+    if (listing.status !== 'complete' || inFlight.current) return;
+    const rootId = listing.rootId;
+    const controller = new AbortController();
+    importJob.current = controller;
+    inFlight.current = true;
+    setLoading(true);
+    setNotice('');
+    let subscription: ReturnType<typeof watchImportProgress>;
+    try {
+      const selectedFiles = await pickImportFiles();
+      let saved = 0;
+      let skipped = 0;
+      let issues = 0;
+      for (const [index, file] of selectedFiles.entries()) {
+        if (controller.signal.aborted) break;
+        const progress = { file: index + 1, count: selectedFiles.length, percent: 0 };
+        setImportProgress(progress);
+        subscription = watchImportProgress(({ id, copied, total }) => {
+          if (id === file.id && total > 0) setImportProgress({ ...progress, percent: Math.round(copied / total * 100) });
+        });
+        const result = await importPickedFile(db, rootId, path, file, controller.signal);
+        subscription?.remove();
+        subscription = undefined;
+        if (result === 'committed') saved++;
+        else if (result === 'skipped') skipped++;
+        else if (result !== 'cancelled') issues++;
+      }
+      if (selectedFiles.length) {
+        const refreshed = await readAndIndex(db, path, rootId);
+        setListing(refreshed.listing);
+        setIndexed(refreshed.indexed);
+        setRecoveryPending(refreshed.recoveryPending);
+        setNotice(text.importResult(saved, skipped, issues, controller.signal.aborted));
+      }
+    } catch {
+      setNotice(text.importError);
+    } finally {
+      subscription?.remove();
+      releaseImportSources();
+      importJob.current = null;
+      inFlight.current = false;
+      setImportProgress(undefined);
+      setLoading(false);
+    }
   }
 
   const load = useCallback(async (segments: readonly string[], selecting = false) => {
@@ -468,6 +522,10 @@ export default function Library() {
       )}
       {selectionFailed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.folderAccess}</Text>}
       {!!notice && <Text accessibilityRole="alert" testID="library.notice" style={{ color: colors.text }}>{notice}</Text>}
+      {importProgress && <View>
+        <Text style={{ color: colors.text }}>{text.importProgress(importProgress.file, importProgress.count, importProgress.percent)}</Text>
+        <Button title={text.cancel} onPress={() => { importJob.current?.abort(); cancelImport(); }} />
+      </View>}
       {!notice && recoveryPending && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.renamePending}</Text>}
       {loading ? <ActivityIndicator /> : listing.status === 'complete' ? (
         <>
@@ -497,6 +555,9 @@ export default function Library() {
             <Button title={text.layout} testID="library.layout" onPress={chooseLayout} />
           </View>
           {indexed && !globalMatches && !expanding && <Button title={text.createFolder} onPress={requestFolder} />}
+          {indexed && !moving && !selected && !globalMatches && !expanding && (
+            <Button title={text.importFiles} onPress={() => { void importFiles(); }} />
+          )}
           {indexed && !globalMatches && !moving && (
             <View style={styles.fileRow}>
               <Button title={selected ? text.cancel : text.select} onPress={() => setSelected(selected ? null : [])} />

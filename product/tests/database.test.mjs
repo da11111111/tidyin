@@ -8,6 +8,7 @@ import { advanceJournalItem, recordMovePlan } from '../src/operationJournal.ts';
 import { runFileMove } from '../src/runFileMove.ts';
 import { getFavorites, getPlaybackHistory, readAlbumCover, resetAlbumCover, saveAlbumCover, savePlayback, setFavorite } from '../src/mediaIndex.ts';
 import { limitHistory } from '../src/playbackSettings.ts';
+import { finishFileImport, recordCheckedImport, startFileImport } from '../src/importJournal.ts';
 
 function openFixture(t) {
   const sqlite = new DatabaseSync(':memory:');
@@ -283,4 +284,22 @@ test('prunes old playback rows without modifying indexed files', async (t) => {
   await limitHistory(db, 1);
   assert.deepEqual((await getPlaybackHistory(db, 'root', 10)).map(({ id }) => id), ['newer']);
   assert.equal(sqlite.prepare('SELECT count(*) AS total FROM items').get().total, 2);
+});
+
+test('records import staging and evidence before allowing a committed result', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+               VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);`);
+  assert.equal(await startFileImport(db, 'root', [], '../original.jpg', 'token'), null);
+  const task = await startFileImport(db, 'root', ['album'], 'original.jpg', 'token');
+  assert.match(task.staged, /^album\/\.tidyin-import-[a-f0-9]{32}\.partial$/);
+  assert.equal(task.destination, 'album/original.jpg');
+  assert.equal(await recordCheckedImport(db, task.item, 'fingerprint'), true);
+  sqlite.prepare("UPDATE operation_items SET state = 'publishing' WHERE id = ?").run(task.item);
+  await finishFileImport(db, task.operation, task.item, 'committed');
+  await finishFileImport(db, task.operation, task.item, 'needs_recovery');
+  const row = sqlite.prepare('SELECT state, expected_fingerprint FROM operation_items WHERE id = ?').get(task.item);
+  assert.equal(row.state, 'committed');
+  assert.equal(row.expected_fingerprint, 'fingerprint');
 });

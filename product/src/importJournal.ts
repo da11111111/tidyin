@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { archiveLeafName } from './archiveEntries';
+import { archiveLeafName } from './archiveEntries.ts';
 
 export async function startFileImport(
   db: SQLiteDatabase, rootId: string, folder: readonly string[], name: string, sourceToken: string,
@@ -40,4 +40,20 @@ export async function recordCheckedImport(
     fingerprint, id,
   );
   return result.changes === 1;
+}
+
+export async function finishFileImport(db: SQLiteDatabase, operation: string, item: string,
+  state: 'committed' | 'failed' | 'cancelled' | 'needs_recovery') {
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    const change = await tx.runAsync(
+      `UPDATE operation_items SET state = ? WHERE id = ? AND operation_id = ? AND state <> 'committed'
+       AND (? <> 'committed' OR (verified = 1 AND state IN ('publishing', 'needs_recovery')));`,
+      state, item, operation, state,
+    );
+    if (change.changes !== 1) return;
+    await tx.runAsync(
+      "UPDATE operations SET state = ?, updated_at = ? WHERE id = ? AND kind = 'import' AND state <> 'committed';",
+      state, Date.now(), operation,
+    );
+  });
 }

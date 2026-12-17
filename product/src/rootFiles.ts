@@ -8,6 +8,11 @@ export type DirectoryListing =
   | { status: 'unselected' | 'needs_access' | 'incomplete' | 'unavailable' };
 
 type RootFilesModule = {
+  pickImportFiles: () => Promise<PickedFile[]>;
+  stageImport: (rootId: string, token: string, staged: string) => Promise<StagedFile>;
+  cancelImport: () => void;
+  releaseImportSources: () => void;
+  addListener: (event: 'onImportProgress', listener: (event: ImportProgress) => void) => { remove(): void };
   descendantAccessibilityLabel: (language: string) => string | null;
   selectRoot: () => Promise<boolean>;
   readDirectory: (segments: readonly string[]) => Promise<DirectoryListing>;
@@ -28,6 +33,25 @@ type MediaResult =
       action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover' };
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
+
+export type PickedFile = { id: string; name: string };
+type StagedFile = { status: 'verified'; fingerprint: string; sha256: string; bytes: number }
+  | { status: 'cancelled' | 'capacity' | 'unavailable' };
+type ImportProgress = { id: string; copied: number; total: number };
+
+export function pickImportFiles() {
+  return rootFiles?.pickImportFiles?.() ?? Promise.resolve([]);
+}
+
+export function stageImport(rootId: string, token: string, staged: string): Promise<StagedFile> {
+  return rootFiles?.stageImport(rootId, token, staged) ?? Promise.resolve({ status: 'unavailable' });
+}
+
+export function cancelImport() { rootFiles?.cancelImport(); }
+export function releaseImportSources() { rootFiles?.releaseImportSources(); }
+export function watchImportProgress(listener: (event: ImportProgress) => void) {
+  return rootFiles?.addListener('onImportProgress', listener);
+}
 
 export function descendantAccessibilityLabel(language: string) {
   return rootFiles?.descendantAccessibilityLabel?.(language);

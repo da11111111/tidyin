@@ -28,6 +28,11 @@ const strings = {
     shufflePlayback: 'ランダム再生順', loopPlayback: 'ループ再生', recordHistory: '再生履歴を保存', historyLimit: '履歴の最大件数',
     historyOff: '再生履歴の保存はオフです。', speed: '再生速度',
     itemCount: (count: number) => `${count}件`, availableSpace: '空き容量',
+    importFiles: 'ファイルから取り込む',
+    importProgress: (file: number, count: number, percent: number) => `取り込み中 ${file}/${count}件（${percent}%）`,
+    importResult: (saved: number, skipped: number, issues: number, cancelled: boolean) =>
+      `${cancelled ? '取り込みを中止しました。' : ''}保存 ${saved}件、スキップ ${skipped}件、確認が必要 ${issues}件。`,
+    importError: '取り込みを完了できませんでした。',
     ascending: '昇順', descending: '降順', foldersFirst: 'フォルダを先に表示',
     filter: '種類で絞り込む', all: 'すべて', folder: 'フォルダ', photo: '写真',
     video: '動画', archive: '圧縮ファイル', other: 'その他',
@@ -61,6 +66,11 @@ const strings = {
     shufflePlayback: 'Shuffle playback order', loopPlayback: 'Loop playback', recordHistory: 'Save playback history', historyLimit: 'History limit',
     historyOff: 'Playback history recording is off.', speed: 'Playback speed',
     itemCount: (count: number) => `${count} items`, availableSpace: 'Available',
+    importFiles: 'Import from Files',
+    importProgress: (file: number, count: number, percent: number) => `Importing ${file} of ${count} (${percent}%)`,
+    importResult: (saved: number, skipped: number, issues: number, cancelled: boolean) =>
+      `${cancelled ? 'Import cancelled. ' : ''}${saved} saved, ${skipped} skipped, ${issues} need attention.`,
+    importError: 'The import could not be completed.',
     ascending: 'Ascending', descending: 'Descending', foldersFirst: 'Folders first',
     filter: 'Filter by type', all: 'All', folder: 'Folders', photo: 'Photos',
     video: 'Videos', archive: 'Archives', other: 'Other',
