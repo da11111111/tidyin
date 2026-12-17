@@ -16,7 +16,9 @@ def summarize(path):
     metro = [int(value) / 1000 for value in re.findall(r"iOS Bundled (\d+)ms", text)]
     resources = {}
     for name in ("real", "user", "sys"):
-        match = re.search(rf"(?m)^{name}\s+([\d.]+)\s*$", text)
+        match = re.search(rf"\b([\d.]+)[ \t]+{name}\b", text)
+        if not match:
+            match = re.search(rf"(?m)^{name}[ \t]+([\d.]+)[ \t]*$", text)
         if match:
             resources[name + "_seconds"] = float(match[1])
     memory = re.search(r"(?m)^\s*(\d+)\s+maximum resident set size\s*$", text)
