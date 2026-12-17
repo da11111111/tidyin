@@ -81,7 +81,7 @@ final class Monetization: NSObject, FullScreenContentDelegate {
             }
         }
         if found { setPaid(true); return }
-        if let latest = await Transaction.latest(productID), case .verified(let transaction) = latest,
+        if let latest = await Transaction.latest(for: productID), case .verified(let transaction) = latest,
            transaction.revocationDate != nil { setPaid(false); return }
         // Preserve a previously verified purchase while offline or verification is unavailable.
         if authoritative && !unverified { setPaid(false) }

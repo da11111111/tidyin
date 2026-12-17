@@ -10,7 +10,7 @@ REQUIREMENTS.md → TBD.md → DESIGN.md → DATABASE.md → UI_DESIGN.md → TE
 - ROADMAPのフェーズ順。iOSを先行し、最初にiOSのファイルアクセスの成立性を検証する。AndroidはiOSの一般公開後に再開する。検証不能な場合は理由・代替案・影響を記録し、製品要件を勝手に変更しない。
 - React Native + Expo + TypeScriptを基本とし、SQLite、OS標準プレイヤーを利用。既存の安定ライブラリ優先。必要最小限のSwift/Kotlin。依存関係の版を固定し、商用利用・ストア要件を確認する。
 - 変更を小さく分割し、型チェック、lint、ユニットテスト、可能な統合/実機テストを行う。実施結果、未実施理由、残課題を記録する。テスト未実施を合格としない。
-- CI実行前に `product` で `npm run check` を必ず実行する。Swift importとPod依存の照合結果、Xcodeでしか確認できない項目は [NATIVE_PREFLIGHT.md](NATIVE_PREFLIGHT.md) に記録する。
+- プッシュとCI実行前に `product` で `npm run check:build` を実行する。pre-pushを無効化して失敗を回避しない。検出範囲とmacOSでの検証は [BUILD_PREFLIGHT.md](BUILD_PREFLIGHT.md) に記録する。
 - 進捗は実際に完了した成果物・実行した検証を単位として報告し、ユーザー応答が不要な作業は継続する。未実行の作業を進行中と称さない。
 
 ## 絶対に守るデータ保護

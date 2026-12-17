@@ -81,9 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --no-audit --no-fund
-          npm exec --offline -- expo install --check
-          npm run check:native:installed
-          npm run check:app
+          npm run check:build
 
       - name: Generate the product Xcode project and install pods
         if: ${{ inputs.target == 'product' }}
@@ -93,6 +91,10 @@ jobs:
           npm exec --offline -- expo prebuild --platform ios --no-install
           cd ios
           pod install
+
+      - name: Check resolved native dependencies and SDK before compiling
+        if: ${{ inputs.target == 'product' }}
+        run: python3 .github/scripts/ios-native-preflight.py
 
       - name: Verify installed pods and calculate simulator cache key
         if: ${{ inputs.target == 'product' && inputs.simulator_tests }}

@@ -1,0 +1,45 @@
+"""Run checks requiring the installed Apple SDK after CocoaPods resolution."""
+import json
+from pathlib import Path
+import re
+import subprocess
+import time
+
+root = Path.cwd()
+product = root / "product"
+ios = product / "ios"
+modules = product / "modules"
+manifest = json.loads((product / "native-podspecs/sources.json").read_text())
+
+
+def run(label, command, cwd=root, quiet=False):
+    started = time.monotonic()
+    print(f"[native-preflight] {label}", flush=True)
+    result = subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE if quiet else None,
+                            stderr=subprocess.STDOUT if quiet else None)
+    print(f"[native-preflight] {label} {time.monotonic() - started:.1f}s", flush=True)
+    if result.returncode:
+        if quiet:
+            print("\n".join(result.stdout.splitlines()[-40:]))
+        raise SystemExit(result.returncode)
+
+
+lock = (ios / "Podfile.lock").read_text()
+pod_section = lock.split("\nDEPENDENCIES:", 1)[0]
+for pod in manifest["cocoapods"] + manifest["npmPods"]:
+    name, version = pod["name"], pod["version"]
+    if not re.search(r"^  - " + re.escape(name) + r" \(" + re.escape(version) + r"\)(?::|\s*$)", pod_section, re.M):
+        raise SystemExit(f"[native-preflight] 解決された Pod 版が不一致です {name} {version}")
+
+swift = sorted(str(file) for file in modules.rglob("*.swift"))
+run("Swift 構文", ["xcrun", "swiftc", "-frontend", "-parse", *swift])
+sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
+run("StoreKit API", ["xcrun", "swiftc", "-typecheck", "-target", "arm64-apple-ios16.4",
+                     "-sdk", sdk, str(product / "scripts/ios-api-probe.swift")])
+bridge = modules / "tidyin-files/ios/engines/TidyinRARBridge.cpp"
+run("C++ ブリッジ構文", ["xcrun", "--sdk", "iphoneos", "clang++", "-target", "arm64-apple-ios16.4",
+                          "-isysroot", sdk, "-std=c++17", "-DRARDLL=1", "-D_FILE_OFFSET_BITS=64",
+                          "-D_LARGEFILE_SOURCE=1", "-I", str(ios / "Pods/TidyinUnRAR"),
+                          "-fsyntax-only", str(bridge)])
+run("Xcode ビルド設定", ["xcodebuild", "-showBuildSettings", "-workspace", "tidyin.xcworkspace",
+                          "-scheme", "tidyin", "-destination", "generic/platform=iOS"], cwd=ios, quiet=True)

@@ -20,4 +20,4 @@
 
 `product` で `npm run benchmark` を実行すると合成データの性能を測定します。 `npm run release:check` は公開証拠が不足している間、終了コード1を返します。
 
-CI前は `product` で `npm run check` を実行します。Swift importとPod依存の事前チェック、型チェック、Lint、単体試験をまとめて実行します。検出範囲とXcodeでの確認項目は [事前チェック](spec/NATIVE_PREFLIGHT.md) を参照してください。
+CI前は `product` で `npm run check:build` を実行します。依存照合、型チェック、Lint、単体試験、Expo設定、iOSバンドルを確認します。通常の `npm ci` で pre-push を設定します。検出範囲とXcodeでの確認項目は [ビルド事前検証](spec/BUILD_PREFLIGHT.md) を参照してください。

@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "checkJs": true,
+    "strict": false,
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["app.config.js", "withArchivePods.js"]
+}

@@ -7,12 +7,17 @@
     "node": ">=22.13.0"
   },
   "scripts": {
+    "prepare": "node scripts/install-hooks.mjs",
+    "hooks:install": "node scripts/install-hooks.mjs",
+    "check:project": "node scripts/check-project.mjs",
+    "check:build": "node scripts/build-preflight.mjs",
     "check:native": "node scripts/check-native-dependencies.mjs",
     "check:native:installed": "node scripts/check-native-dependencies.mjs --installed",
-    "check:app": "npm run typecheck && npm run lint && npm test",
-    "check": "npm run check:native:installed && npm run check:app",
+    "check:app": "npm run typecheck && npm run check:config-types && npm run lint && npm test",
+    "check:config-types": "tsc -p tsconfig.config-check.json",
+    "check": "npm run check:native:installed && npm run check:project && npm run check:app",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint app src tests scripts/check-native-dependencies.mjs",
+    "lint": "eslint app src tests scripts/*.mjs",
     "test": "node scripts/generate-localization.cjs --check && node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/*.test.mjs",
     "benchmark": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/benchmark.mjs",
     "release:check": "node scripts/check-release.mjs"
@@ -34,6 +39,7 @@
     "react-native-screens": "4.31.0"
   },
   "devDependencies": {
+    "@types/node": "26.6.12",
     "@types/react": "19.3.0",
     "eslint": "9.39.5",
     "eslint-config-expo": "58.0.4",

@@ -14,7 +14,11 @@ iOSを先行し、App Storeで一般公開後にAndroidを再開する。
 
 作業ブランチへの途中プッシュごとのCI実行・確認は省く。フェーズ完了時に develop の最終コミットを対象にCIとシミュレータ試験を行う。
 
-CI実行前には `product` で `npm run check` を必ず実行し、Swift import・Pod依存・型チェック・Lint・単体試験の合格を確認する。失敗時は修正して再実行する。CIでもビルド前に同じ依存チェックを行う。検出範囲とXcodeが必要な項目は [spec/NATIVE_PREFLIGHT.md](spec/NATIVE_PREFLIGHT.md) に従って区別する。
+プッシュとCI実行前には `product` で `npm run check:build` を必ず実行し、依存照合・型チェック・Lint・単体試験・Expo設定・iOSバンドルの合格を確認する。文書のみの変更では pre-push がバンドル生成を省く。失敗時は修正して再実行する。
+
+通常の `npm ci` でローカルの `pre-push` を設定する。フックを無効化したプッシュ、`--no-verify`、チェック失敗の無視は通常手順として認めない。設定を確認する場合は `git config --get core.hooksPath` を使う。既存フックとの競合は上書きせず統合する。CIでも同等の検査を実施する。
+
+ネイティブAPIは使用版の公式定義を確認する。Windowsの静的検査には限界がある。検出範囲、macOSでの検証、残存リスクは [spec/BUILD_PREFLIGHT.md](spec/BUILD_PREFLIGHT.md) と [spec/NATIVE_PREFLIGHT.md](spec/NATIVE_PREFLIGHT.md) に記録する。
 
 進捗を報告するときは対象フェーズの進捗率を％で示す。見積もりの場合は「約」を付け、完了済みの作業と残りを短く添える。
 
