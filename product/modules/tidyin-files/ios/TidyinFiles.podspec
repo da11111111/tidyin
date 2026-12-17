@@ -12,6 +12,8 @@ Pod::Spec.new do |s|
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.dependency 'ZIPFoundation', '= 0.9.20'
+  s.dependency 'Google-Mobile-Ads-SDK', '= 13.13.0'
+  s.dependency 'GoogleUserMessagingPlatform', '= 3.1.0'
   s.dependency 'TidyinRARBridge', '= 0.1.0'
   s.source_files = '**/*.swift'
   s.resource_bundles = { 'TidyinFilesStrings' => ['*.xcstrings', 'Licenses/*.txt'] }

@@ -287,12 +287,66 @@ public final class TidyinFilesModule: Module {
 
     public func definition() -> ModuleDefinition {
         Name("TidyinFiles")
+        Events("onMonetizationChange")
+        AsyncFunction("startMonetization") { (promise: Promise) in
+            Task { @MainActor in
+                let service = Monetization.shared
+                service.onChange = { [weak self] in self?.sendEvent("onMonetizationChange", Monetization.shared.state()) }
+                promise.resolve(await service.start(host: self.appContext?.utilities?.currentViewController()))
+            }
+        }
+        AsyncFunction("purchaseRemoveAds") { (promise: Promise) in
+            Task { @MainActor in promise.resolve(await Monetization.shared.purchase()) }
+        }
+        AsyncFunction("restoreRemoveAds") { (promise: Promise) in
+            Task { @MainActor in
+                promise.resolve(await Monetization.shared.restore(host: self.appContext?.utilities?.currentViewController()))
+            }
+        }
+        AsyncFunction("offerInterstitial") { (promise: Promise) in
+            Task { @MainActor in
+                promise.resolve(await Monetization.shared.present(host: self.appContext?.utilities?.currentViewController()))
+            }
+        }
+        AsyncFunction("adPrivacyOptions") { (promise: Promise) in
+            Task { @MainActor in
+                promise.resolve(await Monetization.shared.privacy(host: self.appContext?.utilities?.currentViewController()))
+            }
+        }
+        AsyncFunction("reportLastAd") { (reason: String, heading: String, promise: Promise) in
+            Task { @MainActor in
+                promise.resolve(Monetization.shared.report(reason: reason, heading: heading,
+                    host: self.appContext?.utilities?.currentViewController()))
+            }
+        }
+        Events("onBackgroundExpired")
+        AsyncFunction("beginBackgroundWork") { (kind: String, title: String, subtitle: String, promise: Promise) in
+            Task { @MainActor in
+                let work = BackgroundWork.shared
+                work.onExpire = { [weak self] id in
+                    guard let self else { return }
+                    self.importSources.cancel()
+                    self.archiveLock.lock()
+                    self.archiveProgress?.cancel()
+                    self.archiveLock.unlock()
+                    self.sendEvent("onBackgroundExpired", ["id": id])
+                }
+                promise.resolve(work.begin(kind: kind, title: title, subtitle: subtitle))
+            }
+        }
+        Function("backgroundProgress") { (id: String, percent: Double) in
+            Task { @MainActor in BackgroundWork.shared.progress(id, percent) }
+        }
+        AsyncFunction("endBackgroundWork") { (id: String, success: Bool, promise: Promise) in
+            Task { @MainActor in BackgroundWork.shared.end(id, success: success); promise.resolve(true) }
+        }
         Events("onSecurityLock")
         AsyncFunction("startSecurity") { (promise: Promise) in
             Task { @MainActor in
                 do {
                     let security = AppSecurity.shared
                     security.onLock = { [weak self] in
+                        Monetization.shared.stopPresentation()
                         self?.media?.closeForSecurity()
                         self?.sendEvent("onSecurityLock", [:])
                     }

@@ -11,11 +11,12 @@ import { useLabels } from '../src/labels';
 import { TrashMaintenance } from '../src/TrashMaintenance';
 import { StorageProvider } from '../src/storage';
 import { SecurityProvider } from '../src/security';
+import { MonetizationProvider } from '../src/monetization';
 
 export default function RootLayout() {
   return (
     <SQLiteProvider databaseName="tidyin.db" onInit={migrate}>
-      <LanguageProvider><AppearanceProvider><SecurityProvider><StorageProvider><TabLayout /></StorageProvider></SecurityProvider></AppearanceProvider></LanguageProvider>
+      <LanguageProvider><AppearanceProvider><SecurityProvider><MonetizationProvider><StorageProvider><TabLayout /></StorageProvider></MonetizationProvider></SecurityProvider></AppearanceProvider></LanguageProvider>
     </SQLiteProvider>
   );
 }

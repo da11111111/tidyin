@@ -8,6 +8,7 @@ import { ActionSheetIOS, Alert, Pressable, ScrollView, StyleSheet, Switch, Text,
 import { useAppearance } from '../src/appearance';
 import { saveSetting, themePreferences } from '../src/database';
 import { useLanguage } from '../src/language';
+import { useMonetization } from '../src/monetization';
 import { useLabels } from '../src/labels';
 import { languages } from '../src/localization';
 import { historyLimits, limitHistory, playbackSwitches, readPlaybackSettings } from '../src/playbackSettings';
@@ -28,6 +29,24 @@ export default function Screen() {
   const [logEmpty, setLogEmpty] = useState(false);
   const [backupResult, setBackupResult] = useState<BackupCheck | 'failed'>();
   const [checkingBackup, setCheckingBackup] = useState(false);
+  const monetization = useMonetization();
+  const [purchaseNotice, setPurchaseNotice] = useState('');
+  async function purchase(restore: boolean) {
+    const result = await (restore ? monetization.restore() : monetization.purchase());
+    setPurchaseNotice(result === 'owned' ? text.adsRemoved : result === 'pending' ? text.purchasePending
+      : result === 'none' ? text.purchaseNone : result === 'unverified' ? text.purchaseUnverified
+        : result === 'cancelled' ? '' : text.purchaseUnavailable);
+  }
+  function reportAd() {
+    const reasons = [text.adInappropriate, text.adMisleading, text.adOther];
+    ActionSheetIOS.showActionSheetWithOptions({
+      title: text.reportAd, options: [...reasons, text.cancel], cancelButtonIndex: reasons.length,
+    }, (index) => {
+      if (reasons[index]) void monetization.report(reasons[index], text.reportAd).then((ok) => {
+        if (!ok) setPurchaseNotice(text.adReportUnavailable);
+      });
+    });
+  }
   useEffect(() => {
     let active = true;
     void readPlaybackSettings(db).then((next) => { if (active) setSettings(next); })
@@ -107,6 +126,18 @@ export default function Screen() {
         <SettingsRow symbol="internaldrive" title={text.storage} testID="settings.storage" onPress={() => router.push('/storage')} />
         <SettingsRow symbol="trash" title={text.trash} testID="settings.trash" onPress={() => router.push('/trash')} />
       </SettingsGroup>
+      <Text style={[ui.section, { color: colors.text }]}>{text.removeAds}</Text>
+      <SettingsGroup>
+        {monetization.state.paid ? <Text style={{ padding: 14, color: colors.text }}>{text.adsRemoved}</Text> :
+          <SettingsRow symbol="shield" title={text.removeAds} detail={monetization.state.price || undefined}
+            onPress={() => { if (!monetization.busy) void purchase(false); }} />}
+        <SettingsRow symbol="arrow.clockwise" title={text.restorePurchases}
+          onPress={() => { if (!monetization.busy) void purchase(true); }} />
+        {monetization.state.privacyRequired && <SettingsRow symbol="hand.raised" title={text.adPrivacy}
+          onPress={() => { void monetization.privacy().then((ok) => { if (!ok) setPurchaseNotice(text.adReportUnavailable); }); }} />}
+        {monetization.state.canReport && <SettingsRow symbol="exclamationmark.bubble" title={text.reportAd} onPress={reportAd} />}
+      </SettingsGroup>
+      {!!purchaseNotice && <Text accessibilityRole="alert" style={{ color: colors.text }}>{purchaseNotice}</Text>}
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>{text.log}</Text>
       <Button title={text.exportLog} onPress={() => {
         setLogError(false); setLogEmpty(false);

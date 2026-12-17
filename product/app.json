@@ -10,7 +10,8 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "local.tidyin.app",
-      "infoPlist": { "NSFaceIDUsageDescription": "Use Face ID to unlock tidyin.", "CFBundleAllowMixedLocalizations": true },
+      "infoPlist": { "NSFaceIDUsageDescription": "Use Face ID to unlock tidyin.", "CFBundleAllowMixedLocalizations": true,
+        "BGTaskSchedulerPermittedIdentifiers": ["local.tidyin.app.processing.*"], "UIBackgroundModes": ["processing"] },
       "supportsTablet": true
     },
     "plugins": [

@@ -7,6 +7,8 @@ import { SymbolView } from 'expo-symbols';
 import { ActionSheetIOS, ActivityIndicator, Alert, Button, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { LibraryPreview } from '../src/LibraryPreview';
+import { beginWork, endWork, updateWork } from '../src/backgroundWork';
+import { offerAd } from '../src/monetization';
 import { createZipFile, extractRarFiles, extractZipFile, importPickedFile, reconcileImports, type ImportedCopy } from '../src/importFiles';
 import { extractionFolderName } from '../src/archiveDestination';
 import { activeImportedArchives, readPublicDirectory, retireArchives } from '../src/archiveDisposal';
@@ -102,6 +104,7 @@ export default function Library() {
   const [importProgress, setImportProgress] = useState<{ file: number; count: number; percent: number }>();
   const [zipProgress, setZipProgress] = useState<{ mode: 'compress' | 'extract'; percent: number }>();
   const archiveJob = useRef<AbortController | null>(null);
+  const backgroundId = useRef<string | null>(null);
   const missingVolumes = useRef<Iterator<string> | null>(null);
   const [missingNames, setMissingNames] = useState<string[]>([]);
   const [moreMissing, setMoreMissing] = useState(false);
@@ -143,9 +146,14 @@ export default function Library() {
     setArchiveDisposition(undefined);
     if (!retrying) releaseImportSources();
     let subscription: ReturnType<typeof watchImportProgress>;
+    let success = false;
     const retryable: Awaited<ReturnType<typeof pickImportFiles>> = [];
     try {
       const selectedFiles = await pick();
+      if (selectedFiles.length) {
+        backgroundId.current = await beginWork('import', text.importTitle, text.backgroundProcessing, controller);
+        offerAd('import');
+      }
       let saved = 0;
       let skipped = 0;
       let issues = 0;
@@ -156,9 +164,13 @@ export default function Library() {
         const progress = { file: index + 1, count: selectedFiles.length, percent: 0 };
         setImportProgress(progress);
         subscription = watchImportProgress(({ id, copied, total }) => {
-          if (id === file.id && total > 0) setImportProgress({ ...progress, percent: Math.round(copied / total * 100) });
+          if (id === file.id && total > 0) {
+            setImportProgress({ ...progress, percent: Math.round(copied / total * 100) });
+            updateWork(backgroundId.current, (index + copied / total) / selectedFiles.length * 100);
+          }
         });
         const result = await importPickedFile(db, rootId, path, file, controller.signal, batch);
+        updateWork(backgroundId.current, (index + 1) / selectedFiles.length * 100);
         subscription?.remove();
         subscription = undefined;
         if (result === 'committed') saved++;
@@ -178,9 +190,12 @@ export default function Library() {
         setNotice([text.importResult(saved, skipped, issues, controller.signal.aborted), ...[...reasons].map((key) => text[key])].join('\n'));
       }
       if (fromFiles && !controller.signal.aborted && batch.length) setKeepSource(batch);
+      success = !controller.signal.aborted && issues === 0;
     } catch (error) { reportException('index', 'import', error);
       setNotice(text.importError);
     } finally {
+      await endWork(backgroundId.current, success);
+      backgroundId.current = null;
       subscription?.remove();
       if (retryable.length && !controller.signal.aborted) setRetryImport(retryable);
       else if (!fromFiles || controller.signal.aborted) releaseImportSources();
@@ -562,12 +577,21 @@ export default function Library() {
     setMoreMissing(false);
     runOperation(async () => {
       let progress: ReturnType<typeof watchArchiveProgress>;
+      let success = false;
       try {
+        backgroundId.current = await beginWork(mode, text[mode], text.backgroundProcessing, controller);
+        offerAd(mode);
         setZipProgress({ mode, percent: 0 });
         progress = watchArchiveProgress(({ completed, total }) => {
-          if (total > 0) setZipProgress({ mode, percent: Math.min(100, Math.round(completed * 100 / total)) });
+          if (total > 0) {
+            const percent = Math.min(100, Math.round(completed * 100 / total));
+            setZipProgress({ mode, percent });
+            updateWork(backgroundId.current, percent);
+          }
         });
         const outcome = await work(controller.signal);
+        success = outcome === 'committed';
+        if (success) updateWork(backgroundId.current, 100);
         if (outcome === 'committed') return 'committed';
         if (outcome === 'pending') return 'pending';
         const reason = failureMessageKey(outcome);
@@ -575,6 +599,8 @@ export default function Library() {
           : reason ? text[reason] : mode === 'compress' ? text.archiveFailed : text.extractFailed);
         return 'handled';
       } finally {
+        await endWork(backgroundId.current, success);
+        backgroundId.current = null;
         progress?.remove();
         setZipProgress(undefined);
         archiveJob.current = null;
