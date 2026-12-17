@@ -107,7 +107,7 @@ enum ZipCreation {
         for entry in plan {
             try checkCancellation()
             if entry.directory {
-                try archive.addEntry(with: entry.name, type: .directory, uncompressedSize: 0) { _, _ in Data() }
+                try archive.addEntry(with: entry.name, type: .directory, uncompressedSize: Int64(0)) { _, _ in Data() }
                 continue
             }
             let parent = try entry.source.openParent(in: root)
