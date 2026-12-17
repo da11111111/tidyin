@@ -322,6 +322,7 @@ test('retiring an imported archive preserves its identity and original location 
   });
   let actual = source;
   const files = {
+    trashUptimeMs: () => 12345,
     observeFile: async (_scope, path) => path === actual
       ? { state: 'present', fingerprint: 'fp' } : { state: 'absent' },
     moveExclusive: async (_scope, request) => {
@@ -332,6 +333,9 @@ test('retiring an imported archive preserves its identity and original location 
   };
   assert.equal(await runFileMove(db, ids, files), 'committed');
   assert.equal(sqlite.prepare("SELECT state FROM items WHERE id = 'archive'").get().state, 'trashed');
+  const clock = sqlite.prepare('SELECT deleted_at, observed_wall_ms, observed_uptime_ms FROM trash WHERE id = ?').get(ids.item);
+  assert.equal(clock.observed_wall_ms, clock.deleted_at);
+  assert.equal(clock.observed_uptime_ms, 12345);
   const kept = sqlite.prepare('SELECT item_id, source_locator, destination_locator FROM operation_items WHERE id = ?').get(ids.item);
   assert.deepEqual({ ...kept }, { item_id: 'archive', source_locator: source, destination_locator: destination });
 });

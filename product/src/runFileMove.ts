@@ -18,6 +18,7 @@ type SavedMove = {
 type FilePort = {
   observeFile: (rootId: string, path: string) => Promise<FileObservation>;
   moveExclusive: (rootId: string, address: { source: string; destination: string; fingerprint: string }) => Promise<void>;
+  trashUptimeMs?: () => number | null;
 };
 
 export async function runFileMove(
@@ -66,11 +67,15 @@ export async function runFileMove(
         }
         const isTrashing = saved.operationKind !== 'move';
         const now = Date.now();
+        const uptime = isTrashing ? files.trashUptimeMs?.() ?? null : null;
+        const observedUptime = uptime !== null && Number.isFinite(uptime) && uptime >= 0 ? Math.floor(uptime) : null;
         const indexChange = isTrashing ? await tx.runAsync(
-          `INSERT INTO trash (id, root_id, item_id, original_locator, trash_locator, fingerprint, deleted_at, expires_at, state)
-           SELECT ?, root_id, id, relative_path, ?, provider_id, ?, ?, 'held'
+          `INSERT INTO trash (id, root_id, item_id, original_locator, trash_locator, fingerprint, deleted_at, expires_at,
+                              observed_wall_ms, observed_uptime_ms, state)
+           SELECT ?, root_id, id, relative_path, ?, provider_id, ?, ?, ?, ?, 'held'
            FROM items WHERE id = ? AND root_id = ? AND relative_path = ? AND provider_id = ? AND state = 'active';`,
-          ids.item, address.destination, now, now + trashRetentionMs, saved.itemId, saved.rootId, address.source, address.fingerprint,
+          ids.item, address.destination, now, now + trashRetentionMs, observedUptime === null ? null : now, observedUptime,
+          saved.itemId, saved.rootId, address.source, address.fingerprint,
         ) : await tx.runAsync(
           `UPDATE items SET parent_id = ?, name = ?, relative_path = ?
            WHERE id = ? AND root_id = ? AND relative_path = ? AND state = 'active'

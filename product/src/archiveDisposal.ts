@@ -4,7 +4,7 @@ import { importedArchiveCopies, type ArchiveSource } from './archiveRetention';
 import { readSetting, saveSetting } from './database';
 import type { MoveSelection } from './moveSelection';
 import { recordMovePlan } from './operationJournal';
-import { createFolder, moveExclusive, observeFile, readDirectory } from './rootFiles';
+import { createFolder, moveExclusive, observeFile, readDirectory, trashUptimeMs } from './rootFiles';
 import { runFileMove } from './runFileMove';
 
 type IndexedArchive = { id: string; source: ArchiveSource; selection: MoveSelection };
@@ -98,7 +98,7 @@ export async function moveToOwnedTrash(
   for (const item of items) {
     const evidence = await observeFile(rootId, owned.name);
     if (evidence.state !== 'present' || evidence.fingerprint !== owned.identity) return false;
-    if (await runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive }) !== 'committed') return false;
+    if (await runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive, trashUptimeMs }) !== 'committed') return false;
   }
   return true;
 }

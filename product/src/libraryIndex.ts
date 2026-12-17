@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { applyDirectoryScan } from './directoryIndex';
 import { buildMoveTargets, type MoveSelection } from './moveSelection';
 import { recordMovePlan } from './operationJournal';
-import { createFolder, moveExclusive, observeFile, type DirectoryListing } from './rootFiles';
+import { createFolder, moveExclusive, observeFile, trashUptimeMs, type DirectoryListing } from './rootFiles';
 import { runFileMove } from './runFileMove';
 
 type CompleteListing = Extract<DirectoryListing, { status: 'complete' }>;
@@ -19,7 +19,7 @@ export async function checkInterruptedMoves(db: SQLiteDatabase, rootId: string):
   );
   let clear = true;
   for (const entry of pending) {
-    if (await runFileMove(db, entry, { observeFile, moveExclusive }) !== 'committed') clear = false;
+    if (await runFileMove(db, entry, { observeFile, moveExclusive, trashUptimeMs }) !== 'committed') clear = false;
   }
   return clear;
 }
@@ -173,7 +173,7 @@ export async function moveIndexedFiles(
   let committed = 0;
   let pending = false;
   for (const [index, item] of items.entries()) {
-    const result = await runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive });
+    const result = await runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive, trashUptimeMs });
     if (result === 'committed') committed++;
     if (result === 'blocked') blocked++;
     if (result === 'pending') {
