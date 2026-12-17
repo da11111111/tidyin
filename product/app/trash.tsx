@@ -2,7 +2,8 @@ import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, Button, FlatList, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
+import { ActionButton as Button, ui } from '../src/ui';
 
 import { useLabels } from '../src/labels';
 import { reportException } from '../src/diagnostics.ts';
@@ -86,7 +87,7 @@ export default function Trash() {
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
       <Button title={text.settings} onPress={() => router.back()} />
-      <Text accessibilityRole="header" testID="screen.trash" style={{ color: colors.text }}>{text.trash}</Text>
+      <Text accessibilityRole="header" testID="screen.trash" style={[ui.title, { color: colors.text }]}>{text.trash}</Text>
       {!!notice && <Text accessibilityRole="alert" style={{ color: colors.text }}>{notice}</Text>}
       {rows.length > 0 && <Button title={text.restoreAll} onPress={() => { void restore(rows); }} />}
       <FlatList

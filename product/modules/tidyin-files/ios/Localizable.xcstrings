@@ -1,6 +1,8 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "add": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "追加" } }, "en": { "stringUnit": { "state": "translated", "value": "Add" } } } },
+    "search": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "検索" } }, "en": { "stringUnit": { "state": "translated", "value": "Search" } } } },
     "autoLock": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "無操作時のロック" } }, "en": { "stringUnit": { "state": "translated", "value": "Lock after inactivity" } } } },
     "oneMinute": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "1分" } }, "en": { "stringUnit": { "state": "translated", "value": "1 minute" } } } },
     "fiveMinutes": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "5分" } }, "en": { "stringUnit": { "state": "translated", "value": "5 minutes" } } } },

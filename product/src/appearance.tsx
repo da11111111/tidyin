@@ -15,6 +15,10 @@ type Appearance = {
 };
 
 const AppearanceContext = createContext<Appearance | null>(null);
+const lightTheme = { ...DefaultTheme, colors: { ...DefaultTheme.colors,
+  primary: '#0878E8', background: '#F7F7F9', card: '#FFFFFF', text: '#17181B', border: '#D9DADE', notification: '#C73535' } };
+const darkTheme = { ...DarkTheme, colors: { ...DarkTheme.colors,
+  primary: '#66ACFF', background: '#111216', card: '#222328', text: '#F3F3F5', border: '#383940', notification: '#FF6969' } };
 
 export function useAppearance() {
   const appearance = useContext(AppearanceContext);
@@ -59,8 +63,8 @@ export function AppearanceProvider({ children }: PropsWithChildren) {
   }, [db, preference]);
 
   const theme = preference === 'dark' || ((preference === 'system' || !preference) && osDark)
-    ? DarkTheme
-    : DefaultTheme;
+    ? darkTheme
+    : lightTheme;
 
   return (
     <ThemeProvider value={theme}>

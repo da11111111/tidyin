@@ -69,6 +69,6 @@ export function LibraryPreview({
 }
 
 const styles = StyleSheet.create({
-  preview: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  preview: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 12 },
   count: { position: 'absolute', bottom: 0, right: 0, fontSize: 10, paddingHorizontal: 2 },
 });

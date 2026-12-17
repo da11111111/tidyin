@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
-import { ActionSheetIOS, Button, ScrollView, Switch, Text, View } from 'react-native';
+import { ActionSheetIOS, ScrollView, Switch, Text, View } from 'react-native';
+import { ActionButton as Button, ui } from '../src/ui';
 
 import { useLabels } from '../src/labels';
 import { PinInput, securityMessage, useSecurity } from '../src/security';
@@ -30,7 +31,7 @@ export default function SecuritySettings() {
   }
   return <ScrollView contentContainerStyle={{ padding: 24, gap: 12 }} style={{ backgroundColor: colors.background }}>
     <Button title={text.settings} onPress={() => router.back()} />
-    <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 24 }}>{text.security}</Text>
+    <Text accessibilityRole="header" style={[ui.title, { color: colors.text }]}>{text.security}</Text>
     <Text style={{ color: colors.text }}>{text.pinHint}</Text>
     {state.enabled && <PinInput label={text.currentPin} value={current} onChange={setCurrent} />}
     <PinInput label={text.newPin} value={next} onChange={setNext} />

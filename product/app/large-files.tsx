@@ -2,7 +2,8 @@ import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Button, FlatList, Text, View } from 'react-native';
+import { FlatList, Text, View } from 'react-native';
+import { ActionButton as Button, ui } from '../src/ui';
 
 import { reportException } from '../src/diagnostics';
 import { useLabels } from '../src/labels';
@@ -52,7 +53,7 @@ export default function LargeFiles() {
   }
   return <View style={{ flex: 1, padding: 24, gap: 12, backgroundColor: colors.background }}>
     <Button title={text.storage} onPress={() => router.back()} />
-    <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 24 }}>{text.largeFiles}</Text>
+    <Text accessibilityRole="header" style={[ui.title, { color: colors.text }]}>{text.largeFiles}</Text>
     {failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.storageError}</Text>}
     <FlatList data={rows} keyExtractor={(item) => item.id} renderItem={({ item }) =>
       <View style={{ paddingVertical: 8 }}><Text style={{ color: colors.text }}>{item.name}</Text>

@@ -37,6 +37,8 @@ ID / 日付 / OS・端末・依存バージョン / 公式資料 / 実行手順 
 
 フェーズ7のV10・V12・V13の実装時検証と未確認事項は [PHASE7_VALIDATION.md](PHASE7_VALIDATION.md) に記録する。暫定値は確定扱いしない。
 
+V16 の画面・アイコン案は [PHASE8_DESIGN.md](PHASE8_DESIGN.md) を参照する。最終ビジュアルの承認は未実施。
+
 
 ## 2026-12-17 広告・バックグラウンド追加仕様
 詳細・優先仕様は [addenda/tidyin_ads_background_spec.md](addenda/tidyin_ads_background_spec.md) を参照する。

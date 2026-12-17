@@ -15,12 +15,13 @@ import { readSetting, saveSetting } from '../src/database';
 import { addIndexedDates, checkInterruptedMoves, createIndexedFolder, indexListing, moveIndexedFiles } from '../src/libraryIndex';
 import { descendantMedia, type VisibleMedia } from '../src/descendantMedia';
 import { useLabels } from '../src/labels';
+import { IconButton, ui } from '../src/ui';
 import { useLanguage } from '../src/language';
 import { canRetryImport, failureMessageKey } from '../src/operationFailures';
 import { filterVisible, listVisible, type ListingOrder, type SortField } from '../src/libraryOrder';
 import { favoriteIndexedEntry, resetAlbumCover, saveAlbumCover } from '../src/mediaIndex';
 import { openLibraryMedia, type LibraryMedia } from '../src/openLibraryMedia';
-import { selectionPath, type MoveSelection } from '../src/moveSelection';
+import { buildMoveTargets, selectionPath, type MoveSelection } from '../src/moveSelection';
 import {
   cancelArchive, cancelImport, descendantAccessibilityLabel, getCoverImage, pickImportFiles, pickImportPhotos,
   rarHeaders, readDirectory, releaseImportSources, removeImportedOriginal, selectRoot, watchArchiveProgress, watchImportProgress,
@@ -67,7 +68,7 @@ const aspectRatios = { 1: undefined, 2: 1.82, 3: 1.48, 4: 1 };
 export default function Library() {
   const db = useSQLiteContext();
   const router = useRouter();
-  const params = useLocalSearchParams<{ restoreTrash?: string }>();
+  const params = useLocalSearchParams<{ restoreTrash?: string; chooseRoot?: string; openFolder?: string }>();
   const restoringTrash = typeof params.restoreTrash === 'string' && /^[a-f0-9,]+$/.test(params.restoreTrash)
     ? params.restoreTrash.split(',') : [];
   const text = useLabels();
@@ -80,6 +81,7 @@ export default function Library() {
   const focusPath = useRef<readonly string[]>([]);
   const firstFocus = useRef(true);
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [globalMatches, setGlobalMatches] = useState<LibraryMatch[] | null>(null);
   const [searching, setSearching] = useState(false);
   const search = useRef<AbortController | null>(null);
@@ -106,7 +108,7 @@ export default function Library() {
   const [archiveDisposition, setArchiveDisposition] = useState<{ rootId: string; sources: ArchiveSource[] }>();
   const [retryImport, setRetryImport] = useState<Awaited<ReturnType<typeof pickImportFiles>>>([]);
   const [keepSource, setKeepSource] = useState<readonly ImportedCopy[]>([]);
-  const currentColumns = selected || moving ? 1 : columns;
+  const currentColumns = moving ? 1 : columns;
 
   useEffect(() => {
     let active = true;
@@ -243,6 +245,31 @@ export default function Library() {
     }
   }, [db]);
 
+  useEffect(() => {
+    if (params.chooseRoot !== '1') return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      router.setParams({ chooseRoot: undefined });
+      void load([], true);
+    });
+    return () => { active = false; };
+  }, [params.chooseRoot, load, router]);
+
+  useEffect(() => {
+    if (typeof params.openFolder !== 'string') return;
+    const segments = params.openFolder.split('/');
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      router.setParams({ openFolder: undefined });
+      if (segments.every((part) => part && part !== '.' && part !== '..' && !part.includes('\0'))) {
+        void load(segments);
+      } else setNotice(text.folderUnavailable);
+    });
+    return () => { active = false; };
+  }, [params.openFolder, load, router, text.folderUnavailable]);
+
   useFocusEffect(useCallback(() => {
     if (firstFocus.current) { firstFocus.current = false; return; }
     if (inFlight.current) return;
@@ -320,8 +347,13 @@ export default function Library() {
   const files = useMemo(() => listing.status === 'complete'
     ? expand ? filterVisible(currentTree?.entries ?? [], query, filter)
       : listVisible<ScannedEntry | LibraryMatch>(globalMatches ?? listing.entries, query, order,
-        moving && globalMatches ? 'folder' : filter)
-    : [], [listing, query, order, filter, globalMatches, moving, expand, currentTree]);
+        moving ? 'folder' : filter).filter((item) => {
+          if (!moving) return true;
+          const parent = 'parentPath' in item ? item.parentPath : path;
+          const address = [...parent, item.name].join('/');
+          return !moving.some((source) => address === selectionPath(source) || address.startsWith(selectionPath(source) + '/'));
+        })
+    : [], [listing, query, order, filter, globalMatches, moving, expand, currentTree, path]);
 
   function searchRoot() {
     if (inFlight.current || (!moving && selected) || listing.status !== 'complete' || !query.trim()) return;
@@ -632,15 +664,16 @@ export default function Library() {
     const address = [...parent, item.name].join('/');
     const prefix = 'parentPath' in item ? (expand ? parent.slice(path.length) : parent) : [];
     const mediaKind = item.kind === 'photo' || item.kind === 'video' ? item.kind : null;
+    const canEdit = selection(item) !== null;
     const label = (
-      <Text numberOfLines={1} testID={mediaKind ? undefined : `library.item.${item.name}`} style={{ color: colors.text }}>
+      <Text numberOfLines={1} testID={mediaKind ? undefined : `library.item.${item.name}`}
+        style={{ color: colors.text, paddingRight: currentColumns !== 1 && !selected && !moving && canEdit ? 26 : 0 }}>
         {prefix.length > 0 && <Text style={{ color: dark ? '#A3A3A3' : '#737373' }}>{prefix.join('/') + '/'}</Text>}
         {item.name}
       </Text>
     );
     const row = [styles.row, { borderBottomColor: colors.border }];
     const marked = selected?.some((entry) => selectionPath(entry) === [...parent, item.name].join('/'));
-    const canEdit = selection(item) !== null;
     const canFavorite = item.kind === 'folder' || item.kind === 'photo' || item.kind === 'video';
     const canExtract = item.kind === 'archive' && /\.(zip|rar|[r-z]\d{2})$/i.test(item.name);
     const beginMove = () => {
@@ -705,7 +738,7 @@ export default function Library() {
         cancelButtonIndex: actions.length,
       }, (choice) => actions[choice]?.run());
     };
-    const preview = listing.status === 'complete' && !moving && !selected ? (
+    const preview = listing.status === 'complete' && !moving ? (
       <LibraryPreview key={JSON.stringify([listing.rootId, address, item.stableIdentity, item.sizeBytes, item.modifiedAt, folder ? coverRevision : 0])}
         rootId={listing.rootId} address={address} item={item}
         ratio={aspectRatios[currentColumns]} photoLabel={text.photo} videoLabel={text.video} />
@@ -713,7 +746,12 @@ export default function Library() {
     const content = currentColumns === 1
       ? <View style={[styles.fileRow, styles.caption]}>{preview}{label}</View>
       : <>{preview}{label}</>;
-    const entry = mediaKind && !selected && !moving ? (
+    const entry = selected && !moving ? (
+      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!marked, disabled: !canEdit }}
+        accessibilityLabel={item.name} disabled={!canEdit} onPress={() => toggleSelection(item)} style={styles.fileName}>
+        {content}
+      </Pressable>
+    ) : mediaKind && !moving ? (
       <Pressable testID={`library.media.${item.name}`} accessibilityRole="button" disabled={loading}
         style={styles.fileName} onPress={() => {
         if (listing.status !== 'complete' || inFlight.current) return;
@@ -748,14 +786,19 @@ export default function Library() {
       </Pressable>
     ) : <View style={styles.fileName}>{content}</View>;
     return (
-      <View style={[row, currentColumns === 1 ? styles.fileRow : { width: (width - 40) / currentColumns, padding: 3 }]}>
+      <View style={currentColumns === 1 ? [row, styles.fileRow] : {
+        width: (width - 32) / currentColumns, padding: 4, position: 'relative',
+      }}>
         {entry}
-        {canEdit && selected && !moving && (
+        {canEdit && selected && !moving && currentColumns === 1 && (
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!marked }}
             onPress={() => toggleSelection(item)} style={styles.selectBox}>
             <Text style={{ color: colors.text }}>{marked ? '✓' : text.selectItem}</Text>
           </Pressable>
         )}
+        {canEdit && selected && !moving && currentColumns !== 1 && <View pointerEvents="none" style={styles.mark}>
+          <SymbolView name={marked ? 'checkmark.circle.fill' : 'circle'} size={24} tintColor={marked ? colors.primary : '#FFFFFF'} />
+        </View>}
         {canEdit && !selected && !moving && (currentColumns === 1 ? (
           <>
             <Button title={text.rename} testID={`library.rename.${item.name}`} disabled={loading} onPress={() => requestRename(item)} />
@@ -763,25 +806,45 @@ export default function Library() {
             <Button title="…" accessibilityLabel={text.itemActions}
               testID={`library.actions.${item.name}`} disabled={loading} onPress={options} />
           </>
-        ) : <Button title="…" accessibilityLabel={text.itemActions}
-          testID={`library.actions.${item.name}`} disabled={loading} onPress={options} />)}
+        ) : <Pressable accessibilityRole="button" accessibilityLabel={text.itemActions}
+          testID={`library.actions.${item.name}`} disabled={loading} onPress={options} hitSlop={6}
+          style={[styles.cardAction, { backgroundColor: colors.background }]}>
+          <SymbolView name="ellipsis" size={16} tintColor={colors.text} />
+        </Pressable>)}
       </View>
     );
   }
 
+  function addMenu() {
+    const actions = [
+      { title: text.chooseFolder, run: () => { void load([], true); } },
+      ...(indexed && !moving && !selected && !globalMatches && !expanding ? [
+        { title: text.createFolder, run: requestFolder },
+        { title: text.importFiles, run: () => { void importFiles(pickImportFiles, false, true); } },
+        { title: text.importPhotos, run: () => { void importFiles(pickImportPhotos); } },
+      ] : []),
+    ];
+    ActionSheetIOS.showActionSheetWithOptions({
+      options: [...actions.map(({ title }) => title), text.cancel], cancelButtonIndex: actions.length,
+    }, (choice) => actions[choice]?.run());
+  }
+
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
-      <Text accessibilityRole="header" testID="screen.library" style={[styles.title, { color: colors.text }]}>
-        {text.library}
-      </Text>
-      {moving ? (
-        <View style={styles.fileRow}>
-          <Button title={text.moveHere} testID="library.move-here"
-            disabled={loading || !!globalMatches || !indexed || listing.status !== 'complete' || listing.rootId !== moving[0]?.rootId}
-            onPress={() => runChange(moving)} />
-          <Button title={text.cancel} disabled={loading} onPress={() => setMoving(null)} />
-        </View>
-      ) : <Button title={text.chooseFolder} disabled={loading} onPress={() => { void load([], true); }} />}
+      <View style={styles.header}>
+        <Text accessibilityRole="header" testID="screen.library" style={[ui.title, styles.brand, { color: colors.text }]}>
+          {moving ? text.move : 'tidyin'}
+        </Text>
+        {(!selected || !!moving) && <>
+          <IconButton symbol="magnifyingglass" label={text.search} selected={searchOpen} onPress={() => {
+            if (searchOpen) { search.current?.abort(); setQuery(''); setGlobalMatches(null); }
+            setSearchOpen(!searchOpen);
+          }} />
+          {!moving && <IconButton symbol="plus" label={text.add} onPress={addMenu} disabled={loading} />}
+          {moving && <Button title={text.cancel} onPress={() => setMoving(null)} />}
+        </>}
+      </View>
+      {!moving && listing.status !== 'complete' && <Button title={text.chooseFolder} disabled={loading} onPress={() => { void load([], true); }} />}
       {path.length > 0 && (
         <Button title={text.parentFolder} disabled={loading} onPress={() => { void load(path.slice(0, -1)); }} />
       )}
@@ -807,19 +870,27 @@ export default function Library() {
       {!notice && recoveryPending && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.renamePending}</Text>}
       {loading ? <ActivityIndicator /> : listing.status === 'complete' ? (
         <>
-          <Text numberOfLines={1} style={{ color: colors.text }}>{[listing.label, ...path].join(' / ')}</Text>
+          {moving ? <Text style={[styles.breadcrumb, { backgroundColor: colors.card, color: colors.text }]}>
+            {[listing.label, ...path].join(' / ')}
+          </Text> : <Pressable accessibilityRole="button" accessibilityLabel={text.chooseFolder} disabled={loading}
+            onPress={() => { void load([], true); }} style={[styles.breadcrumb, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <SymbolView name="folder" size={20} tintColor={colors.text} />
+            <Text numberOfLines={2} style={[styles.breadcrumbText, { color: colors.text }]}>{[listing.label, ...path].join(' / ')}</Text>
+            <SymbolView name="chevron.right" size={13} tintColor={colors.text} />
+          </Pressable>}
           {restoringTrash.length > 0 && <View style={styles.fileRow}>
             <Button title={text.restoreHere} disabled={!indexed || !!globalMatches || !!moving} onPress={restoreHere} />
             <Button title={text.cancel} onPress={() => router.setParams({ restoreTrash: undefined })} />
           </View>}
-          <Text style={{ color: colors.text }}>
+          <Text style={[ui.muted, { color: colors.text }]}>
             {text.itemCount(files.length)}
             {listing.availableBytes !== undefined && ` · ${text.availableSpace} ${new Intl.NumberFormat(language, {
               maximumFractionDigits: 1,
             }).format(listing.availableBytes / 1e9)} GB`}
           </Text>
           <View style={[styles.fileRow, styles.toolbar]}>
-            <Button title={text.refreshFolder} testID="library.refresh" onPress={() => { void load(path); }} />
+            {indexed && !globalMatches && !moving && <Button title={selected ? text.cancel : text.select}
+              onPress={() => setSelected(selected ? null : [])} />}
             {path.length > 0 && !moving && !globalMatches && (
               <Pressable accessibilityRole="switch" accessibilityLabel={descendantAccessibilityLabel(language) ?? text.showDescendants}
                 accessibilityState={{ checked: showDescendants }}
@@ -832,35 +903,15 @@ export default function Library() {
                   tintColor={showDescendants ? colors.primary : colors.text} />
               </Pressable>
             )}
-            <Button title={text.sort} onPress={chooseSort} />
-            <Button title={text.filter} onPress={chooseFilter} />
-            <Button title={text.layout} testID="library.layout" onPress={chooseLayout} />
+            <IconButton symbol="arrow.up.arrow.down" label={text.sort} onPress={chooseSort} />
+            <IconButton symbol="line.3.horizontal.decrease" label={text.filter} onPress={chooseFilter} />
+            <IconButton symbol="square.grid.2x2" label={text.layout} testID="library.layout" onPress={chooseLayout} />
+            <IconButton symbol="arrow.clockwise" label={text.refreshFolder} testID="library.refresh" onPress={() => { void load(path); }} />
           </View>
-          {indexed && !globalMatches && !expanding && <Button title={text.createFolder} onPress={requestFolder} />}
-          {indexed && !moving && !selected && !globalMatches && !expanding && (
-            <View style={[styles.fileRow, styles.toolbar]}>
-              <Button title={text.importFiles} onPress={() => { void importFiles(pickImportFiles, false, true); }} />
-              <Button title={text.importPhotos} onPress={() => { void importFiles(pickImportPhotos); }} />
-              {retryImport.length > 0 && (
-                <Button title={text.retryImport} onPress={() => { void importFiles(async () => retryImport, true); }} />
-              )}
-              {keepSource.length > 0 && <Button title={text.removeOriginal} onPress={requestSourceDeletion} />}
-            </View>
-          )}
-          {indexed && !globalMatches && !moving && (
-            <View style={styles.fileRow}>
-              <Button title={selected ? text.cancel : text.select} onPress={() => setSelected(selected ? null : [])} />
-              {selected && <Button title={text.move + ' (' + selected.length + ')'} disabled={!selected.length}
-                onPress={() => {
-                  setFilter('all');
-                  setMoving(selected);
-                }} />}
-              {selected && <Button title={text.compress} testID="library.compress" disabled={!selected.length}
-                onPress={() => requestZip()} />}
-              {selected && <Button title={text.moveToTrash} disabled={!selected.length} onPress={() => requestTrash(selected)} />}
-            </View>
-          )}
-          <TextInput
+          {retryImport.length > 0 && <Button title={text.retryImport} onPress={() => { void importFiles(async () => retryImport, true); }} />}
+          {keepSource.length > 0 && <Button title={text.removeOriginal} onPress={requestSourceDeletion} />}
+          {moving && indexed && <Button title={text.createFolder} onPress={requestFolder} />}
+          {searchOpen && <TextInput
             value={query}
             onChangeText={(value) => {
               setQuery(value);
@@ -872,8 +923,8 @@ export default function Library() {
             placeholderTextColor={colors.text}
             accessibilityLabel={text.findInFolder}
             style={[styles.search, { color: colors.text, borderColor: colors.border }]}
-          />
-          {(moving || !selected) && (
+          />}
+          {searchOpen && (moving || !selected) && (
             searching ? <Button title={text.cancel} onPress={() => search.current?.abort()} />
               : <Button title={text.searchAll} disabled={!query.trim()} onPress={searchRoot} />
           )}
@@ -884,6 +935,15 @@ export default function Library() {
             renderItem={renderEntry}
             keyboardShouldPersistTaps="handled"
             ListEmptyComponent={expanding ? undefined : <Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
+          {selected && !moving && <View style={[styles.selectionBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={{ color: colors.text }}>{text.itemCount(selected.length)}</Text>
+            <Button title={text.move} disabled={!selected.length} onPress={() => { setFilter('all'); setMoving(selected); }} />
+            <Button title={text.compress} testID="library.compress" disabled={!selected.length} onPress={() => requestZip()} />
+            <Button title={text.moveToTrash} disabled={!selected.length} onPress={() => requestTrash(selected)} />
+          </View>}
+          {moving && <Button title={text.moveHere} testID="library.move-here"
+            disabled={loading || !!globalMatches || !indexed || listing.rootId !== moving[0]?.rootId || !buildMoveTargets(moving, path)}
+            onPress={() => runChange(moving)} />}
         </>
       ) : (
         <Text style={{ color: colors.text }}>
@@ -896,7 +956,14 @@ export default function Library() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, gap: 10, padding: 20 },
+  page: { flex: 1, gap: 10, paddingHorizontal: 16, paddingTop: 8 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  brand: { flex: 1 },
+  breadcrumb: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, minHeight: 48,
+    borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
+  breadcrumbText: { flex: 1, fontSize: 15, fontWeight: '600' },
+  selectionBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', borderRadius: 14, padding: 8,
+    borderWidth: StyleSheet.hairlineWidth },
   title: { fontSize: 24, fontWeight: '600' },
   search: { borderWidth: 1, borderRadius: 8, minHeight: 44, paddingHorizontal: 12 },
   row: { minHeight: 48, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
@@ -905,5 +972,8 @@ const styles = StyleSheet.create({
   missingNames: { maxHeight: 136 },
   fileName: { flex: 1 },
   caption: { minWidth: 0, gap: 6 },
+  cardAction: { position: 'absolute', right: 4, bottom: 3, width: 28, height: 28, borderRadius: 8,
+    justifyContent: 'center', alignItems: 'center' },
+  mark: { position: 'absolute', top: 8, right: 8 },
   selectBox: { minHeight: 44, minWidth: 56, justifyContent: 'center', alignItems: 'center' },
 });

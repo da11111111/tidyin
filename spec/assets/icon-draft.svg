@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>tidyin icon draft</title>
+  <rect width="1024" height="1024" fill="#ffffff"/>
+  <g fill="#242426">
+    <path d="M226 754V382c0-38 23-63 61-70l414-76c27-5 47 10 47 37v81h-24v-72c0-14-9-22-23-19l-408 76c-26 5-40 22-40 48v386z"/>
+    <path d="M315 365l382-67c35-6 60 14 65 46l3 21c-14-19-36-27-63-22l-233 42z"/>
+    <path d="M278 419c0-18 13-28 32-24l171 32c22 4 33 14 33 34v18h8v-18c0-20 11-30 33-34l174-32c21-4 35 9 35 30v268c0 18-10 29-29 33l-211 40-6 5-6-5-211-40c-17-4-27-15-27-33z"/>
+    <rect x="202" y="452" width="59" height="16" rx="8"/>
+    <rect x="202" y="534" width="59" height="16" rx="8"/>
+    <rect x="202" y="616" width="59" height="16" rx="8"/>
+  </g>
+  <path d="M518 696v76" stroke="#ffffff" stroke-width="6"/>
+  <text x="522" y="591" fill="#ffffff" text-anchor="middle"
+        font-family="Helvetica Neue, Helvetica, sans-serif" font-size="96" font-weight="400">tidyin</text>
+</svg>

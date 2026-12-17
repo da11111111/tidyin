@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ActionSheetIOS, Alert, Button, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useAppearance } from '../src/appearance';
 import { saveSetting, themePreferences } from '../src/database';
@@ -12,6 +12,7 @@ import { useLabels } from '../src/labels';
 import { languages } from '../src/localization';
 import { historyLimits, limitHistory, playbackSwitches, readPlaybackSettings } from '../src/playbackSettings';
 import { clearDiagnostics, exportDiagnostics } from '../src/rootFiles';
+import { ActionButton as Button, SettingsGroup, SettingsRow, ui } from '../src/ui';
 import { checkBackup, type BackupCheck } from '../src/backupCheck';
 
 export default function Screen() {
@@ -54,9 +55,10 @@ export default function Screen() {
       contentContainerStyle={styles.content}
     >
       <Text accessibilityRole="header" testID="screen.settings" style={[styles.heading, { color: colors.text }]}>
-        {text.appearance}
+        {text.settings}
       </Text>
-      {themePreferences.map((choice) => {
+      <Text style={[ui.section, { color: colors.text }]}>{text.appearance}</Text>
+      <View style={styles.options}>{themePreferences.map((choice) => {
         const selected = preference === choice;
         return (
           <Pressable
@@ -72,10 +74,10 @@ export default function Screen() {
             {selected && <Text style={{ color: colors.primary }}>✓</Text>}
           </Pressable>
         );
-      })}
+      })}</View>
       {failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>{text.language}</Text>
-      {languages.map((choice) => (
+      <View style={styles.options}>{languages.map((choice) => (
         <Pressable key={choice} accessibilityRole="radio"
           accessibilityState={{ checked: language === choice, disabled: languagePending }}
           testID={`language.option.${choice}${language === choice ? '.selected' : ''}`}
@@ -84,7 +86,7 @@ export default function Screen() {
           <Text style={{ color: colors.text }}>{choice === 'ja' ? text.japanese : text.english}</Text>
           {language === choice && <Text style={{ color: colors.primary }}>✓</Text>}
         </Pressable>
-      ))}
+      ))}</View>
       {languageFailed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>{text.playbackSettings}</Text>
       {settings && playbackSwitches.map((key) => (
@@ -99,8 +101,12 @@ export default function Screen() {
       ))}
       {settings && <Button title={`${text.historyLimit} ${settings.historyLimit}`} onPress={setHistoryLimit} />}
       {playbackError && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
-      <Button title={text.storage} testID="settings.storage" onPress={() => router.push('/storage')} />
-      <Button title={text.security} testID="settings.security" onPress={() => router.push('/security')} />
+      <SettingsGroup>
+        <SettingsRow symbol="folder" title={text.chooseFolder} onPress={() => router.navigate({ pathname: '/', params: { chooseRoot: '1' } })} />
+        <SettingsRow symbol="lock" title={text.security} testID="settings.security" onPress={() => router.push('/security')} />
+        <SettingsRow symbol="internaldrive" title={text.storage} testID="settings.storage" onPress={() => router.push('/storage')} />
+        <SettingsRow symbol="trash" title={text.trash} testID="settings.trash" onPress={() => router.push('/trash')} />
+      </SettingsGroup>
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>{text.log}</Text>
       <Button title={text.exportLog} onPress={() => {
         setLogError(false); setLogEmpty(false);
@@ -129,7 +135,6 @@ export default function Screen() {
         {backupResult === 'passed' ? text.backupPassed : backupResult === 'policyUnknown' ? text.backupPolicyUnknown
           : backupResult === 'policyExcluded' ? text.backupExcluded : text.backupFailed}
       </Text>}
-      <Button title={text.trash} testID="settings.trash" onPress={() => router.push('/trash')} />
     </ScrollView>
   );
 }
@@ -137,9 +142,10 @@ export default function Screen() {
 const styles = StyleSheet.create({
   content: { padding: 24, gap: 12 },
   heading: { fontSize: 24, fontWeight: '600' },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   option: {
-    minHeight: 48, padding: 12, borderWidth: 1, borderRadius: 8,
+    minHeight: 44, padding: 10, borderWidth: 1, borderRadius: 12,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
 });

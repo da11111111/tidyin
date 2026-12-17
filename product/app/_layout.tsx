@@ -1,4 +1,7 @@
 import { Tabs } from 'expo-router';
+import { SymbolView, type SFSymbol } from 'expo-symbols';
+import { useTheme } from 'expo-router/react-navigation';
+import type { ColorValue } from 'react-native';
 import { SQLiteProvider } from 'expo-sqlite';
 
 import { AppearanceProvider } from '../src/appearance';
@@ -19,19 +22,24 @@ export default function RootLayout() {
 
 function TabLayout() {
   const text = useLabels();
+  const { colors } = useTheme();
+  const icon = (name: SFSymbol) => function TabIcon({ color }: { color: ColorValue }) {
+    return <SymbolView name={name} size={22} tintColor={color} />;
+  };
 
   return (
     <>
         <TrashMaintenance />
-        <Tabs>
-          <Tabs.Screen name="index" options={{ title: text.library, tabBarButtonTestID: 'tab.library' }} />
-          <Tabs.Screen name="favorites" options={{ title: text.favorites, tabBarButtonTestID: 'tab.favorites' }} />
-          <Tabs.Screen name="history" options={{ title: text.history, tabBarButtonTestID: 'tab.history' }} />
-          <Tabs.Screen name="settings" options={{ title: text.settings, tabBarButtonTestID: 'tab.settings' }} />
-          <Tabs.Screen name="trash" options={{ title: text.trash, href: null }} />
-          <Tabs.Screen name="storage" options={{ title: text.storage, href: null }} />
-          <Tabs.Screen name="large-files" options={{ title: text.largeFiles, href: null }} />
-          <Tabs.Screen name="security" options={{ title: text.security, href: null }} />
+        <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.primary,
+          tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border } }}>
+          <Tabs.Screen name="index" options={{ title: text.library, tabBarButtonTestID: 'tab.library', tabBarIcon: icon('photo.on.rectangle') }} />
+          <Tabs.Screen name="favorites" options={{ title: text.favorites, tabBarButtonTestID: 'tab.favorites', tabBarIcon: icon('star') }} />
+          <Tabs.Screen name="history" options={{ title: text.history, tabBarButtonTestID: 'tab.history', tabBarIcon: icon('clock') }} />
+          <Tabs.Screen name="settings" options={{ title: text.settings, tabBarButtonTestID: 'tab.settings', tabBarIcon: icon('gearshape') }} />
+          <Tabs.Screen name="trash" options={{ title: text.trash, href: null, tabBarStyle: { display: 'none' } }} />
+          <Tabs.Screen name="storage" options={{ title: text.storage, href: null, tabBarStyle: { display: 'none' } }} />
+          <Tabs.Screen name="large-files" options={{ title: text.largeFiles, href: null, tabBarStyle: { display: 'none' } }} />
+          <Tabs.Screen name="security" options={{ title: text.security, href: null, tabBarStyle: { display: 'none' } }} />
         </Tabs>
     </>
   );

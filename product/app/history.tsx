@@ -3,7 +3,8 @@ import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, Button, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActionButton as Button, ui } from '../src/ui';
 
 import { useLabels } from '../src/labels';
 import { clearPlayback, getPlaybackHistory, type HistoryRow } from '../src/mediaIndex';
@@ -63,7 +64,7 @@ export default function History() {
 
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
-      <Text accessibilityRole="header" testID="screen.history" style={[styles.title, { color: colors.text }]}>
+      <Text accessibilityRole="header" testID="screen.history" style={[ui.title, { color: colors.text }]}>
         {text.history}
       </Text>
       {!!notice && <Text accessibilityRole="alert" style={{ color: colors.text }}>{notice}</Text>}
@@ -113,7 +114,6 @@ export default function History() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, padding: 20, gap: 10 },
-  title: { fontSize: 24, fontWeight: '600' },
   row: { minHeight: 48, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   name: { flex: 1, minHeight: 48, justifyContent: 'center' },
 });

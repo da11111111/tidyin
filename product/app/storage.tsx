@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ActionSheetIOS, Alert, Button, ScrollView, StyleSheet, Text } from 'react-native';
+import { ActionSheetIOS, Alert, ScrollView, StyleSheet, Text } from 'react-native';
+import { ActionButton as Button, ui } from '../src/ui';
 
 import { reportException } from '../src/diagnostics';
 import { useLabels } from '../src/labels';
@@ -48,7 +49,7 @@ export default function Storage() {
   }
   return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.page}>
     <Button title={text.settings} onPress={() => router.back()} />
-    <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{text.storage}</Text>
+    <Text accessibilityRole="header" style={[ui.title, { color: colors.text }]}>{text.storage}</Text>
     {usage && !loadFailed && <>
       <Text style={{ color: colors.text }}>{text.deviceStorage}: {formatBytes(usage.total, language)}</Text>
       <Text style={{ color: colors.text }}>{text.availableSpace}: {formatBytes(usage.free, language)}</Text>
@@ -62,7 +63,7 @@ export default function Storage() {
       disabled={!ready || pending} onPress={chooseLimit} />
     <Button title={`${text.cacheQuality} · ${qualityLabels[cacheQualities.indexOf(preference.quality)]}`}
       disabled={!ready || pending} onPress={chooseQuality} />
-    <Button title={text.clearCache} disabled={!ready || pending} onPress={() => Alert.alert(text.clearCache, text.confirmClearCache, [
+    <Button title={text.clearCache} color={colors.notification} disabled={!ready || pending} onPress={() => Alert.alert(text.clearCache, text.confirmClearCache, [
       { text: text.cancel, style: 'cancel' },
       { text: text.clearCache, style: 'destructive', onPress: () => { void clear().then(refresh); } },
     ])} />
@@ -70,4 +71,4 @@ export default function Storage() {
     <Button title={text.largeFiles} onPress={() => router.push('/large-files')} />
   </ScrollView>;
 }
-const styles = StyleSheet.create({ page: { padding: 24, gap: 12 }, title: { fontSize: 24, fontWeight: '600' } });
+const styles = StyleSheet.create({ page: { padding: 16, gap: 12 } });

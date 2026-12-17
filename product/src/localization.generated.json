@@ -1,5 +1,7 @@
 {
   "ja": {
+    "add": "追加",
+    "search": "検索",
     "autoLock": "無操作時のロック",
     "oneMinute": "1分",
     "fiveMinutes": "5分",
@@ -177,6 +179,8 @@
     "logError": "ログの操作を完了できませんでした。"
   },
   "en": {
+    "add": "Add",
+    "search": "Search",
     "autoLock": "Lock after inactivity",
     "oneMinute": "1 minute",
     "fiveMinutes": "5 minutes",
