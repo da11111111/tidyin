@@ -287,12 +287,90 @@ public final class TidyinFilesModule: Module {
 
     public func definition() -> ModuleDefinition {
         Name("TidyinFiles")
+        Events("onSecurityLock")
+        AsyncFunction("startSecurity") { (promise: Promise) in
+            Task { @MainActor in
+                do {
+                    let security = AppSecurity.shared
+                    security.onLock = { [weak self] in
+                        self?.media?.closeForSecurity()
+                        self?.sendEvent("onSecurityLock", [:])
+                    }
+                    promise.resolve(try await security.start())
+                } catch {
+                    tidyinDiagnostic("security", "start", error)
+                    promise.reject("ERR_SECURITY", "Security storage is unavailable")
+                }
+            }
+        }
+        AsyncFunction("securityScreenReady") { (promise: Promise) in
+            Task { @MainActor in promise.resolve(await AppSecurity.shared.screenReady()) }
+        }
+        AsyncFunction("unlockPin") { (pin: String, promise: Promise) in
+            Task { @MainActor in promise.resolve(await AppSecurity.shared.unlockPin(pin)) }
+        }
+        AsyncFunction("unlockBiometric") { (reason: String, promise: Promise) in
+            Task { @MainActor in promise.resolve(await AppSecurity.shared.unlockBiometric(reason)) }
+        }
+        AsyncFunction("recoverSecurity") { (reason: String, promise: Promise) in
+            Task { @MainActor in promise.resolve(await AppSecurity.shared.recover(reason)) }
+        }
+        AsyncFunction("createPin") { (pin: String, promise: Promise) in
+            Task { @MainActor in promise.resolve(await AppSecurity.shared.createPin(pin)) }
+        }
+        AsyncFunction("changePin") { (current: String, next: String, promise: Promise) in
+            Task { @MainActor in promise.resolve(await AppSecurity.shared.changePin(current, next)) }
+        }
+        AsyncFunction("disablePin") { (pin: String, promise: Promise) in
+            Task { @MainActor in promise.resolve(await AppSecurity.shared.disablePin(pin)) }
+        }
+        AsyncFunction("setBiometric") { (enabled: Bool, pin: String, promise: Promise) in
+            Task { @MainActor in promise.resolve(await AppSecurity.shared.setBiometric(enabled, pin)) }
+        }
+        AsyncFunction("setIdle") { (seconds: Double, pin: String, promise: Promise) in
+            Task { @MainActor in promise.resolve(await AppSecurity.shared.setIdle(seconds, pin)) }
+        }
+        AsyncFunction("securityActivity") { (promise: Promise) in
+            Task { @MainActor in AppSecurity.shared.activity(); promise.resolve(true) }
+        }
         Function("recordDiagnostic") { (operation: String, stage: String, category: String, nativeCode: Int?) in
             guard operation.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
                   stage.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
                   ["unspecified", "type", "range", "error", "unknown"].contains(category) else { return }
             NSLog("[tidyin-diag] operation=%@ stage=%@ type=javascript category=%@ code=%@", operation, stage,
                   category, nativeCode.map(String.init) ?? "none")
+            DiagnosticStore.shared.append(operation, stage, category, nativeCode)
+        }
+        AsyncFunction("clearDiagnostics") { () -> Bool in
+            do { try DiagnosticStore.shared.clear(); return true }
+            catch { tidyinDiagnostic("diagnostics", "clear", error); return false }
+        }
+        AsyncFunction("exportDiagnostics") { (promise: Promise) in
+            Task { @MainActor in
+                do {
+                    guard let file = try DiagnosticStore.shared.export() else { promise.resolve("empty"); return }
+                    guard let parent = self.appContext?.utilities?.currentViewController(),
+                          parent.presentedViewController == nil else {
+                        tidyinCleanup("diagnostics", "removeExport") { try FileManager.default.removeItem(at: file) }
+                        promise.resolve("failed")
+                        return
+                    }
+                    let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+                    if let popover = sheet.popoverPresentationController {
+                        popover.sourceView = parent.view
+                        popover.sourceRect = CGRect(x: parent.view.bounds.midX, y: parent.view.bounds.midY, width: 1, height: 1)
+                    }
+                    sheet.completionWithItemsHandler = { _, completed, _, error in
+                        if let error { tidyinDiagnostic("diagnostics", "share", error) }
+                        tidyinCleanup("diagnostics", "removeExport") { try FileManager.default.removeItem(at: file) }
+                        promise.resolve(error != nil ? "failed" : completed ? "shared" : "cancelled")
+                    }
+                    parent.present(sheet, animated: true)
+                } catch {
+                    tidyinDiagnostic("diagnostics", "export", error)
+                    promise.resolve("failed")
+                }
+            }
         }
         Function("trashUptimeMs") { TrashPurge.continuousClockMs() }
         AsyncFunction("verifyTrashContents") { (scope: String, path: String, owner: String, manifest: [String: String]) -> Bool in
@@ -365,8 +443,8 @@ public final class TidyinFilesModule: Module {
                   let bundle = Bundle(url: url),
                   let localized = bundle.url(forResource: language == "ja" ? "ja" : "en", withExtension: "lproj"),
                   let strings = Bundle(url: localized) else { return nil }
-            let key = "library.descendants"
-            let label = strings.localizedString(forKey: key, value: nil, table: "DescendantAccessibility")
+            let key = "showDescendants"
+            let label = strings.localizedString(forKey: key, value: nil, table: "Localizable")
             return label == key ? nil : label
         }
 
@@ -510,7 +588,7 @@ public final class TidyinFilesModule: Module {
                 return
             }
             Task { @MainActor in
-                guard self.media == nil, self.selection == nil,
+                guard AppSecurity.shared.canPresentContent, self.media == nil, self.selection == nil,
                       let host = self.appContext?.utilities?.currentViewController() else {
                     promise.resolve(["status": "unavailable"])
                     return
@@ -521,18 +599,53 @@ public final class TidyinFilesModule: Module {
                 }
                 self.media = presentation
                 if !(await presentation.present(from: host, video: video, resumeMs: resumeMs, options: options)) {
-                    self.media = nil
-                    promise.resolve(["status": "unavailable"])
+                    if self.media === presentation {
+                        self.media = nil
+                        promise.resolve(["status": "unavailable"])
+                    }
                 }
             }
         }
+
+        AsyncFunction("backupPolicy") { () -> String in
+            do {
+                let manager = FileManager.default
+                let database = try manager.url(for: .documentDirectory, in: .userDomainMask,
+                                               appropriateFor: nil, create: false)
+                    .appendingPathComponent("SQLite/tidyin.db")
+                let values = try database.resourceValues(forKeys: [.isExcludedFromBackupKey])
+                guard let excluded = values.isExcludedFromBackup else { return "unknown" }
+                return excluded ? "excluded" : "eligible"
+            } catch { tidyinDiagnostic("backup", "policy", error); return "unknown" }
+        }
+
+        AsyncFunction("storageStats") { () -> [String: Double]? in
+            do {
+                let attributes = try FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())
+                guard let total = attributes[.systemSize] as? NSNumber,
+                      let free = attributes[.systemFreeSize] as? NSNumber else { return nil }
+                return ["total": total.doubleValue, "free": free.doubleValue,
+                        "cache": Double(try self.thumbnailStore.cacheBytes())]
+            } catch { tidyinDiagnostic("storage", "read", error); return nil }
+        }.runOnQueue(thumbnailQueue)
+
+        AsyncFunction("configureThumbnailCache") { (limit: Int, quality: String) -> Bool in
+            do { return try self.thumbnailStore.configure(limitBytes: limit, qualityName: quality) }
+            catch { tidyinDiagnostic("thumbnailCache", "configure", error); return false }
+        }.runOnQueue(thumbnailQueue)
+
+        AsyncFunction("clearThumbnailCache") { () -> Bool in
+            do { try self.thumbnailStore.clear(); return true }
+            catch { tidyinDiagnostic("thumbnailCache", "clear", error); return false }
+        }.runOnQueue(thumbnailQueue)
 
         AsyncFunction("thumbnail") { (scope: String, path: String, identity: String, video: Bool, timeMs: Double) -> String? in
             guard !identity.isEmpty,
                   let lease = try? self.bookmark.mediaLease(scope: scope, path: path, expected: identity) else { return nil }
             let revision = try? lease.url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
             let key = "\(scope)|\(path)|\(identity)|\(video)|\(timeMs)|\(revision?.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0)|\(revision?.fileSize ?? -1)"
-            return (try? self.thumbnailStore.thumbnail(lease: lease, key: key, video: video, timeMs: timeMs))?.absoluteString
+            do { return try self.thumbnailStore.thumbnail(lease: lease, key: key, video: video, timeMs: timeMs)?.absoluteString }
+            catch { tidyinDiagnostic("thumbnail", "generate", error); return nil }
         }.runOnQueue(thumbnailQueue)
 
         AsyncFunction("coverImage") { (scope: String, path: String, identity: String, video: Bool, timeMs: Double) -> String? in
@@ -784,8 +897,10 @@ public final class TidyinFilesModule: Module {
 func tidyinDiagnostic(_ operation: String, _ stage: String, _ error: Error) {
     let native = error as NSError
     NSLog("[tidyin-diag] operation=%@ stage=%@ type=%@ code=%ld", operation, stage, String(reflecting: type(of: error)), native.code)
+    DiagnosticStore.shared.append(operation, stage, "native", native.code)
     if let underlying = native.userInfo[NSUnderlyingErrorKey] as? NSError {
         NSLog("[tidyin-diag] operation=%@ stage=%@ type=underlying code=%ld", operation, stage, underlying.code)
+        DiagnosticStore.shared.append(operation, stage, "underlying", underlying.code)
     }
 }
 

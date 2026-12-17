@@ -3,21 +3,30 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ActionSheetIOS, Button, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, Button, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useAppearance } from '../src/appearance';
 import { saveSetting, themePreferences } from '../src/database';
+import { useLanguage } from '../src/language';
 import { useLabels } from '../src/labels';
+import { languages } from '../src/localization';
 import { historyLimits, limitHistory, playbackSwitches, readPlaybackSettings } from '../src/playbackSettings';
+import { clearDiagnostics, exportDiagnostics } from '../src/rootFiles';
+import { checkBackup, type BackupCheck } from '../src/backupCheck';
 
 export default function Screen() {
   const text = useLabels();
+  const { language, pending: languagePending, failed: languageFailed, update: updateLanguage } = useLanguage();
   const { colors } = useTheme();
   const { preference, pending, failed, update } = useAppearance();
   const db = useSQLiteContext();
   const router = useRouter();
   const [settings, setSettings] = useState<Awaited<ReturnType<typeof readPlaybackSettings>>>();
   const [playbackError, setPlaybackError] = useState(false);
+  const [logError, setLogError] = useState(false);
+  const [logEmpty, setLogEmpty] = useState(false);
+  const [backupResult, setBackupResult] = useState<BackupCheck | 'failed'>();
+  const [checkingBackup, setCheckingBackup] = useState(false);
   useEffect(() => {
     let active = true;
     void readPlaybackSettings(db).then((next) => { if (active) setSettings(next); })
@@ -65,6 +74,18 @@ export default function Screen() {
         );
       })}
       {failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
+      <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>{text.language}</Text>
+      {languages.map((choice) => (
+        <Pressable key={choice} accessibilityRole="radio"
+          accessibilityState={{ checked: language === choice, disabled: languagePending }}
+          testID={`language.option.${choice}${language === choice ? '.selected' : ''}`}
+          disabled={languagePending} onPress={() => { void updateLanguage(choice); }}
+          style={[styles.option, { borderColor: language === choice ? colors.primary : colors.border }]}>
+          <Text style={{ color: colors.text }}>{choice === 'ja' ? text.japanese : text.english}</Text>
+          {language === choice && <Text style={{ color: colors.primary }}>✓</Text>}
+        </Pressable>
+      ))}
+      {languageFailed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>{text.playbackSettings}</Text>
       {settings && playbackSwitches.map((key) => (
         <View key={key} style={styles.switchRow}>
@@ -78,6 +99,36 @@ export default function Screen() {
       ))}
       {settings && <Button title={`${text.historyLimit} ${settings.historyLimit}`} onPress={setHistoryLimit} />}
       {playbackError && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
+      <Button title={text.storage} testID="settings.storage" onPress={() => router.push('/storage')} />
+      <Button title={text.security} testID="settings.security" onPress={() => router.push('/security')} />
+      <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>{text.log}</Text>
+      <Button title={text.exportLog} onPress={() => {
+        setLogError(false); setLogEmpty(false);
+        void exportDiagnostics().then((status) => {
+          if (status === 'failed') setLogError(true);
+          if (status === 'empty') setLogEmpty(true);
+        }).catch((error) => { reportException('settings', 'exportLog', error); setLogError(true); });
+      }} />
+      <Button title={text.clearLog} onPress={() => Alert.alert(text.clearLog, text.confirmClearLog, [
+        { text: text.cancel, style: 'cancel' },
+        { text: text.clearLog, style: 'destructive', onPress: () => {
+          setLogError(false); setLogEmpty(false);
+          void clearDiagnostics().then((ok) => { if (!ok) setLogError(true); })
+            .catch((error) => { reportException('settings', 'clearLog', error); setLogError(true); });
+        } },
+      ])} />
+      {logError && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.logError}</Text>}
+      {logEmpty && <Text style={{ color: colors.text }}>{text.logEmpty}</Text>}
+      <Button title={text.checkBackup} disabled={checkingBackup} onPress={() => {
+        setCheckingBackup(true); setBackupResult(undefined);
+        void checkBackup(db).then(setBackupResult)
+          .catch((error) => { reportException('backup', 'check', error); setBackupResult('failed'); })
+          .finally(() => setCheckingBackup(false));
+      }} />
+      {backupResult && <Text accessibilityRole="alert" style={{ color: colors.text }}>
+        {backupResult === 'passed' ? text.backupPassed : backupResult === 'policyUnknown' ? text.backupPolicyUnknown
+          : backupResult === 'policyExcluded' ? text.backupExcluded : text.backupFailed}
+      </Text>}
       <Button title={text.trash} testID="settings.trash" onPress={() => router.push('/trash')} />
     </ScrollView>
   );

@@ -34,7 +34,7 @@ final class MediaPresentation: NSObject, UIGestureRecognizerDelegate {
     }
 
     func present(from host: UIViewController, video: Bool, resumeMs: Double, options: [String: String]) async -> Bool {
-        guard host.viewIfLoaded?.window != nil, host.presentedViewController == nil else { return false }
+        guard !closing, host.viewIfLoaded?.window != nil, host.presentedViewController == nil else { return false }
         let viewer: UIViewController
         if video {
             let asset = AVURLAsset(url: lease.url)
@@ -97,7 +97,7 @@ final class MediaPresentation: NSObject, UIGestureRecognizerDelegate {
                 self?.finish(action: action)
             }
         }
-        guard host.viewIfLoaded?.window != nil, host.presentedViewController == nil else { return false }
+        guard !closing, host.viewIfLoaded?.window != nil, host.presentedViewController == nil else { return false }
         viewer.title = lease.url.lastPathComponent
         viewer.navigationItem.leftBarButtonItem = UIBarButtonItem(
             title: options["dismissTitle"], style: .done, target: self, action: #selector(close)
@@ -139,7 +139,9 @@ final class MediaPresentation: NSObject, UIGestureRecognizerDelegate {
         true
     }
 
-    private func finish(action: String?) {
+    func closeForSecurity() { finish(action: nil, animated: false) }
+
+    private func finish(action: String?, animated: Bool = true) {
         guard !closing else { return }
         closing = true
         var result: [String: Any] = ["status": "closed"]
@@ -158,9 +160,9 @@ final class MediaPresentation: NSObject, UIGestureRecognizerDelegate {
             player.replaceCurrentItem(with: nil)
         }
         let response = result
-        navigation?.dismiss(animated: true) { [self] in
-            onClose(response)
-        }
+        if let navigation {
+            navigation.dismiss(animated: animated) { [self] in onClose(response) }
+        } else { onClose(response) }
     }
 
     deinit {

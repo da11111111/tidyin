@@ -1,5 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { reportException } from './diagnostics.ts';
+import { reportDiagnostic, reportException } from './diagnostics.ts';
 
 import { moveToOwnedTrash, newTrashOperationID, readPublicDirectory, verifiedTrashOwner } from './archiveDisposal';
 import { indexListing } from './libraryIndex';
@@ -273,7 +273,10 @@ export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: st
     if (!entry) return false;
     const owner = await verifiedTrashOwner(db, rootId, entry.trash_locator);
     const manifest = await readTrashManifest(db, rootId, id, entry);
-    if (!owner || !manifest) return false;
+    if (!owner || !manifest) {
+      reportDiagnostic('purgeTrash', 'verifyOwner');
+      return false;
+    }
     stage = 'reserve';
     const reserved = await db.runAsync(
       `UPDATE trash SET state = 'purge_pending' WHERE root_id = ? AND id = ?
@@ -286,7 +289,10 @@ export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: st
     if (outcome === 'unchanged' && entry.state === 'held') {
       await db.runAsync("UPDATE trash SET state = 'held' WHERE id = ? AND root_id = ? AND state = 'purge_pending';", id, rootId);
     }
-    if (outcome !== 'removed') return false;
+    if (outcome !== 'removed') {
+      reportDiagnostic('purgeTrash', outcome === 'pending' ? 'removePending' : 'removeUnchanged');
+      return false;
+    }
     stage = 'commit';
     await db.withExclusiveTransactionAsync(async (tx) => {
       const kept = await tx.getFirstAsync(

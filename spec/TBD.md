@@ -35,6 +35,8 @@
 ## 検証記録テンプレート
 ID / 日付 / OS・端末・依存バージョン / 公式資料 / 実行手順 / 結果（合格・不合格・未実施） / 制約 / 代替案 / ユーザー判断 / 関連文書更新。
 
+フェーズ7のV10・V12・V13の実装時検証と未確認事項は [PHASE7_VALIDATION.md](PHASE7_VALIDATION.md) に記録する。暫定値は確定扱いしない。
+
 
 ## 2026-12-17 広告・バックグラウンド追加仕様
 詳細・優先仕様は [addenda/tidyin_ads_background_spec.md](addenda/tidyin_ads_background_spec.md) を参照する。

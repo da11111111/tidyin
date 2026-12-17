@@ -1,0 +1,5 @@
+{
+  "ios": {
+    "NSFaceIDUsageDescription": "Face IDでtidyinのロックを解除します。"
+  }
+}

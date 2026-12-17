@@ -49,6 +49,7 @@ enum TrashPurge {
             if try result.get() { return .removed }
             return error == nil ? .unchanged : .pending
         } catch Failure.removedPartially {
+            tidyinDiagnostic("purgeTrash", "removedPartially", Failure.removedPartially)
             return .pending
         } catch {
             tidyinDiagnostic("purgeTrash", "remove", error)

@@ -2,7 +2,6 @@ import { reportException } from '../src/diagnostics.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
-import { useLocales } from 'expo-localization';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { ActionSheetIOS, ActivityIndicator, Alert, Button, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
@@ -16,6 +15,7 @@ import { readSetting, saveSetting } from '../src/database';
 import { addIndexedDates, checkInterruptedMoves, createIndexedFolder, indexListing, moveIndexedFiles } from '../src/libraryIndex';
 import { descendantMedia, type VisibleMedia } from '../src/descendantMedia';
 import { useLabels } from '../src/labels';
+import { useLanguage } from '../src/language';
 import { canRetryImport, failureMessageKey } from '../src/operationFailures';
 import { filterVisible, listVisible, type ListingOrder, type SortField } from '../src/libraryOrder';
 import { favoriteIndexedEntry, resetAlbumCover, saveAlbumCover } from '../src/mediaIndex';
@@ -37,9 +37,14 @@ async function readAndIndex(db: SQLiteDatabase, path: readonly string[], expecte
   if (expectedRoot && listing.status === 'complete' && listing.rootId !== expectedRoot) {
     return { listing, indexed: false, recoveryPending: false };
   }
-  if (listing.status === 'complete') await reconcileImports(db, listing.rootId).catch((error) => { reportException('index', 'reconcileImports', error);});
+  let importRecoveryPending = false;
+  if (listing.status === 'complete') {
+    try { await reconcileImports(db, listing.rootId); }
+    catch (error) { reportException('index', 'reconcileImports', error); importRecoveryPending = true; }
+  }
   const recoveryPending = listing.status === 'complete'
-    && (!await checkInterruptedMoves(db, listing.rootId).catch((error) => { reportException('index', 'checkInterruptedMoves', error); return false; })
+    && (importRecoveryPending
+      || !await checkInterruptedMoves(db, listing.rootId).catch((error) => { reportException('index', 'checkInterruptedMoves', error); return false; })
       || !await reconcileTrashRestores(db, listing.rootId).catch((error) => { reportException('index', 'reconcileTrashRestores', error); return false; }));
   const indexed = listing.status === 'complete' && !recoveryPending
     && await indexListing(db, listing, path).catch((error) => { reportException('index', 'indexListing', error); return false; });
@@ -66,7 +71,7 @@ export default function Library() {
   const restoringTrash = typeof params.restoreTrash === 'string' && /^[a-f0-9,]+$/.test(params.restoreTrash)
     ? params.restoreTrash.split(',') : [];
   const text = useLabels();
-  const locale = useLocales()[0];
+  const { language } = useLanguage();
   const { colors, dark } = useTheme();
   const { width } = useWindowDimensions();
   const [columns, setColumns] = useState<(typeof layoutChoices)[number]>(3);
@@ -248,7 +253,10 @@ export default function Library() {
       setListing(next.listing);
       setIndexed(next.indexed);
       setRecoveryPending(next.recoveryPending);
-    }).catch(() => {});
+    }).catch((error) => {
+      reportException('index', 'focusRefresh', error);
+      if (active) { setIndexed(false); setRecoveryPending(true); }
+    });
     return () => { active = false; };
   }, [db]));
 
@@ -806,14 +814,14 @@ export default function Library() {
           </View>}
           <Text style={{ color: colors.text }}>
             {text.itemCount(files.length)}
-            {listing.availableBytes !== undefined && ` · ${text.availableSpace} ${new Intl.NumberFormat(locale?.languageTag, {
+            {listing.availableBytes !== undefined && ` · ${text.availableSpace} ${new Intl.NumberFormat(language, {
               maximumFractionDigits: 1,
             }).format(listing.availableBytes / 1e9)} GB`}
           </Text>
           <View style={[styles.fileRow, styles.toolbar]}>
             <Button title={text.refreshFolder} testID="library.refresh" onPress={() => { void load(path); }} />
             {path.length > 0 && !moving && !globalMatches && (
-              <Pressable accessibilityRole="switch" accessibilityLabel={descendantAccessibilityLabel(locale?.languageCode ?? 'en') ?? text.showDescendants}
+              <Pressable accessibilityRole="switch" accessibilityLabel={descendantAccessibilityLabel(language) ?? text.showDescendants}
                 accessibilityState={{ checked: showDescendants }}
                 testID="library.descendants-toggle" style={styles.selectBox}
                 onPress={() => {

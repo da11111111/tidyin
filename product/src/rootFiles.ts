@@ -10,6 +10,12 @@ export type DirectoryListing =
   | { status: 'unselected' | 'needs_access' | 'incomplete' | 'unavailable' };
 
 type RootFilesModule = {
+  backupPolicy: () => Promise<'eligible' | 'excluded' | 'unknown'>;
+  storageStats: () => Promise<{ total: number; free: number; cache: number } | null>;
+  configureThumbnailCache: (limit: number, quality: string) => Promise<boolean>;
+  clearThumbnailCache: () => Promise<boolean>;
+  clearDiagnostics: () => Promise<boolean>;
+  exportDiagnostics: () => Promise<'shared' | 'empty' | 'cancelled' | 'failed'>;
   recordDiagnostic?: (operation: string, stage: string, category: string, nativeCode: number | null) => void;
   trashUptimeMs: () => number;
   verifyTrashContents: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<boolean>;
@@ -52,6 +58,19 @@ type MediaResult =
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
 setDiagnosticSink((operation, stage, category, nativeCode) => rootFiles?.recordDiagnostic?.(operation, stage, category, nativeCode));
+
+export function clearDiagnostics() {
+  return rootFiles?.clearDiagnostics() ?? Promise.resolve(false);
+}
+export function exportDiagnostics() {
+  return rootFiles?.exportDiagnostics() ?? Promise.resolve('failed' as const);
+}
+export function storageStats() { return rootFiles?.storageStats() ?? Promise.resolve(null); }
+export function backupPolicy() { return rootFiles?.backupPolicy() ?? Promise.resolve('unknown' as const); }
+export function configureThumbnailCache(limit: number, quality: string) {
+  return rootFiles?.configureThumbnailCache(limit, quality) ?? Promise.resolve(false);
+}
+export function clearThumbnailCache() { return rootFiles?.clearThumbnailCache() ?? Promise.resolve(false); }
 
 export function trashUptimeMs() { return rootFiles?.trashUptimeMs?.() ?? null; }
 export function verifyTrashContents(rootId: string, path: string, owner: string, manifest: Record<string, string>) {

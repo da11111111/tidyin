@@ -5,6 +5,22 @@ final class ProductUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testLanguagePersistsAcrossLaunchAndCanBeRestored() {
+        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        app.launch()
+        tap("tab.settings", in: app)
+        let original = element("language.option.ja.selected", in: app).exists ? "ja" : "en"
+        let alternate = original == "ja" ? "en" : "ja"
+        tap("language.option.\(alternate)", in: app)
+        waitFor("language.option.\(alternate).selected", in: app)
+        app.terminate()
+        app.launch()
+        tap("tab.settings", in: app)
+        waitFor("language.option.\(alternate).selected", in: app)
+        tap("language.option.\(original)", in: app)
+        waitFor("language.option.\(original).selected", in: app)
+    }
+
     func testTrashRestoresAndPermanentlyDeletesGeneratedFile() {
         let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString

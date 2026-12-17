@@ -3,12 +3,14 @@
     "name": "tidyin",
     "slug": "tidyin",
     "scheme": "tidyin",
+    "locales": { "ja": "./locales/ja.json", "en": "./locales/en.json" },
     "platforms": [
       "ios"
     ],
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "local.tidyin.app",
+      "infoPlist": { "NSFaceIDUsageDescription": "Use Face ID to unlock tidyin.", "CFBundleAllowMixedLocalizations": true },
       "supportsTablet": true
     },
     "plugins": [
