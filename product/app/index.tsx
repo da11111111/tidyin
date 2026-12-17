@@ -1,20 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from 'expo-router/react-navigation';
+import { useLocales } from 'expo-localization';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
-import { ActionSheetIOS, ActivityIndicator, Alert, Button, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { ActionSheetIOS, ActivityIndicator, Alert, Button, FlatList, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
+import { LibraryPreview } from '../src/LibraryPreview';
+import { readSetting, saveSetting } from '../src/database';
 import { addIndexedDates, checkInterruptedMoves, createIndexedFolder, indexListing, moveIndexedFiles } from '../src/libraryIndex';
+import { descendantMedia, type VisibleMedia } from '../src/descendantMedia';
 import { useLabels } from '../src/labels';
-import { listVisible, type ListingOrder, type SortField } from '../src/libraryOrder';
-import { favoriteIndexedEntry } from '../src/mediaIndex';
-import { openLibraryMedia } from '../src/openLibraryMedia';
+import { filterVisible, listVisible, type ListingOrder, type SortField } from '../src/libraryOrder';
+import { favoriteIndexedEntry, resetAlbumCover, saveAlbumCover } from '../src/mediaIndex';
+import { openLibraryMedia, type LibraryMedia } from '../src/openLibraryMedia';
 import { selectionPath, type MoveSelection } from '../src/moveSelection';
-import { readDirectory, selectRoot, type DirectoryListing } from '../src/rootFiles';
+import { descendantAccessibilityLabel, getCoverImage, readDirectory, selectRoot, type DirectoryListing } from '../src/rootFiles';
 import type { FileKind, ScannedEntry } from '../src/scanPlan';
 import { searchLibrary, type LibraryMatch } from '../src/searchLibrary';
 
-async function readAndIndex(db: SQLiteDatabase, path: readonly string[]) {
+async function readAndIndex(db: SQLiteDatabase, path: readonly string[], expectedRoot?: string) {
   let listing = await readDirectory(path);
+  if (expectedRoot && listing.status === 'complete' && listing.rootId !== expectedRoot) {
+    return { listing, indexed: false, recoveryPending: false };
+  }
   const recoveryPending = listing.status === 'complete'
     && !await checkInterruptedMoves(db, listing.rootId).catch(() => false);
   const indexed = listing.status === 'complete' && !recoveryPending
@@ -23,17 +31,35 @@ async function readAndIndex(db: SQLiteDatabase, path: readonly string[]) {
   return { listing, indexed, recoveryPending };
 }
 
+type ExpandedListing = {
+  source: DirectoryListing;
+  order: ListingOrder;
+  entries: VisibleMedia[];
+  editable: ReadonlySet<string>;
+  partial: boolean;
+  complete: boolean;
+};
+
+const layoutChoices = [1, 2, 3, 4] as const;
+const aspectRatios = { 1: undefined, 2: 1.82, 3: 1.48, 4: 1 };
+
 export default function Library() {
   const db = useSQLiteContext();
   const text = useLabels();
-  const { colors } = useTheme();
+  const locale = useLocales()[0];
+  const { colors, dark } = useTheme();
+  const { width } = useWindowDimensions();
+  const [columns, setColumns] = useState<(typeof layoutChoices)[number]>(3);
+  const [coverRevision, setCoverRevision] = useState(0);
   const [path, setPath] = useState<readonly string[]>([]);
   const [query, setQuery] = useState('');
   const [globalMatches, setGlobalMatches] = useState<LibraryMatch[] | null>(null);
   const [searching, setSearching] = useState(false);
   const search = useRef<AbortController | null>(null);
   const [filter, setFilter] = useState<FileKind | 'all'>('all');
-  const [order, setOrder] = useState<ListingOrder>({ field: 'name', descending: false, foldersFirst: true });
+  const [order, setOrder] = useState<ListingOrder>({ field: 'addedAt', descending: true, foldersFirst: true });
+  const [showDescendants, setShowDescendants] = useState(false);
+  const [expanded, setExpanded] = useState<ExpandedListing | null>(null);
   const [listing, setListing] = useState<DirectoryListing>({ status: 'unselected' });
   const [loading, setLoading] = useState(true);
   const [selectionFailed, setSelectionFailed] = useState(false);
@@ -43,6 +69,27 @@ export default function Library() {
   const [moving, setMoving] = useState<readonly MoveSelection[] | null>(null);
   const [selected, setSelected] = useState<readonly MoveSelection[] | null>(null);
   const inFlight = useRef(false);
+  const currentColumns = selected || moving ? 1 : columns;
+
+  useEffect(() => {
+    let active = true;
+    void readSetting(db, 'libraryColumns').then((value) => {
+      const saved = layoutChoices.find((choice) => choice === value);
+      if (active && saved) setColumns(saved);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [db]);
+
+  function chooseLayout() {
+    ActionSheetIOS.showActionSheetWithOptions({
+      options: [text.listLayout, ...layoutChoices.slice(1).map((choice) => text.gridColumns(choice)), text.cancel],
+      cancelButtonIndex: layoutChoices.length,
+    }, (choice) => {
+      const next = layoutChoices[choice];
+      if (!next) return;
+      void saveSetting(db, 'libraryColumns', next).then(() => setColumns(next)).catch(() => setNotice(text.saveError));
+    });
+  }
 
   const load = useCallback(async (segments: readonly string[], selecting = false) => {
     if (inFlight.current) return;
@@ -57,6 +104,7 @@ export default function Library() {
       setPath(segments);
       setQuery('');
       setGlobalMatches(null);
+      setShowDescendants(false);
       setListing(next.listing);
       setIndexed(next.indexed);
       setRecoveryPending(next.recoveryPending);
@@ -89,10 +137,51 @@ export default function Library() {
     return () => { active = false; };
   }, [db]);
 
+  const expand = showDescendants && path.length > 0 && !moving && !globalMatches;
+  const currentTree = expand && expanded?.source === listing && expanded.order === order ? expanded : null;
+  const expanding = expand && !currentTree?.complete;
+
+  useEffect(() => {
+    if (!expand || listing.status !== 'complete') return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const editable = new Set<string>();
+    if (indexed) editable.add(path.join('/'));
+    async function scan(source: Extract<DirectoryListing, { status: 'complete' }>) {
+      let entries: VisibleMedia[] = [];
+      let partial = false;
+      const publish = (complete: boolean) => {
+        if (!signal.aborted) setExpanded({ source, order, entries, partial, complete, editable: new Set(editable) });
+      };
+      try {
+        for await (const batch of descendantMedia(async (folderPath) => {
+          if (folderPath.length === path.length) return source;
+          if (!indexed) return readDirectory(folderPath);
+          const result = await readAndIndex(db, folderPath, source.rootId);
+          if (result.indexed) editable.add(folderPath.join('/'));
+          return result.listing;
+        }, { rootId: source.rootId, path }, order, signal)) {
+          entries = [...entries, ...batch.entries];
+          partial ||= batch.partial;
+          publish(false);
+        }
+      } catch {
+        entries = [];
+        editable.clear();
+        partial = true;
+      } finally {
+        publish(true);
+      }
+    }
+    void scan(listing);
+    return () => { controller.abort(); };
+  }, [db, expand, indexed, listing, order, path]);
+
   const files = useMemo(() => listing.status === 'complete'
-    ? listVisible<ScannedEntry | LibraryMatch>(globalMatches ?? listing.entries, query, order,
-      moving && globalMatches ? 'folder' : filter)
-    : [], [listing, query, order, filter, globalMatches, moving]);
+    ? expand ? filterVisible(currentTree?.entries ?? [], query, filter)
+      : listVisible<ScannedEntry | LibraryMatch>(globalMatches ?? listing.entries, query, order,
+        moving && globalMatches ? 'folder' : filter)
+    : [], [listing, query, order, filter, globalMatches, moving, expand, currentTree]);
 
   function searchRoot() {
     if (inFlight.current || (!moving && selected) || listing.status !== 'complete' || !query.trim()) return;
@@ -147,9 +236,11 @@ export default function Library() {
     }, (index) => { if (options[index]) setFilter(options[index]); });
   }
 
-  function selection(item: ScannedEntry): MoveSelection | null {
-    if (listing.status !== 'complete' || !indexed || globalMatches || !item.stableIdentity) return null;
-    return { rootId: listing.rootId, path, name: item.name, expectedIdentity: item.stableIdentity };
+  function selection(item: ScannedEntry | LibraryMatch): MoveSelection | null {
+    if (listing.status !== 'complete' || !indexed || globalMatches || expanding || !item.stableIdentity) return null;
+    const parent = 'parentPath' in item ? item.parentPath : path;
+    if (expand && !currentTree?.editable.has(parent.join('/'))) return null;
+    return { rootId: listing.rootId, path: parent, name: item.name, expectedIdentity: item.stableIdentity };
   }
 
   function runOperation(perform: () => Promise<'committed' | 'blocked' | 'pending'>) {
@@ -187,7 +278,8 @@ export default function Library() {
 
   function runChange(entries: readonly MoveSelection[], nextName?: string) {
     runOperation(async () => {
-      const result = await moveIndexedFiles(db, entries, path, nextName);
+      const destination = nextName !== undefined && entries.length === 1 ? entries[0].path : path;
+      const result = await moveIndexedFiles(db, entries, destination, nextName);
       if (result.pending) return 'pending';
       if (!result.committed) return 'blocked';
       if (result.blocked) setNotice(text.skippedMove + ' ' + result.blocked);
@@ -195,7 +287,7 @@ export default function Library() {
     });
   }
 
-  function toggleSelection(item: ScannedEntry) {
+  function toggleSelection(item: ScannedEntry | LibraryMatch) {
     const entry = selection(item);
     if (!entry) return;
     const relative = selectionPath(entry);
@@ -218,7 +310,7 @@ export default function Library() {
     ], 'plain-text');
   }
 
-  function requestRename(item: ScannedEntry) {
+  function requestRename(item: ScannedEntry | LibraryMatch) {
     const source = selection(item);
     if (!source || inFlight.current) return;
     Alert.prompt(text.rename, undefined, [
@@ -230,62 +322,130 @@ export default function Library() {
   function renderEntry({ item }: { item: ScannedEntry | LibraryMatch }) {
     const folder = item.kind === 'folder';
     const parent = 'parentPath' in item ? item.parentPath : path;
-    const name = 'parentPath' in item ? [...parent, item.name].join(' / ') : item.name;
-    const label = <Text numberOfLines={1} testID={`library.item.${item.name}`} style={{ color: colors.text }}>{name}</Text>;
-    const row = [styles.row, { borderBottomColor: colors.border }];
-    const marked = selected?.some((entry) => selectionPath(entry) === [...path, item.name].join('/'));
-    const canFavorite = item.kind === 'folder' || item.kind === 'photo' || item.kind === 'video';
+    const address = [...parent, item.name].join('/');
+    const prefix = 'parentPath' in item ? (expand ? parent.slice(path.length) : parent) : [];
     const mediaKind = item.kind === 'photo' || item.kind === 'video' ? item.kind : null;
+    const label = (
+      <Text numberOfLines={1} testID={mediaKind ? undefined : `library.item.${item.name}`} style={{ color: colors.text }}>
+        {prefix.length > 0 && <Text style={{ color: dark ? '#A3A3A3' : '#737373' }}>{prefix.join('/') + '/'}</Text>}
+        {item.name}
+      </Text>
+    );
+    const row = [styles.row, { borderBottomColor: colors.border }];
+    const marked = selected?.some((entry) => selectionPath(entry) === [...parent, item.name].join('/'));
+    const canEdit = selection(item) !== null;
+    const canFavorite = item.kind === 'folder' || item.kind === 'photo' || item.kind === 'video';
+    const beginMove = () => {
+      setFilter('all');
+      const source = selection(item);
+      if (source) setMoving([source]);
+    };
+    const favorite = () => {
+      const target = selection(item);
+      if (!target) return;
+      void favoriteIndexedEntry(db, target.rootId, selectionPath(target), target.expectedIdentity, Date.now())
+        .then((saved) => setNotice(saved ? text.favoriteAdded : text.renameBlocked))
+        .catch(() => setNotice(text.saveError));
+    };
+    const setCover = (frameMs: number | null) => {
+      const target = selection(item);
+      if (!target) return;
+      void (async () => {
+        const jpeg = await getCoverImage(target.rootId, address, target.expectedIdentity, mediaKind === 'video', frameMs ?? 0);
+        const saved = jpeg && await saveAlbumCover(db, target.rootId, address, target.expectedIdentity, jpeg, frameMs);
+        if (saved) setCoverRevision((revision) => revision + 1);
+        setNotice(saved ? text.coverSaved : text.mediaUnavailable);
+      })().catch(() => setNotice(text.saveError));
+    };
+    const editCover = () => {
+      if (mediaKind !== 'video') { setCover(null); return; }
+      Alert.prompt(text.coverTime, undefined, [
+        { text: text.cancel, style: 'cancel' },
+        { text: text.setCover, onPress: (value) => {
+          const seconds = value?.trim().replace(',', '.');
+          if (!seconds || !/^\d+(\.\d{1,3})?$/.test(seconds) || Number(seconds) > 315_360_000) {
+            setNotice(text.coverTimeError);
+            return;
+          }
+          setCover(Math.round(Number(seconds) * 1000));
+        } },
+      ], 'plain-text', '0', 'decimal-pad');
+    };
+    const options = () => {
+      const actions = [
+        { title: text.rename, run: () => requestRename(item) },
+        { title: text.move, run: beginMove },
+        ...(canFavorite ? [{ title: text.addFavorite, run: favorite }] : []),
+        ...(mediaKind && parent.length ? [{ title: text.setCover, run: editCover }] : []),
+        ...(folder ? [{ title: text.resetCover, run: () => {
+          const target = selection(item);
+          if (target) void resetAlbumCover(db, target.rootId, address, target.expectedIdentity)
+            .then(() => setCoverRevision((revision) => revision + 1)).catch(() => setNotice(text.saveError));
+        } }] : []),
+      ];
+      ActionSheetIOS.showActionSheetWithOptions({
+        options: [...actions.map(({ title }) => title), text.cancel],
+        cancelButtonIndex: actions.length,
+      }, (choice) => actions[choice]?.run());
+    };
+    const preview = listing.status === 'complete' && !moving && !selected ? (
+      <LibraryPreview key={JSON.stringify([listing.rootId, address, item.stableIdentity, item.sizeBytes, item.modifiedAt, folder ? coverRevision : 0])}
+        rootId={listing.rootId} address={address} item={item}
+        ratio={aspectRatios[currentColumns]} photoLabel={text.photo} videoLabel={text.video} />
+    ) : null;
+    const content = currentColumns === 1
+      ? <View style={[styles.fileRow, styles.caption]}>{preview}{label}</View>
+      : <>{preview}{label}</>;
     const entry = mediaKind && !selected && !moving ? (
-      <Pressable accessibilityRole="button" disabled={loading} style={styles.fileName} onPress={() => {
+      <Pressable testID={`library.media.${item.name}`} accessibilityRole="button" disabled={loading}
+        style={styles.fileName} onPress={() => {
         if (listing.status !== 'complete' || inFlight.current) return;
         const rootId = listing.rootId;
         inFlight.current = true;
         setLoading(true);
         setNotice('');
+        const playlist = files.flatMap((entry): LibraryMedia[] => {
+          if (entry.kind !== 'photo' && entry.kind !== 'video') return [];
+          const parent = 'parentPath' in entry ? entry.parentPath : path;
+          return [{ path: [...parent, entry.name].join('/'), identity: entry.stableIdentity, kind: entry.kind }];
+        });
         void openLibraryMedia(db, {
-          rootId, path: [...parent, item.name].join('/'), identity: item.stableIdentity,
-          kind: mediaKind, dismissTitle: text.closeViewer,
-        }).then((opened) => {
+          rootId, path: address, identity: item.stableIdentity,
+          kind: mediaKind, dismissTitle: text.closeViewer, speedTitle: text.speed,
+          favoriteTitle: text.addFavorite, coverTitle: text.setCover, cancelTitle: text.cancel,
+          onCoverSaved: () => {
+            setCoverRevision((revision) => revision + 1);
+            setNotice(text.coverSaved);
+          },
+        }, playlist).then((opened) => {
           if (!opened) setNotice(text.mediaUnavailable);
         }).catch(() => setNotice(text.mediaUnavailable)).finally(() => {
           inFlight.current = false;
           setLoading(false);
         });
-      }}>{label}</Pressable>
+      }}>{content}</Pressable>
     ) : folder || 'parentPath' in item ? (
       <Pressable accessibilityRole="button" testID={`library.folder.${item.name}`} disabled={loading} style={styles.fileName}
         onPress={() => { void load(folder ? [...parent, item.name] : parent); }}>
-        {label}
+        {content}
       </Pressable>
-    ) : <View style={styles.fileName}>{label}</View>;
+    ) : <View style={styles.fileName}>{content}</View>;
     return (
-      <View style={[row, styles.fileRow]}>
+      <View style={[row, currentColumns === 1 ? styles.fileRow : { width: (width - 40) / currentColumns, padding: 3 }]}>
         {entry}
-        {indexed && !globalMatches && selected && !moving && !!item.stableIdentity && (
+        {canEdit && selected && !moving && (
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!marked }}
             onPress={() => toggleSelection(item)} style={styles.selectBox}>
             <Text style={{ color: colors.text }}>{marked ? '✓' : text.selectItem}</Text>
           </Pressable>
         )}
-        {indexed && !globalMatches && !selected && !moving && !!item.stableIdentity && (
+        {canEdit && !selected && !moving && (currentColumns === 1 ? (
           <>
             <Button title={text.rename} testID={`library.rename.${item.name}`} disabled={loading} onPress={() => requestRename(item)} />
-            <Button title={text.move} testID={`library.move.${item.name}`} disabled={loading} onPress={() => {
-              setFilter('all');
-              const source = selection(item);
-              if (source) setMoving([source]);
-            }} />
-            {canFavorite && <Button title="☆" accessibilityLabel={text.addFavorite}
-              disabled={loading} onPress={() => {
-                const target = selection(item);
-                if (!target) return;
-                void favoriteIndexedEntry(db, target.rootId, selectionPath(target), target.expectedIdentity, Date.now())
-                  .then((saved) => setNotice(saved ? text.favoriteAdded : text.renameBlocked))
-                  .catch(() => setNotice(text.saveError));
-              }} />}
+            <Button title={text.move} testID={`library.move.${item.name}`} disabled={loading} onPress={beginMove} />
+            {canFavorite && <Button title="…" accessibilityLabel={text.itemActions} disabled={loading} onPress={options} />}
           </>
-        )}
+        ) : <Button title="…" accessibilityLabel={text.itemActions} disabled={loading} onPress={options} />)}
       </View>
     );
   }
@@ -312,12 +472,31 @@ export default function Library() {
       {loading ? <ActivityIndicator /> : listing.status === 'complete' ? (
         <>
           <Text numberOfLines={1} style={{ color: colors.text }}>{[listing.label, ...path].join(' / ')}</Text>
-          <View style={styles.fileRow}>
+          <Text style={{ color: colors.text }}>
+            {text.itemCount(files.length)}
+            {listing.availableBytes !== undefined && ` · ${text.availableSpace} ${new Intl.NumberFormat(locale?.languageTag, {
+              maximumFractionDigits: 1,
+            }).format(listing.availableBytes / 1e9)} GB`}
+          </Text>
+          <View style={[styles.fileRow, styles.toolbar]}>
             <Button title={text.refreshFolder} onPress={() => { void load(path); }} />
+            {path.length > 0 && !moving && !globalMatches && (
+              <Pressable accessibilityRole="switch" accessibilityLabel={descendantAccessibilityLabel(locale?.languageCode ?? 'en') ?? text.showDescendants}
+                accessibilityState={{ checked: showDescendants }}
+                testID="library.descendants-toggle" style={styles.selectBox}
+                onPress={() => {
+                  setExpanded(null);
+                  setShowDescendants(!showDescendants);
+                }}>
+                <SymbolView name={showDescendants ? 'book' : 'book.closed'} size={24}
+                  tintColor={showDescendants ? colors.primary : colors.text} />
+              </Pressable>
+            )}
             <Button title={text.sort} onPress={chooseSort} />
             <Button title={text.filter} onPress={chooseFilter} />
+            <Button title={text.layout} testID="library.layout" onPress={chooseLayout} />
           </View>
-          {indexed && !globalMatches && <Button title={text.createFolder} onPress={requestFolder} />}
+          {indexed && !globalMatches && !expanding && <Button title={text.createFolder} onPress={requestFolder} />}
           {indexed && !globalMatches && !moving && (
             <View style={styles.fileRow}>
               <Button title={selected ? text.cancel : text.select} onPress={() => setSelected(selected ? null : [])} />
@@ -345,12 +524,13 @@ export default function Library() {
             searching ? <Button title={text.cancel} onPress={() => search.current?.abort()} />
               : <Button title={text.searchAll} disabled={!query.trim()} onPress={searchRoot} />
           )}
-          {searching && <ActivityIndicator />}
-          <FlatList data={files}
+          {(searching || expanding) && <ActivityIndicator />}
+          {currentTree?.partial && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.searchPartial}</Text>}
+          <FlatList key={currentColumns} testID={`library.layout.${currentColumns}`} numColumns={currentColumns} data={files}
             keyExtractor={(item) => 'parentPath' in item ? [...item.parentPath, item.name].join('/') : item.name}
             renderItem={renderEntry}
             keyboardShouldPersistTaps="handled"
-            ListEmptyComponent={<Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
+            ListEmptyComponent={expanding ? undefined : <Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
         </>
       ) : (
         <Text style={{ color: colors.text }}>
@@ -368,6 +548,8 @@ const styles = StyleSheet.create({
   search: { borderWidth: 1, borderRadius: 8, minHeight: 44, paddingHorizontal: 12 },
   row: { minHeight: 48, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   fileRow: { flexDirection: 'row', alignItems: 'center' },
+  toolbar: { flexWrap: 'wrap' },
   fileName: { flex: 1 },
+  caption: { minWidth: 0, gap: 6 },
   selectBox: { minHeight: 44, minWidth: 56, justifyContent: 'center', alignItems: 'center' },
 });

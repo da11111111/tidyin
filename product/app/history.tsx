@@ -7,6 +7,7 @@ import { Alert, Button, FlatList, Pressable, StyleSheet, Text, View } from 'reac
 import { useLabels } from '../src/labels';
 import { clearPlayback, getPlaybackHistory, type HistoryRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
+import { readPlaybackSettings } from '../src/playbackSettings';
 import { activeRootId } from '../src/rootFiles';
 
 const pageSize = 50;
@@ -19,6 +20,7 @@ export default function History() {
   const [rows, setRows] = useState<HistoryRow[]>([]);
   const [more, setMore] = useState(false);
   const [notice, setNotice] = useState('');
+  const [recording, setRecording] = useState(true);
   const inFlight = useRef(false);
 
   async function reload(scope: string) {
@@ -31,9 +33,11 @@ export default function History() {
     let active = true;
     void (async () => {
       const scope = await activeRootId();
+      const { recordHistory } = await readPlaybackSettings(db);
       const page = scope ? await getPlaybackHistory(db, scope, pageSize) : [];
       if (active) {
         setRoot(scope);
+        setRecording(recordHistory);
         setRows(page);
         setMore(page.length === pageSize);
         setNotice('');
@@ -62,6 +66,7 @@ export default function History() {
         {text.history}
       </Text>
       {!!notice && <Text accessibilityRole="alert" style={{ color: colors.text }}>{notice}</Text>}
+      {!recording && <Text style={{ color: colors.text }}>{text.historyOff}</Text>}
       {rows.length > 0 && <Button title={text.clearHistory} onPress={() => {
         Alert.alert(text.clearHistory, undefined, [
           { text: text.cancel, style: 'cancel' },
@@ -79,13 +84,13 @@ export default function History() {
             <Pressable accessibilityRole="button" style={styles.name} onPress={() => perform(async (scope) => {
               const opened = await openLibraryMedia(db, {
                 rootId: scope, path: item.relative_path, identity: item.provider_id,
-                kind: 'video', dismissTitle: text.closeViewer,
+                kind: 'video', dismissTitle: text.closeViewer, speedTitle: text.speed, cancelTitle: text.cancel,
               });
               if (!opened) setNotice(text.mediaUnavailable);
               else await reload(scope);
             })}>
               <Text numberOfLines={1} style={{ color: colors.text }}>{item.name}</Text>
-              <Text style={{ color: colors.text }}>{time}</Text>
+              <Text testID={`history.position.${item.name}`} style={{ color: colors.text }}>{time}</Text>
             </Pressable>
             <Button title={text.removeHistory} onPress={() => perform(async (scope) => {
               await clearPlayback(db, scope, item.id);

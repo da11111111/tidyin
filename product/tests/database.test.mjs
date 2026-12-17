@@ -6,7 +6,8 @@ import { migrate, readTheme, saveTheme } from '../src/database.ts';
 import { applyDirectoryScan } from '../src/directoryIndex.ts';
 import { advanceJournalItem, recordMovePlan } from '../src/operationJournal.ts';
 import { runFileMove } from '../src/runFileMove.ts';
-import { getFavorites, getPlaybackHistory, savePlayback, setFavorite } from '../src/mediaIndex.ts';
+import { getFavorites, getPlaybackHistory, readAlbumCover, resetAlbumCover, saveAlbumCover, savePlayback, setFavorite } from '../src/mediaIndex.ts';
+import { limitHistory } from '../src/playbackSettings.ts';
 
 function openFixture(t) {
   const sqlite = new DatabaseSync(':memory:');
@@ -38,16 +39,16 @@ test('creates the schema and preserves settings when opened again', async (t) =>
   await migrate(db);
   sqlite.prepare('INSERT INTO settings VALUES (?, ?, ?)').run('theme', '"dark"', 1);
   await migrate(db);
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 3);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 4);
   assert.equal(sqlite.prepare('PRAGMA foreign_keys;').get().foreign_keys, 1);
   assert.equal(sqlite.prepare('SELECT value_json FROM settings WHERE key = ?').get('theme').value_json, '"dark"');
 });
 
 test('leaves a future schema version unchanged', async (t) => {
   const { db, sqlite } = openFixture(t);
-  sqlite.exec('PRAGMA user_version = 4;');
+  sqlite.exec('PRAGMA user_version = 5;');
   await assert.rejects(migrate(db), /Unsupported tidyin database version/);
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 4);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 5);
   assert.equal(sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'settings'").get(), undefined);
 });
 
@@ -60,7 +61,7 @@ test('migrates a phase 2 database without losing theme settings', async (t) => {
   `);
   await migrate(db);
   assert.equal(await readTheme(db), 'light');
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 3);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 4);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('roots', 'items', 'operations', 'operation_items')").get().count, 4);
 });
 
@@ -247,4 +248,39 @@ test('favorites and history use the same item identity after a path change and i
   assert.deepEqual(await getPlaybackHistory(db, 'other', 10), []);
   sqlite.exec("DELETE FROM items WHERE id = 'movie';");
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM playback_histories;').get().count, 0);
+});
+
+test('manual album covers survive cache clearing and follow the album identity', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);
+    INSERT INTO items (id, root_id, parent_id, kind, name, relative_path, provider_id, added_at, state, scan_generation)
+    VALUES ('album', 'root', NULL, 'folder', 'album', 'album', 'album-id', 1, 'active', 1),
+           ('movie', 'root', 'album', 'video', 'movie.mov', 'album/movie.mov', 'movie-id', 1, 'active', 1);
+  `);
+  assert.equal(await saveAlbumCover(db, 'root', 'album/movie.mov', 'wrong-id', 'fixture', 250), false);
+  assert.equal(await saveAlbumCover(db, 'root', 'album/movie.mov', 'movie-id', 'fixture', 250), true);
+  sqlite.exec("DELETE FROM thumbnails; UPDATE items SET relative_path = 'renamed' WHERE id = 'album';");
+  assert.equal(await readAlbumCover(db, 'root', 'renamed', 'album-id'), 'fixture');
+  assert.equal(await readAlbumCover(db, 'root', 'renamed', 'replacement'), null);
+  await resetAlbumCover(db, 'root', 'renamed', 'album-id');
+  assert.equal(await readAlbumCover(db, 'root', 'renamed', 'album-id'), null);
+});
+
+test('prunes old playback rows without modifying indexed files', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);
+    INSERT INTO items (id, root_id, kind, name, relative_path, added_at, state, scan_generation)
+    VALUES ('older', 'root', 'video', 'one.mov', 'one.mov', 1, 'active', 1),
+           ('newer', 'root', 'video', 'two.mov', 'two.mov', 1, 'active', 1);
+    INSERT INTO playback_histories (item_id, position_ms, last_played_at) VALUES ('older', 0, 1), ('newer', 50, 2);
+  `);
+  await limitHistory(db, 1);
+  assert.deepEqual((await getPlaybackHistory(db, 'root', 10)).map(({ id }) => id), ['newer']);
+  assert.equal(sqlite.prepare('SELECT count(*) AS total FROM items').get().total, 2);
 });

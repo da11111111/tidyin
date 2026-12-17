@@ -2,7 +2,7 @@ import { listVisible, type ListingOrder } from './libraryOrder.ts';
 import type { DirectoryListing } from './rootFiles';
 import type { ScannedEntry } from './scanPlan';
 
-type VisibleMedia = ScannedEntry & { parentPath: readonly string[] };
+export type VisibleMedia = ScannedEntry & { parentPath: readonly string[] };
 
 export async function* descendantMedia(
   readDirectory: (path: readonly string[]) => Promise<DirectoryListing>,

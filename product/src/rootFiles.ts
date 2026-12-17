@@ -4,26 +4,42 @@ import type { ScannedEntry } from './scanPlan';
 import type { FileObservation } from './moveRecovery';
 
 export type DirectoryListing =
-  | { status: 'complete'; label: string; rootId: string; entries: ScannedEntry[] }
+  | { status: 'complete'; label: string; rootId: string; entries: ScannedEntry[]; availableBytes?: number }
   | { status: 'unselected' | 'needs_access' | 'incomplete' | 'unavailable' };
 
 type RootFilesModule = {
+  descendantAccessibilityLabel: (language: string) => string | null;
   selectRoot: () => Promise<boolean>;
   readDirectory: (segments: readonly string[]) => Promise<DirectoryListing>;
   activeRootId: () => Promise<string | null>;
+  thumbnail: (rootId: string, path: string, identity: string, video: boolean, timeMs: number) => Promise<string | null>;
+  coverImage: (rootId: string, path: string, identity: string, video: boolean, timeMs: number) => Promise<string | null>;
   observeFile: (rootId: string, path: string) => Promise<FileObservation>;
   moveExclusive: (rootId: string, source: string, destination: string, fingerprint: string) => Promise<void>;
   createFolder: (rootId: string, path: string) => Promise<void>;
   openMedia: (
-    rootId: string, path: string, identity: string | null, video: boolean, resumeMs: number, dismissTitle: string,
+    rootId: string, path: string, identity: string | null, video: boolean, resumeMs: number, options: Record<string, string>,
   ) => Promise<MediaResult>;
 };
 
 type MediaResult =
   | { status: 'unavailable' }
-  | { status: 'closed'; positionMs?: number; durationMs?: number; completed?: boolean };
+  | { status: 'closed'; positionMs?: number; durationMs?: number; completed?: boolean;
+      action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover' };
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
+
+export function descendantAccessibilityLabel(language: string) {
+  return rootFiles?.descendantAccessibilityLabel?.(language);
+}
+
+export function getThumbnail(rootId: string, path: string, identity: string, video: boolean, timeMs = 0) {
+  return rootFiles?.thumbnail?.(rootId, path, identity, video, timeMs) ?? Promise.resolve(null);
+}
+
+export function getCoverImage(rootId: string, path: string, identity: string, video: boolean, timeMs: number) {
+  return rootFiles?.coverImage(rootId, path, identity, video, timeMs) ?? Promise.resolve(null);
+}
 
 export function selectRoot(): Promise<boolean> {
   return rootFiles?.selectRoot() ?? Promise.resolve(false);
@@ -52,8 +68,8 @@ export async function createFolder(rootId: string, path: string): Promise<void> 
 }
 
 export function openScopedMedia(
-  rootId: string, path: string, identity: string | null, video: boolean, resumeMs: number, dismissTitle: string,
+  rootId: string, path: string, identity: string | null, video: boolean, resumeMs: number, options: Record<string, string>,
 ): Promise<MediaResult> {
-  return rootFiles?.openMedia(rootId, path, identity, video, resumeMs, dismissTitle)
+  return rootFiles?.openMedia(rootId, path, identity, video, resumeMs, options)
     ?? Promise.resolve({ status: 'unavailable' });
 }

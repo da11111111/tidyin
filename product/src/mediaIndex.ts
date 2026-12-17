@@ -54,6 +54,42 @@ export async function favoriteIndexedEntry(
   return true;
 }
 
+export async function saveAlbumCover(
+  db: MediaDatabase, rootId: string, sourcePath: string, identity: string, jpeg: string, frameMs: number | null,
+) {
+  const result = await db.runAsync(
+    `INSERT INTO covers (owner_id, source_id, mode, frame_ms, jpeg_base64)
+     SELECT owner.id, source.id, 'manual', ?, ?
+     FROM items AS source JOIN items AS owner ON owner.id = source.parent_id
+     WHERE source.root_id = ? AND source.relative_path = ? AND source.provider_id = ?
+       AND source.state = 'active' AND source.kind IN ('photo', 'video')
+       AND owner.root_id = source.root_id AND owner.kind = 'folder' AND owner.state = 'active'
+     ON CONFLICT(owner_id) DO UPDATE SET source_id = excluded.source_id, mode = 'manual',
+       frame_ms = excluded.frame_ms, jpeg_base64 = excluded.jpeg_base64, asset_key = NULL;`,
+    frameMs, jpeg, rootId, sourcePath, identity,
+  );
+  return result.changes === 1;
+}
+
+export async function readAlbumCover(db: MediaDatabase, rootId: string, path: string, identity: string) {
+  const row = await db.getFirstAsync<{ jpeg_base64: string | null }>(
+    `SELECT cover.jpeg_base64 FROM covers AS cover JOIN items AS owner ON owner.id = cover.owner_id
+     WHERE owner.root_id = ? AND owner.relative_path = ? AND owner.provider_id = ?
+       AND owner.state = 'active' AND cover.mode = 'manual';`,
+    rootId, path, identity,
+  );
+  return row?.jpeg_base64 ?? null;
+}
+
+export async function resetAlbumCover(db: MediaDatabase, rootId: string, path: string, identity: string) {
+  await db.runAsync(
+    `DELETE FROM covers WHERE owner_id IN (
+       SELECT id FROM items WHERE root_id = ? AND relative_path = ? AND provider_id = ? AND state = 'active'
+     );`,
+    rootId, path, identity,
+  );
+}
+
 export type HistoryRow = MediaRow & {
   position_ms: number;
   duration_ms: number | null;

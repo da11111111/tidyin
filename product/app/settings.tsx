@@ -1,14 +1,40 @@
+import { useEffect, useState } from 'react';
 import { useTheme } from 'expo-router/react-navigation';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
+import { ActionSheetIOS, Button, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useAppearance } from '../src/appearance';
-import { themePreferences } from '../src/database';
+import { saveSetting, themePreferences } from '../src/database';
 import { useLabels } from '../src/labels';
+import { historyLimits, limitHistory, playbackSwitches, readPlaybackSettings } from '../src/playbackSettings';
 
 export default function Screen() {
   const text = useLabels();
   const { colors } = useTheme();
   const { preference, pending, failed, update } = useAppearance();
+  const db = useSQLiteContext();
+  const [settings, setSettings] = useState<Awaited<ReturnType<typeof readPlaybackSettings>>>();
+  const [playbackError, setPlaybackError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void readPlaybackSettings(db).then((next) => { if (active) setSettings(next); })
+      .catch(() => { if (active) setPlaybackError(true); });
+    return () => { active = false; };
+  }, [db]);
+
+  function setHistoryLimit() {
+    ActionSheetIOS.showActionSheetWithOptions({
+      options: [...historyLimits.map(String), text.cancel], cancelButtonIndex: historyLimits.length,
+    }, (choice) => {
+      const limit = historyLimits[choice];
+      if (!limit) return;
+      void db.withExclusiveTransactionAsync(async (tx) => {
+        await saveSetting(tx, 'historyLimit', limit);
+        await limitHistory(tx, limit);
+      }).then(() => setSettings((previous) => previous && { ...previous, historyLimit: limit }))
+        .catch(() => setPlaybackError(true));
+    });
+  }
 
   return (
     <ScrollView
@@ -36,6 +62,19 @@ export default function Screen() {
         );
       })}
       {failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
+      <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>{text.playbackSettings}</Text>
+      {settings && playbackSwitches.map((key) => (
+        <View key={key} style={styles.switchRow}>
+          <Text style={{ color: colors.text }}>{text[key]}</Text>
+          <Switch accessibilityLabel={text[key]} value={settings[key]} onValueChange={(value) => {
+            void saveSetting(db, key, value)
+              .then(() => setSettings((previous) => previous && { ...previous, [key]: value }))
+              .catch(() => setPlaybackError(true));
+          }} />
+        </View>
+      ))}
+      {settings && <Button title={`${text.historyLimit} ${settings.historyLimit}`} onPress={setHistoryLimit} />}
+      {playbackError && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
     </ScrollView>
   );
 }
@@ -43,6 +82,7 @@ export default function Screen() {
 const styles = StyleSheet.create({
   content: { padding: 24, gap: 12 },
   heading: { fontSize: 24, fontWeight: '600' },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   option: {
     minHeight: 48, padding: 12, borderWidth: 1, borderRadius: 8,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',

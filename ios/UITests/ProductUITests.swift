@@ -37,6 +37,10 @@ final class ProductUITests: XCTestCase {
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         waitFor("library.item.tidyin-fixture.txt", in: app)
+        tap("library.layout", in: app)
+        let list = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "List", "リスト")).firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 10))
+        list.tap()
         waitFor("library.item.tidyin-existing.txt", in: app)
         renameFixture(in: app, to: "tidyin-existing.txt")
         waitFor("library.notice", in: app)
@@ -54,6 +58,72 @@ final class ProductUITests: XCTestCase {
         evidence.name = "Phase 3 — generated file after rename and move"
         evidence.lifetime = .keepAlways
         add(evidence)
+    }
+
+    func testDescendantToggleKeepsSameNamedPhotosDistinct() {
+        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
+        app.launch()
+        waitFor("library.folder.tidyin-gallery", in: app)
+        XCTAssertFalse(element("library.descendants-toggle", in: app).exists)
+        tap("library.folder.tidyin-gallery", in: app)
+        waitFor("library.folder.tidyin-subfolder", in: app)
+        let photos = app.buttons.matching(identifier: "library.media.tidyin-photo.png")
+        XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(photos.count, 1)
+        tap("library.descendants-toggle", in: app)
+        let bothPhotos = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in photos.count == 2 }, object: nil
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [bothPhotos], timeout: 20), .completed)
+        XCTAssertFalse(element("library.folder.tidyin-subfolder", in: app).exists)
+        tap("library.descendants-toggle", in: app)
+        waitFor("library.folder.tidyin-subfolder", in: app)
+        XCTAssertEqual(photos.count, 1)
+    }
+
+    func testLibraryLayoutsAndMediaPresentation() {
+        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
+        app.launch()
+        tap("library.folder.tidyin-gallery", in: app)
+        for columns in [2, 4, 3] {
+            tap("library.layout", in: app)
+            let choice = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@",
+                                                          "\(columns) columns", "\(columns)列")).firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 10))
+            choice.tap()
+            waitFor("library.layout.\(columns)", in: app)
+        }
+        tap("library.media.tidyin-photo.png", in: app)
+        waitFor("viewer.close", in: app)
+        tap("viewer.close", in: app)
+        tap("library.media.unsupported.mp4", in: app)
+        waitFor("library.notice", in: app)
+        XCTAssertFalse(element("viewer.close", in: app).exists)
+        tap("library.descendants-toggle", in: app)
+        let photos = app.buttons.matching(identifier: "library.media.tidyin-photo.png")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in photos.count == 2 }, object: nil
+        )], timeout: 20), .completed)
+        let evidence = XCTAttachment(screenshot: app.screenshot())
+        evidence.name = "Phase 4 — same-named photos and relative folders"
+        evidence.lifetime = .keepAlways
+        add(evidence)
+    }
+
+    func testVideoRecordsPlaybackPosition() {
+        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
+        app.launch()
+        tap("library.folder.tidyin-gallery", in: app)
+        tap("library.media.tidyin-video.mp4", in: app)
+        waitFor("viewer.close", in: app)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 3))
+        tap("viewer.close", in: app)
+        tap("tab.history", in: app)
+        waitFor("history.position.tidyin-video.mp4", in: app)
+        XCTAssertNotEqual(element("history.position.tidyin-video.mp4", in: app).label, "0:00")
     }
 
     private func renameFixture(in app: XCUIApplication, to newName: String) {

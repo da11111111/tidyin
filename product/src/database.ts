@@ -8,28 +8,36 @@ export type ThemePreference = (typeof themePreferences)[number];
 
 type ThemeDatabase = Pick<SQLiteDatabase, 'getFirstAsync' | 'runAsync'>;
 
-export async function readTheme(db: ThemeDatabase): Promise<ThemePreference> {
+export async function readSetting(db: Pick<ThemeDatabase, 'getFirstAsync'>, key: string): Promise<unknown> {
   const row = await db.getFirstAsync<{ value_json: string }>(
     'SELECT value_json FROM settings WHERE key = ?;',
-    'theme',
+    key,
   );
-  if (!row) return 'system';
+  if (!row) return undefined;
   try {
-    const value: unknown = JSON.parse(row.value_json);
-    return themePreferences.find((preference) => preference === value) ?? 'system';
+    return JSON.parse(row.value_json) as unknown;
   } catch (error) {
-    if (error instanceof SyntaxError) return 'system';
+    if (error instanceof SyntaxError) return undefined;
     throw error;
   }
 }
 
-export async function saveTheme(db: ThemeDatabase, preference: ThemePreference): Promise<void> {
+export async function readTheme(db: ThemeDatabase): Promise<ThemePreference> {
+  const value = await readSetting(db, 'theme');
+  return themePreferences.find((preference) => preference === value) ?? 'system';
+}
+
+export function saveTheme(db: ThemeDatabase, preference: ThemePreference): Promise<void> {
+  return saveSetting(db, 'theme', preference);
+}
+
+export async function saveSetting(db: Pick<ThemeDatabase, 'runAsync'>, key: string, value: string | number | boolean): Promise<void> {
   await db.runAsync(
     `INSERT INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)
      ON CONFLICT(key) DO UPDATE SET
        value_json = excluded.value_json, updated_at = excluded.updated_at;`,
-    'theme',
-    JSON.stringify(preference),
+    key,
+    JSON.stringify(value),
     Date.now(),
   );
 }
@@ -40,7 +48,7 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
     const version = await tx.getFirstAsync<{ user_version: number }>(
       'PRAGMA user_version;',
     );
-    if (!version || version.user_version > 3) {
+    if (!version || version.user_version > 4) {
       throw new Error('Unsupported tidyin database version');
     }
     if (version.user_version === 0) {
@@ -60,6 +68,9 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
     if (version.user_version < 3) {
       await tx.execAsync(mediaSchema);
       await tx.execAsync('PRAGMA user_version = 3;');
+    }
+    if (version.user_version < 4) {
+      await tx.execAsync('ALTER TABLE covers ADD COLUMN jpeg_base64 TEXT; PRAGMA user_version = 4;');
     }
   });
 }

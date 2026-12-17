@@ -12,10 +12,7 @@ export function listVisible<T extends ScannedEntry>(
   order: ListingOrder,
   filter: FileKind | 'all',
 ): T[] {
-  const term = normalized(query.trim());
-  return entries.filter((item) => (filter === 'all' || item.kind === filter)
-    && normalized(item.name).includes(term))
-    .sort((a, b) => {
+  return filterVisible(entries, query, filter).sort((a, b) => {
       if (order.foldersFirst) {
         const folders = Number(b.kind === 'folder') - Number(a.kind === 'folder');
         if (folders) return folders;
@@ -30,4 +27,14 @@ export function listVisible<T extends ScannedEntry>(
       }
       return direction * (left - right) || nameOrder;
     });
+}
+
+export function filterVisible<T extends ScannedEntry>(
+  entries: readonly T[],
+  query: string,
+  filter: FileKind | 'all',
+): T[] {
+  const term = normalized(query.trim());
+  return entries.filter((item) => (filter === 'all' || item.kind === filter)
+    && normalized(item.name).includes(term));
 }

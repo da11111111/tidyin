@@ -40,6 +40,49 @@ private final class FolderBookmark {
                     to: root.appendingPathComponent("tidyin-fixture.txt"), options: .withoutOverwriting)
                 try Data("existing simulator fixture".utf8).write(
                     to: root.appendingPathComponent("tidyin-existing.txt"), options: .withoutOverwriting)
+                let gallery = root.appendingPathComponent("tidyin-gallery", isDirectory: true)
+                let child = gallery.appendingPathComponent("tidyin-subfolder", isDirectory: true)
+                try manager.createDirectory(at: child, withIntermediateDirectories: true)
+                if let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAGklEQVR4nGMQSzlBEmIY1TCqYVTDqAbaagAAnoTjEBtv2HgAAAAASUVORK5CYII=") {
+                    for folder in [gallery, child] {
+                        try png.write(to: folder.appendingPathComponent("tidyin-photo.png"), options: .withoutOverwriting)
+                    }
+                }
+                // Generated 32×32 H.264 fixture with no audio.
+                if let video = Data(base64Encoded: """
+                    AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAPRbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAVfAAAQAAAQAA
+                    AAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAA
+                    Avx0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAVfAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAA
+                    AAAAAAAAAAAAAABAAAAAACAAAAAgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAFXwAAAAAAABAAAAAAJ0bWRpYQAAACBtZGhk
+                    AAAAAAAAAAAAAAAAAABAAAAFgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAACH21p
+                    bmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAd9zdGJsAAAAt3N0c2QA
+                    AAAAAAAAAQAAAKdhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAIABIAAAASAAAAAAAAAABFUxhdmM2MS4xOS4xMDAgbGli
+                    eDI2NAAAAAAAAAAAAAAAGP//AAAALWF2Y0MBQsAK/+EAFmdCwAraJbARAAADAAEAAAMABA8SJqABAARozg/IAAAAEHBhc3AAAAAB
+                    AAAAAQAAABRidHJ0AAAAAAAAAX8AAAF/AAAAGHN0dHMAAAAAAAAAAQAAACwAACAAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3Rz
+                    YwAAAAAAAAABAAAAAQAAACwAAAABAAAAxHN0c3oAAAAAAAAAAAAAACwAAAJwAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAA
+                    AAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoA
+                    AAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAABRzdGNv
+                    AAAAAAAAAAEAAAQBAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAA
+                    ACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2MS43LjEwMAAAAAhmcmVlAAAEJm1kYXQAAAJTBgX//0/cRem95tlIt5Ys2CDZI+7v
+                    eDI2NCAtIGNvcmUgMTY0IHIzMTkyIGMyNGUwNmMgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDI0
+                    IC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MCByZWY9MSBkZWJsb2NrPTA6MDow
+                    IGFuYWx5c2U9MDowIG1lPWRpYSBzdWJtZT0wIHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTAgbWVfcmFuZ2U9MTYg
+                    Y2hyb21hX21lPTEgdHJlbGxpcz0wIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBf
+                    b2Zmc2V0PTAgdGhyZWFkcz0xIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50
+                    ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1
+                    MCBrZXlpbnRfbWluPTIgc2NlbmVjdXQ9MCBpbnRyYV9yZWZyZXNoPTAgcmM9Y3JmIG1idHJlZT0wIGNyZj0yMy4wIHFjb21wPTAu
+                    NjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTAAgAAAABVliIQ6EYoAAjFxwABDyjgACAXJ114A
+                    AAAGQZogEqLAAAAABkGaQBOiwAAAAAZBmmATosAAAAAGQZqAE6LAAAAABkGaoBOiwAAAAAZBmsATosAAAAAGQZrgE6LAAAAABkGb
+                    ABOiwAAAAAZBmyATosAAAAAGQZtAE6LAAAAABkGbYBOiwAAAAAZBm4ATosAAAAAGQZugE6LAAAAABkGbwBOiwAAAAAZBm+ATosAA
+                    AAAGQZoAE6LAAAAABkGaIBOiwAAAAAZBmkATosAAAAAGQZpgE6LAAAAABkGagBOiwAAAAAZBmqATosAAAAAGQZrAE6LAAAAABkGa
+                    4BOiwAAAAAZBmwATosAAAAAGQZsgE6LAAAAABkGbQBOiwAAAAAZBm2ATosAAAAAGQZuAE6LAAAAABkGboBOiwAAAAAZBm8ATosAA
+                    AAAGQZvgE6LAAAAABkGaABOiwAAAAAZBmiATosAAAAAGQZpAE6LAAAAABkGaYBOiwAAAAAZBmoATosAAAAAGQZqgE6LAAAAABkGa
+                    wBOiwAAAAAZBmuATosAAAAAGQZsAE6LAAAAABkGbIBOiwAAAAAZBm0ATosAAAAAGQZtgE6LA
+                    """, options: .ignoreUnknownCharacters) {
+                    try video.write(to: gallery.appendingPathComponent("tidyin-video.mp4"), options: .withoutOverwriting)
+                }
+                try Data("Unsupported video fixture".utf8).write(
+                    to: gallery.appendingPathComponent("unsupported.mp4"), options: .withoutOverwriting)
             }
             return Selection(root: root, id: "simulator-" + fixture.uuidString, securityScoped: false)
         }
@@ -129,8 +172,12 @@ private final class FolderBookmark {
             }
         }
         guard error == nil, let listing else { throw FolderError.unavailable }
-        return ["status": "complete", "label": root.lastPathComponent,
-                "rootId": selection.id, "entries": try listing.get()]
+        var result: [String: Any] = ["status": "complete", "label": root.lastPathComponent,
+                                     "rootId": selection.id, "entries": try listing.get()]
+        if let bytes = try? root.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity {
+            result["availableBytes"] = bytes
+        }
+        return result
     }
 
     func withSelectedRoot<T>(matching scope: String, _ body: (URL) throws -> T) throws -> T {
@@ -196,11 +243,23 @@ private final class FolderPicker: NSObject, UIDocumentPickerDelegate {
 
 public final class TidyinFilesModule: Module {
     private let bookmark = FolderBookmark()
+    private let thumbnailStore = ThumbnailStore()
+    private let thumbnailQueue = DispatchQueue(label: "tidyin.thumbnails", qos: .utility)
     @MainActor private var selection: FolderPicker?
     @MainActor private var media: MediaPresentation?
 
     public func definition() -> ModuleDefinition {
         Name("TidyinFiles")
+
+        Function("descendantAccessibilityLabel") { (language: String) -> String? in
+            guard let url = Bundle.main.url(forResource: "TidyinFilesStrings", withExtension: "bundle"),
+                  let bundle = Bundle(url: url),
+                  let localized = bundle.url(forResource: language == "ja" ? "ja" : "en", withExtension: "lproj"),
+                  let strings = Bundle(url: localized) else { return nil }
+            let key = "library.descendants"
+            let label = strings.localizedString(forKey: key, value: nil, table: "DescendantAccessibility")
+            return label == key ? nil : label
+        }
 
         AsyncFunction("selectRoot") { (promise: Promise) in
             Task { @MainActor in
@@ -243,7 +302,7 @@ public final class TidyinFilesModule: Module {
         }
 
         AsyncFunction("openMedia") {
-            (scope: String, path: String, identity: String?, video: Bool, resumeMs: Double, dismissTitle: String, promise: Promise) in
+            (scope: String, path: String, identity: String?, video: Bool, resumeMs: Double, options: [String: String], promise: Promise) in
             guard let lease = try? self.bookmark.mediaLease(scope: scope, path: path, expected: identity) else {
                 promise.resolve(["status": "unavailable"])
                 return
@@ -259,12 +318,25 @@ public final class TidyinFilesModule: Module {
                     promise.resolve(result)
                 }
                 self.media = presentation
-                if !(await presentation.present(from: host, video: video, resumeMs: resumeMs, dismissTitle: dismissTitle)) {
+                if !(await presentation.present(from: host, video: video, resumeMs: resumeMs, options: options)) {
                     self.media = nil
                     promise.resolve(["status": "unavailable"])
                 }
             }
         }
+
+        AsyncFunction("thumbnail") { (scope: String, path: String, identity: String, video: Bool, timeMs: Double) -> String? in
+            guard !identity.isEmpty,
+                  let lease = try? self.bookmark.mediaLease(scope: scope, path: path, expected: identity) else { return nil }
+            let revision = try? lease.url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            let key = "\(scope)|\(path)|\(identity)|\(video)|\(timeMs)|\(revision?.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0)|\(revision?.fileSize ?? -1)"
+            return (try? self.thumbnailStore.thumbnail(lease: lease, key: key, video: video, timeMs: timeMs))?.absoluteString
+        }.runOnQueue(thumbnailQueue)
+
+        AsyncFunction("coverImage") { (scope: String, path: String, identity: String, video: Bool, timeMs: Double) -> String? in
+            guard let lease = try? self.bookmark.mediaLease(scope: scope, path: path, expected: identity) else { return nil }
+            return self.thumbnailStore.imageData(lease: lease, video: video, timeMs: timeMs)?.base64EncodedString()
+        }.runOnQueue(thumbnailQueue)
 
         AsyncFunction("observeFile") { (scope: String, path: String) -> [String: Any] in
             do {
