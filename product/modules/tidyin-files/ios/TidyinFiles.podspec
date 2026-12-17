@@ -11,6 +11,8 @@ Pod::Spec.new do |s|
   s.swift_version = '5.0'
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
+  s.dependency 'ZIPFoundation', '= 0.9.20'
+  s.dependency 'TidyinRARBridge', '= 0.1.0'
   s.source_files = '**/*.swift'
-  s.resource_bundles = { 'TidyinFilesStrings' => ['*.xcstrings'] }
+  s.resource_bundles = { 'TidyinFilesStrings' => ['*.xcstrings', 'Licenses/*.txt'] }
 end

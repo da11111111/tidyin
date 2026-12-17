@@ -4,6 +4,7 @@ import { archiveLeafName } from './archiveEntries.ts';
 
 export async function startFileImport(
   db: SQLiteDatabase, rootId: string, folder: readonly string[], name: string, sourceToken: string,
+  kind: 'import' | 'create_zip' | 'extract_zip' | 'extract_rar' = 'import',
 ) {
   if (!archiveLeafName(name) || !folder.every(archiveLeafName) || !sourceToken) return null;
   const ids = await db.getFirstAsync<{ operation: string; item: string }>(
@@ -17,8 +18,8 @@ export async function startFileImport(
     const root = await tx.getFirstAsync("SELECT id FROM roots WHERE id = ? AND access_state = 'accessible';", rootId);
     if (!root) throw new Error('The selected root is unavailable');
     await tx.runAsync(
-      "INSERT INTO operations (id, root_id, kind, state, created_at, updated_at) VALUES (?, ?, 'import', 'running', ?, ?);",
-      ids.operation, rootId, now, now,
+      "INSERT INTO operations (id, root_id, kind, state, created_at, updated_at) VALUES (?, ?, ?, 'running', ?, ?);",
+      ids.operation, rootId, kind, now, now,
     );
     await tx.runAsync(
       `INSERT INTO operation_items (id, operation_id, "order", source_locator, destination_locator, temporary_locator, state)
@@ -36,7 +37,7 @@ export async function recordCheckedImport(
   const result = await db.runAsync(
     `UPDATE operation_items SET expected_fingerprint = ?, state = 'destination_verified', verified = 1
      WHERE id = ? AND state = 'running'
-       AND operation_id IN (SELECT id FROM operations WHERE kind = 'import' AND cancel_requested = 0);`,
+       AND operation_id IN (SELECT id FROM operations WHERE kind IN ('import', 'create_zip', 'extract_zip', 'extract_rar') AND cancel_requested = 0);`,
     fingerprint, id,
   );
   return result.changes === 1;
@@ -52,7 +53,7 @@ export async function finishFileImport(db: SQLiteDatabase, operation: string, it
     );
     if (change.changes !== 1) return;
     await tx.runAsync(
-      "UPDATE operations SET state = ?, updated_at = ? WHERE id = ? AND kind = 'import' AND state <> 'committed';",
+      "UPDATE operations SET state = ?, updated_at = ? WHERE id = ? AND kind IN ('import', 'create_zip', 'extract_zip', 'extract_rar') AND state <> 'committed';",
       state, Date.now(), operation,
     );
   });

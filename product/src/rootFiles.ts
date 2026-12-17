@@ -11,11 +11,20 @@ type RootFilesModule = {
   pickImportFiles: () => Promise<PickedFile[]>;
   pickImportPhotos: () => Promise<PickedFile[]>;
   stageImport: (rootId: string, token: string, staged: string) => Promise<StagedFile>;
+  stageZip: (rootId: string, staged: string, inputs: readonly ZipInput[]) => Promise<StagedFile>;
+  stageZipExtraction: (rootId: string, source: string, identity: string, staged: string) => Promise<StagedFile>;
+  stageRarExtraction: (rootId: string, entries: readonly RarInput[], staged: string) => Promise<StagedFile>;
+  rarHeaders: (rootId: string, entries: readonly RarInput[]) => Promise<Record<string, RarHeader>>;
+  cancelArchive: () => void;
   sameImportedBytes: (rootId: string, staged: string, fingerprint: string, candidate: string, candidateId: string) => Promise<boolean>;
   discardStagedImport: (rootId: string, staged: string, fingerprint: string) => Promise<boolean>;
   cancelImport: () => void;
   releaseImportSources: () => void;
-  addListener: (event: 'onImportProgress', listener: (event: ImportProgress) => void) => { remove(): void };
+  removeImportedOriginal: (rootId: string, token: string, path: string, identity: string, digest: string) => Promise<boolean>;
+  addListener: {
+    (event: 'onImportProgress', listener: (event: ImportProgress) => void): { remove(): void };
+    (event: 'onArchiveProgress', listener: (event: ArchiveProgress) => void): { remove(): void };
+  };
   descendantAccessibilityLabel: (language: string) => string | null;
   selectRoot: () => Promise<boolean>;
   readDirectory: (segments: readonly string[]) => Promise<DirectoryListing>;
@@ -39,8 +48,13 @@ const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
 
 export type PickedFile = { id: string; name: string };
 type StagedFile = { status: 'verified'; fingerprint: string; sha256: string; bytes: number }
-  | { status: 'cancelled' | 'capacity' | 'unavailable' };
+  | { status: 'cancelled' | 'capacity' | 'unavailable' | 'encrypted' }
+  | { status: 'missing'; names: string[] };
+export type ZipInput = { path: string; fingerprint: string; prefix: string };
+export type RarInput = { path: string; fingerprint: string };
+type RarHeader = 'standalone' | 'first' | 'continuation' | 'unreadable';
 type ImportProgress = { id: string; copied: number; total: number };
+type ArchiveProgress = { completed: number; total: number };
 
 export function pickImportFiles() {
   return rootFiles?.pickImportFiles?.() ?? Promise.resolve([]);
@@ -54,6 +68,27 @@ export function stageImport(rootId: string, token: string, staged: string): Prom
   return rootFiles?.stageImport(rootId, token, staged) ?? Promise.resolve({ status: 'unavailable' });
 }
 
+export function stageZip(rootId: string, staged: string, inputs: readonly ZipInput[]): Promise<StagedFile> {
+  return rootFiles?.stageZip?.(rootId, staged, inputs) ?? Promise.resolve({ status: 'unavailable' });
+}
+
+export function stageZipExtraction(rootId: string, source: string, identity: string, staged: string): Promise<StagedFile> {
+  return rootFiles?.stageZipExtraction?.(rootId, source, identity, staged) ?? Promise.resolve({ status: 'unavailable' });
+}
+
+export function stageRarExtraction(rootId: string, inputs: readonly RarInput[], staged: string): Promise<StagedFile> {
+  return rootFiles?.stageRarExtraction?.(rootId, inputs, staged) ?? Promise.resolve({ status: 'unavailable' });
+}
+
+export function rarHeaders(rootId: string, inputs: readonly RarInput[]): Promise<Record<string, RarHeader>> {
+  return rootFiles?.rarHeaders?.(rootId, inputs) ?? Promise.resolve({});
+}
+
+export function cancelArchive() { rootFiles?.cancelArchive?.(); }
+export function watchArchiveProgress(listener: (event: ArchiveProgress) => void) {
+  return rootFiles?.addListener('onArchiveProgress', listener);
+}
+
 export function sameImportedBytes(rootId: string, staged: string, fingerprint: string, candidate: string, candidateId: string) {
   return rootFiles?.sameImportedBytes?.(rootId, staged, fingerprint, candidate, candidateId) ?? Promise.resolve(false);
 }
@@ -64,6 +99,9 @@ export function discardStagedImport(rootId: string, staged: string, fingerprint:
 
 export function cancelImport() { rootFiles?.cancelImport(); }
 export function releaseImportSources() { rootFiles?.releaseImportSources(); }
+export function removeImportedOriginal(rootId: string, token: string, path: string, identity: string, digest: string) {
+  return rootFiles?.removeImportedOriginal?.(rootId, token, path, identity, digest) ?? Promise.resolve(false);
+}
 export function watchImportProgress(listener: (event: ImportProgress) => void) {
   return rootFiles?.addListener('onImportProgress', listener);
 }

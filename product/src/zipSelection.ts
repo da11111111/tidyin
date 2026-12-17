@@ -2,7 +2,7 @@ import { archiveLeafName } from './archiveEntries.ts';
 import { selectionPath, type MoveSelection } from './moveSelection.ts';
 import type { FileKind } from './scanPlan';
 
-type ZipSelection = MoveSelection & { kind: FileKind };
+export type ZipSelection = MoveSelection & { kind: FileKind };
 type SelectedInput = { path: string; expectedIdentity: string; archivePrefix: string[] };
 
 type ZipSelectionPlan =

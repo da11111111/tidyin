@@ -41,6 +41,10 @@ enum ArchiveOutput {
         close(fd)
     }
 
+    static func validate(_ name: String, directory: Bool) throws {
+        _ = try segments(name, directory: directory)
+    }
+
     static func writeFile(_ name: String, bytes: UInt64, under root: URL,
                           checkCancellation: () throws -> Void,
                           decode: (_ consume: (Data) throws -> Void) throws -> Void) throws {
@@ -63,5 +67,26 @@ enum ArchiveOutput {
         try checkCancellation()
         guard written == bytes else { throw Failure.unexpectedSize }
         try destination.synchronize()
+    }
+}
+
+struct ArchiveEntryPaths {
+    private var paths: [String: (spelling: String, directory: Bool, explicit: Bool)] = [:]
+
+    mutating func insert(_ path: String, directory: Bool) throws {
+        try ArchiveOutput.validate(path, directory: directory)
+        let components = path.split(separator: "/")
+        var name = ""
+        for (index, component) in components.enumerated() {
+            name += (name.isEmpty ? "" : "/") + String(component)
+            let key = name.precomposedStringWithCanonicalMapping.lowercased()
+            let final = index == components.count - 1
+            let isDirectory = !final || directory
+            if let existing = paths[key],
+               existing.spelling != name || existing.directory != isDirectory || (final && existing.explicit) {
+                throw ArchiveOutput.Failure.invalidEntry
+            }
+            paths[key] = (name, isDirectory, final || paths[key]?.explicit == true)
+        }
     }
 }

@@ -82,6 +82,14 @@ final class SelectedImportFiles {
         return try stageRepresentation(url, root: root, temporary: temporary, progress: progress)
     }
 
+    func removeOriginal(id: String, root: URL, destination: RelativeFileAddress, identity: String, digest: String) throws -> Bool {
+        let url = try source(id)
+        guard url.startAccessingSecurityScopedResource() else { return false }
+        defer { url.stopAccessingSecurityScopedResource() }
+        return try VerifiedFileCopy.removeExternalOriginal(source: url, root: root, destination: destination,
+                                                           destinationIdentity: identity, digest: digest)
+    }
+
     func stageRepresentation(_ url: URL, root: URL, temporary: RelativeFileAddress,
                              progress: (UInt64, UInt64) -> Void) throws -> VerifiedCopy {
         try checkCancellation()

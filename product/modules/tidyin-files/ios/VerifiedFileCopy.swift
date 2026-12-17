@@ -19,6 +19,61 @@ struct VerifiedCopy {
 enum VerifiedFileCopy {
     private static let bufferSize = 1024 * 1024
 
+    static func removeExternalOriginal(source: URL, root: URL, destination: RelativeFileAddress,
+                                       destinationIdentity: String, digest: String) throws -> Bool {
+        let boundary = root.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        let originalPath = source.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        // Managed originals are handled by the trash workflow.
+        guard !originalPath.starts(with: boundary), !digest.isEmpty else { return false }
+        let parent = try destination.openParent(in: root)
+        defer { close(parent) }
+        guard ExclusiveMove.indexIdentity(directory: parent, name: destination.name) == destinationIdentity else { return false }
+        let descriptor = openat(parent, destination.name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { return false }
+        let retained = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var retainedInfo = stat()
+        guard fstat(descriptor, &retainedInfo) == 0, isRegular(retainedInfo) else { return false }
+
+        var coordinatorError: NSError?
+        var result: Result<Bool, Error>?
+        let copy = destination.url(in: root)
+        NSFileCoordinator().coordinate(readingItemAt: copy, options: [], writingItemAt: source, options: .forDeleting,
+                                       error: &coordinatorError) { kept, original in
+            result = Result {
+                guard kept.standardizedFileURL == copy.standardizedFileURL,
+                      original.standardizedFileURL == source.standardizedFileURL else { return false }
+                let sourceParent = open(original.deletingLastPathComponent().path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                guard sourceParent >= 0 else { return false }
+                defer { close(sourceParent) }
+                let name = original.lastPathComponent
+                let fd = openat(sourceParent, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+                guard fd >= 0 else { return false }
+                let incoming = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                var originalInfo = stat()
+                guard fstat(fd, &originalInfo) == 0, isRegular(originalInfo),
+                      originalInfo.st_size == retainedInfo.st_size else { return false }
+                var observed = SHA256()
+                while true {
+                    let first = try incoming.read(upToCount: bufferSize) ?? Data()
+                    let second = try retained.read(upToCount: bufferSize) ?? Data()
+                    guard first == second else { return false }
+                    if first.isEmpty { break }
+                    observed.update(data: first)
+                }
+                var afterOriginal = stat(), afterCopy = stat()
+                guard observed.finalize().map({ String(format: "%02x", $0) }).joined() == digest,
+                      fstat(fd, &afterOriginal) == 0, unchanged(originalInfo, afterOriginal),
+                      fstat(descriptor, &afterCopy) == 0, unchanged(retainedInfo, afterCopy),
+                      sameFile(parent: sourceParent, name: name, descriptor: fd),
+                      sameFile(parent: parent, name: destination.name, descriptor: descriptor),
+                      ExclusiveMove.indexIdentity(directory: parent, name: destination.name) == destinationIdentity else { return false }
+                return unlinkat(sourceParent, name, 0) == 0
+            }
+        }
+        if let coordinatorError { throw coordinatorError }
+        return try result?.get() ?? false
+    }
+
     static func identical(root: URL, first: RelativeFileAddress, second: RelativeFileAddress,
                           firstIdentity: String, secondIdentity: String) throws -> Bool {
         let left = try first.openParent(in: root)
@@ -59,6 +114,16 @@ enum VerifiedFileCopy {
         let parent = try staged.openParent(in: root)
         defer { close(parent) }
         guard ExclusiveMove.indexIdentity(directory: parent, name: staged.name) == identity else { return false }
+        if identity.hasPrefix("folder:") {
+            let quarantine = try RelativeFileAddress((Array(staged.segments.dropLast()) + [
+                ".tidyin-clean-" + UUID().uuidString
+            ]).joined(separator: "/"))
+            try ExclusiveMove.move(root: root, source: staged, destination: quarantine, expected: identity)
+            guard case .present(let observed) = ExclusiveMove.observe(root: root, address: quarantine),
+                  observed == identity else { return false }
+            try FileManager.default.removeItem(at: quarantine.url(in: root))
+            return true
+        }
         return unlinkat(parent, staged.name, 0) == 0
     }
 

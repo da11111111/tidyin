@@ -3,10 +3,11 @@ import { useTheme } from 'expo-router/react-navigation';
 import { useLocales } from 'expo-localization';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
-import { ActionSheetIOS, ActivityIndicator, Alert, Button, FlatList, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActionSheetIOS, ActivityIndicator, Alert, Button, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { LibraryPreview } from '../src/LibraryPreview';
-import { importPickedFile, reconcileImports } from '../src/importFiles';
+import { createZipFile, extractRarFiles, extractZipFile, importPickedFile, reconcileImports, type ImportedCopy } from '../src/importFiles';
+import { extractionFolderName } from '../src/archiveDestination';
 import { readSetting, saveSetting } from '../src/database';
 import { addIndexedDates, checkInterruptedMoves, createIndexedFolder, indexListing, moveIndexedFiles } from '../src/libraryIndex';
 import { descendantMedia, type VisibleMedia } from '../src/descendantMedia';
@@ -16,11 +17,14 @@ import { favoriteIndexedEntry, resetAlbumCover, saveAlbumCover } from '../src/me
 import { openLibraryMedia, type LibraryMedia } from '../src/openLibraryMedia';
 import { selectionPath, type MoveSelection } from '../src/moveSelection';
 import {
-  cancelImport, descendantAccessibilityLabel, getCoverImage, pickImportFiles, pickImportPhotos, readDirectory, releaseImportSources,
-  selectRoot, watchImportProgress, type DirectoryListing,
+  cancelArchive, cancelImport, descendantAccessibilityLabel, getCoverImage, pickImportFiles, pickImportPhotos,
+  rarHeaders, readDirectory, releaseImportSources, removeImportedOriginal, selectRoot, watchArchiveProgress, watchImportProgress,
+  type DirectoryListing,
 } from '../src/rootFiles';
 import type { FileKind, ScannedEntry } from '../src/scanPlan';
 import { searchLibrary, type LibraryMatch } from '../src/searchLibrary';
+import { planZipSelection, type ZipSelection } from '../src/zipSelection';
+import { planRarGroup } from '../src/rarVolumes';
 
 async function readAndIndex(db: SQLiteDatabase, path: readonly string[], expectedRoot?: string) {
   let listing = await readDirectory(path);
@@ -72,11 +76,17 @@ export default function Library() {
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [notice, setNotice] = useState('');
   const [moving, setMoving] = useState<readonly MoveSelection[] | null>(null);
-  const [selected, setSelected] = useState<readonly MoveSelection[] | null>(null);
+  const [selected, setSelected] = useState<readonly ZipSelection[] | null>(null);
   const inFlight = useRef(false);
   const importJob = useRef<AbortController | null>(null);
   const [importProgress, setImportProgress] = useState<{ file: number; count: number; percent: number }>();
+  const [zipProgress, setZipProgress] = useState<{ mode: 'compress' | 'extract'; percent: number }>();
+  const archiveJob = useRef<AbortController | null>(null);
+  const missingVolumes = useRef<Iterator<string> | null>(null);
+  const [missingNames, setMissingNames] = useState<string[]>([]);
+  const [moreMissing, setMoreMissing] = useState(false);
   const [retryImport, setRetryImport] = useState<Awaited<ReturnType<typeof pickImportFiles>>>([]);
+  const [keepSource, setKeepSource] = useState<readonly ImportedCopy[]>([]);
   const currentColumns = selected || moving ? 1 : columns;
 
   useEffect(() => {
@@ -99,7 +109,7 @@ export default function Library() {
     });
   }
 
-  async function importFiles(pick: typeof pickImportFiles, retrying = false) {
+  async function importFiles(pick: typeof pickImportFiles, retrying = false, fromFiles = false) {
     if (listing.status !== 'complete' || inFlight.current) return;
     const rootId = listing.rootId;
     const controller = new AbortController();
@@ -108,6 +118,7 @@ export default function Library() {
     setLoading(true);
     setNotice('');
     setRetryImport([]);
+    setKeepSource([]);
     if (!retrying) releaseImportSources();
     let subscription: ReturnType<typeof watchImportProgress>;
     const retryable: Awaited<ReturnType<typeof pickImportFiles>> = [];
@@ -116,7 +127,7 @@ export default function Library() {
       let saved = 0;
       let skipped = 0;
       let issues = 0;
-      const batch: Parameters<typeof importPickedFile>[5] = [];
+      const batch: ImportedCopy[] = [];
       for (const [index, file] of selectedFiles.entries()) {
         if (controller.signal.aborted) break;
         const progress = { file: index + 1, count: selectedFiles.length, percent: 0 };
@@ -141,12 +152,13 @@ export default function Library() {
         setRecoveryPending(refreshed.recoveryPending);
         setNotice(text.importResult(saved, skipped, issues, controller.signal.aborted));
       }
+      if (fromFiles && !controller.signal.aborted && batch.length) setKeepSource(batch);
     } catch {
       setNotice(text.importError);
     } finally {
       subscription?.remove();
       if (retryable.length && !controller.signal.aborted) setRetryImport(retryable);
-      else releaseImportSources();
+      else if (!fromFiles || controller.signal.aborted) releaseImportSources();
       importJob.current = null;
       inFlight.current = false;
       setImportProgress(undefined);
@@ -154,10 +166,32 @@ export default function Library() {
     }
   }
 
+  function requestSourceDeletion() {
+    if (listing.status !== 'complete' || !keepSource.length || inFlight.current) return;
+    const rootId = listing.rootId;
+    const verified = keepSource;
+    Alert.alert(text.removeOriginal, text.confirmRemoveOriginal, [
+      { text: text.cancel, style: 'cancel' },
+      { text: text.removeOriginal, style: 'destructive', onPress: () => {
+        runOperation(async () => {
+          let removed = 0;
+          for (const file of verified) {
+            if (await removeImportedOriginal(rootId, file.token, file.path, file.identity, file.digest)) removed++;
+          }
+          setKeepSource([]);
+          if (!retryImport.length) releaseImportSources();
+          setNotice(text.originalRemovalResult(removed, verified.length));
+          return 'handled';
+        });
+      } },
+    ]);
+  }
+
   const load = useCallback(async (segments: readonly string[], selecting = false) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setRetryImport([]);
+    setKeepSource([]);
     releaseImportSources();
     setLoading(true);
     setSelectionFailed(false);
@@ -301,14 +335,118 @@ export default function Library() {
     }, (index) => { if (options[index]) setFilter(options[index]); });
   }
 
-  function selection(item: ScannedEntry | LibraryMatch): MoveSelection | null {
+  function selection(item: ScannedEntry | LibraryMatch): ZipSelection | null {
     if (listing.status !== 'complete' || !indexed || globalMatches || expanding || !item.stableIdentity) return null;
     const parent = 'parentPath' in item ? item.parentPath : path;
     if (expand && !currentTree?.editable.has(parent.join('/'))) return null;
-    return { rootId: listing.rootId, path: parent, name: item.name, expectedIdentity: item.stableIdentity };
+    return { rootId: listing.rootId, path: parent, name: item.name, expectedIdentity: item.stableIdentity, kind: item.kind };
   }
 
-  function runOperation(perform: () => Promise<'committed' | 'blocked' | 'pending'>) {
+  function requestZip(items = selected) {
+    if (!items || inFlight.current) return;
+    const plan = planZipSelection(items);
+    if (plan.status !== 'ready') { setNotice(text.archiveFailed); return; }
+    Alert.prompt(text.archiveName, undefined, [
+      { text: text.cancel, style: 'cancel' },
+      { text: text.compress, onPress: (name) => {
+        if (!name?.trim() || inFlight.current) return;
+        const entered = name.trim();
+        const filename = /\.zip$/i.test(entered) ? entered : entered + '.zip';
+        runArchive('compress', (signal) => createZipFile(db, plan.rootId, path, filename, plan.inputs.map((item) => ({
+          path: item.path, fingerprint: item.expectedIdentity, prefix: item.archivePrefix.join('/'),
+        })), signal));
+      } },
+    ], 'plain-text');
+  }
+
+  function requestExtract(item: ScannedEntry | LibraryMatch) {
+    const target = selection(item);
+    if (!target || listing.status !== 'complete' || inFlight.current || target.path.join('/') !== path.join('/')) return;
+    if (!/\.zip$/i.test(item.name)) {
+      const candidates = new Map(listing.entries.flatMap((entry) => (
+        entry.kind === 'archive' && /\.(rar|[r-z]\d{2})$/i.test(entry.name) && entry.stableIdentity
+          ? [[entry.name, { path: [...path, entry.name].join('/'), fingerprint: entry.stableIdentity }] as const]
+          : []
+      )));
+      runArchive('extract', async (signal) => {
+        const headers = await rarHeaders(target.rootId, [...candidates.values()]);
+        if (signal.aborted) return 'cancelled';
+        const volumes = [...candidates].map(([name, input]) => ({ name, header: headers[input.path] ?? 'unreadable' as const }));
+        const requested = volumes.find(({ name }) => name === item.name);
+        if (!requested) return 'unavailable';
+        const group = planRarGroup(requested, volumes);
+        if (group.status === 'missing') {
+          showMissing(group.names);
+          return 'missing';
+        }
+        if (group.status !== 'ready') return 'unavailable';
+        const numbering = requested.header === 'standalone' ? 'standalone' :
+          /\.(part)?0*1\.rar$/i.test(group.first) && !group.volumes.slice(1).some((name) => /\.[r-z]\d{2}$/i.test(name))
+            ? 'numbered' : 'legacy';
+        const folder = extractionFolderName(group.first, 'rar', numbering, listing.entries.map((entry) => entry.name));
+        const inputs = group.volumes.flatMap((name) => candidates.get(name) ?? []);
+        if (!folder || inputs.length !== group.volumes.length) return 'unavailable';
+        return extractRarFiles(db, target.rootId, path, folder, inputs, signal, showMissing);
+      });
+      return;
+    }
+    const folder = extractionFolderName(item.name, 'zip', 'standalone', listing.entries.map((entry) => entry.name));
+    if (!folder) { setNotice(text.extractFailed); return; }
+    runArchive('extract', (signal) => extractZipFile(db, target.rootId, path, folder,
+      selectionPath(target), target.expectedIdentity, signal));
+  }
+
+  function showMissing(names: Iterable<string>) {
+    missingVolumes.current = names[Symbol.iterator]();
+    setMissingNames([]);
+    loadMoreMissing();
+  }
+
+  function loadMoreMissing() {
+    const iterator = missingVolumes.current;
+    if (!iterator) return;
+    const page: string[] = [];
+    for (let index = 0; index < 20; index++) {
+      const next = iterator.next();
+      if (next.done) {
+        missingVolumes.current = null;
+        break;
+      }
+      page.push(next.value);
+    }
+    setMoreMissing(!!missingVolumes.current);
+    setMissingNames((shown) => [...shown, ...page]);
+  }
+
+  function runArchive(mode: 'compress' | 'extract', work: (signal: AbortSignal) => ReturnType<typeof createZipFile>) {
+    const controller = new AbortController();
+    archiveJob.current = controller;
+    missingVolumes.current = null;
+    setMissingNames([]);
+    setMoreMissing(false);
+    runOperation(async () => {
+      let progress: ReturnType<typeof watchArchiveProgress>;
+      try {
+        setZipProgress({ mode, percent: 0 });
+        progress = watchArchiveProgress(({ completed, total }) => {
+          if (total > 0) setZipProgress({ mode, percent: Math.min(100, Math.round(completed * 100 / total)) });
+        });
+        const outcome = await work(controller.signal);
+        if (outcome === 'committed') return 'committed';
+        if (outcome === 'pending') return 'pending';
+        setNotice(outcome === 'cancelled' ? text.archiveCancelled
+          : outcome === 'missing' ? text.missingVolumes
+            : outcome === 'encrypted' ? text.encryptedArchive : mode === 'compress' ? text.archiveFailed : text.extractFailed);
+        return 'handled';
+      } finally {
+        progress?.remove();
+        setZipProgress(undefined);
+        archiveJob.current = null;
+      }
+    });
+  }
+
+  function runOperation(perform: () => Promise<'committed' | 'blocked' | 'pending' | 'handled'>) {
     if (inFlight.current) return;
     inFlight.current = true;
     setLoading(true);
@@ -400,6 +538,7 @@ export default function Library() {
     const marked = selected?.some((entry) => selectionPath(entry) === [...parent, item.name].join('/'));
     const canEdit = selection(item) !== null;
     const canFavorite = item.kind === 'folder' || item.kind === 'photo' || item.kind === 'video';
+    const canExtract = item.kind === 'archive' && /\.(zip|rar|[r-z]\d{2})$/i.test(item.name);
     const beginMove = () => {
       setFilter('all');
       const source = selection(item);
@@ -440,6 +579,11 @@ export default function Library() {
       const actions = [
         { title: text.rename, run: () => requestRename(item) },
         { title: text.move, run: beginMove },
+        ...(canExtract ? [{ title: text.extract, run: () => requestExtract(item) }] : []),
+        ...(canFavorite ? [{ title: text.compress, run: () => {
+          const target = selection(item);
+          if (target) requestZip([target]);
+        } }] : []),
         ...(canFavorite ? [{ title: text.addFavorite, run: favorite }] : []),
         ...(mediaKind && parent.length ? [{ title: text.setCover, run: editCover }] : []),
         ...(folder ? [{ title: text.resetCover, run: () => {
@@ -508,9 +652,11 @@ export default function Library() {
           <>
             <Button title={text.rename} testID={`library.rename.${item.name}`} disabled={loading} onPress={() => requestRename(item)} />
             <Button title={text.move} testID={`library.move.${item.name}`} disabled={loading} onPress={beginMove} />
-            {canFavorite && <Button title="…" accessibilityLabel={text.itemActions} disabled={loading} onPress={options} />}
+            {(canFavorite || canExtract) && <Button title="…" accessibilityLabel={text.itemActions}
+              testID={`library.actions.${item.name}`} disabled={loading} onPress={options} />}
           </>
-        ) : <Button title="…" accessibilityLabel={text.itemActions} disabled={loading} onPress={options} />)}
+        ) : <Button title="…" accessibilityLabel={text.itemActions}
+          testID={`library.actions.${item.name}`} disabled={loading} onPress={options} />)}
       </View>
     );
   }
@@ -533,9 +679,21 @@ export default function Library() {
       )}
       {selectionFailed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.folderAccess}</Text>}
       {!!notice && <Text accessibilityRole="alert" testID="library.notice" style={{ color: colors.text }}>{notice}</Text>}
+      {missingNames.length > 0 && <View>
+        <ScrollView style={styles.missingNames}>
+          <Text selectable style={{ color: colors.text }}>{missingNames.join('\n')}</Text>
+        </ScrollView>
+        {moreMissing && <Button title={text.more} onPress={loadMoreMissing} />}
+      </View>}
       {importProgress && <View>
         <Text style={{ color: colors.text }}>{text.importProgress(importProgress.file, importProgress.count, importProgress.percent)}</Text>
         <Button title={text.cancel} onPress={() => { importJob.current?.abort(); cancelImport(); }} />
+      </View>}
+      {zipProgress && <View>
+        <Text style={{ color: colors.text }}>
+          {(zipProgress.mode === 'compress' ? text.compressProgress : text.extractProgress)(zipProgress.percent)}
+        </Text>
+        <Button title={text.cancel} onPress={() => { archiveJob.current?.abort(); cancelArchive(); }} />
       </View>}
       {!notice && recoveryPending && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.renamePending}</Text>}
       {loading ? <ActivityIndicator /> : listing.status === 'complete' ? (
@@ -568,11 +726,12 @@ export default function Library() {
           {indexed && !globalMatches && !expanding && <Button title={text.createFolder} onPress={requestFolder} />}
           {indexed && !moving && !selected && !globalMatches && !expanding && (
             <View style={[styles.fileRow, styles.toolbar]}>
-              <Button title={text.importFiles} onPress={() => { void importFiles(pickImportFiles); }} />
+              <Button title={text.importFiles} onPress={() => { void importFiles(pickImportFiles, false, true); }} />
               <Button title={text.importPhotos} onPress={() => { void importFiles(pickImportPhotos); }} />
               {retryImport.length > 0 && (
                 <Button title={text.retryImport} onPress={() => { void importFiles(async () => retryImport, true); }} />
               )}
+              {keepSource.length > 0 && <Button title={text.removeOriginal} onPress={requestSourceDeletion} />}
             </View>
           )}
           {indexed && !globalMatches && !moving && (
@@ -583,6 +742,8 @@ export default function Library() {
                   setFilter('all');
                   setMoving(selected);
                 }} />}
+              {selected && <Button title={text.compress} testID="library.compress" disabled={!selected.length}
+                onPress={() => requestZip()} />}
             </View>
           )}
           <TextInput
@@ -627,6 +788,7 @@ const styles = StyleSheet.create({
   row: { minHeight: 48, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   fileRow: { flexDirection: 'row', alignItems: 'center' },
   toolbar: { flexWrap: 'wrap' },
+  missingNames: { maxHeight: 136 },
   fileName: { flex: 1 },
   caption: { minWidth: 0, gap: 6 },
   selectBox: { minHeight: 44, minWidth: 56, justifyContent: 'center', alignItems: 'center' },
