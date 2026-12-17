@@ -27,6 +27,12 @@ gh run download $RunId --name tidyin-ios-development-unsigned --dir "$env:USERPR
 
 IPA は既存の `Debug-iphoneos/tidyin.app` を `Payload` に収める。IPA 用の二度目の Xcode コンパイルは行わない。CI の静的検査、単体試験、JS バンドル検査、任意のシミュレータ試験は維持する。独自の25分制限は削除した。GitHub のジョブ既定値は360分で、実際にはランナー側の上限や利用枠にも従う。課金設定は変更しない。
 
+## 梱包の事前検証
+
+CI #23 は実機向けコンパイルが成功し、IPA 梱包で `lipo -verify_arch` の引数順序により失敗した。入力ファイルを先に指定して arm64 を確認する。アプリ識別子、iPhoneOS、開発クライアントの URL スキーム、プロビジョニングプロファイルがないこと、ZIP 内の必須ファイルの検査は維持する。
+
+`npm test` は Git の Bash で梱包の正常系と異常系を確認する。macOS の CI では小さな arm64 オブジェクトを使い、実際の Apple ツールと ZIP を使った梱包も検証する。製品アプリを追加コンパイルする試験ではない。Windows では Apple ツールの動作は検証できない。
+
 ## 初回インストール
 
 1. [Sideloadly 公式サイト](https://sideloadly.io/)から Windows 版を入れる。公式案内に従い Apple の Windows 用 iTunes と iCloud、必要に応じて Bonjour を用意する。インストール済みの環境との互換性は [FAQ](https://sideloadly.io/faq) を確認する。
