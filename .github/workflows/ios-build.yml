@@ -67,6 +67,10 @@ jobs:
         working-directory: product
         run: npm run check:native
 
+      - name: Test iOS build diagnostics
+        if: ${{ inputs.target == 'product' }}
+        run: python3 -m unittest discover -s .github/scripts -p 'test_ios_*.py'
+
       - name: Calculate exact cache keys
         if: ${{ inputs.target == 'product' }}
         id: cache_keys
