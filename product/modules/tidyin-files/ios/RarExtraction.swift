@@ -8,6 +8,7 @@ enum RarExtraction {
         let name: String
         let size: UInt64
         let directory: Bool
+        let splitAfter: Bool
     }
 
     private final class ChunkSink {
@@ -50,9 +51,10 @@ enum RarExtraction {
             try check(code)
             if flags & 0x04 != 0 { throw Failure.encrypted }
             guard !redirect, flags & 0x01 == 0, let name, let path = String(validatingUTF8: name) else {
+                NSLog("[tidyin-rar-diag] unsupported header flags=%u redirect=%d", flags, redirect ? 1 : 0)
                 throw Failure.unsupportedEntry
             }
-            return Entry(name: path.replacingOccurrences(of: "\\", with: "/"), size: size, directory: flags & 0x20 != 0)
+            return Entry(name: path.replacingOccurrences(of: "\\", with: "/"), size: size, directory: flags & 0x20 != 0, splitAfter: flags & 0x02 != 0)
         }
 
         func skip() throws { let code = tidyin_rar_skip(handle); NSLog("[tidyin-rar-diag] skip code=%d", code); try check(code) }
@@ -111,7 +113,13 @@ enum RarExtraction {
                 guard !overflow else { throw Failure.insufficientCapacity }
                 total = next
                 plan.append(entry)
-                try manifest.skip()
+                // RAR_SKIP can expose a continuation header as a separate entry.
+                // Decode split streams without writing to advance across all volumes.
+                if entry.splitAfter {
+                    try manifest.decode { _ in try checkCancellation() }
+                } else {
+                    try manifest.skip()
+                }
             }
         }
         if let available = try? staging.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,

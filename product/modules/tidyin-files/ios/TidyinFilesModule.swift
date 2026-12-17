@@ -733,7 +733,12 @@ public final class TidyinFilesModule: Module {
             return ["status": "capacity"]
         } catch {
             NSLog("[tidyin-rar-diag] stage exception type=%@", String(reflecting: type(of: error)))
-            if let rar = error as? RarExtraction.Failure { NSLog("[tidyin-rar-diag] rar failure=%@", String(describing: rar)) }
+            if let rar = error as? RarExtraction.Failure {
+                switch rar {
+                case .missing: NSLog("[tidyin-rar-diag] rar failure=missingVolume")
+                default: NSLog("[tidyin-rar-diag] rar failure=%@", String(describing: rar))
+                }
+            }
             return ["status": "unavailable"]
         }
     }
