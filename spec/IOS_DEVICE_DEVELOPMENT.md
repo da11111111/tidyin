@@ -15,6 +15,8 @@ gh workflow run ios-build.yml --ref develop -f target=product -f device_ipa=true
 gh run list --workflow ios-build.yml --branch develop --limit 5
 ```
 
+Apple Silicon ランナーの順番待ちが長い場合は、実機 IPA に限り `device_runner=macos-26-intel` を指定できる。既定の CI は従来の `macos-latest` を使用する。実行中の同じ IPA ビルドがある場合は重複起動しない。
+
 一覧から該当実行の ID を確認し、次の値を置き換える。
 
 ```powershell

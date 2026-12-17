@@ -16,6 +16,11 @@ on:
         description: Package the unsigned Expo development build for iPhone
         default: false
         type: boolean
+      device_runner:
+        description: Standard macOS runner for the optional device IPA
+        default: macos-latest
+        type: choice
+        options: [macos-latest, macos-26-intel]
 
 permissions:
   contents: read
@@ -23,7 +28,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.device_ipa && inputs.device_runner || 'macos-latest' }}
     env:
       EXPO_NO_TELEMETRY: "1"
       TIDYIN_DEVICE_DEV_BUILD: ${{ inputs.device_ipa && '1' || '0' }}
