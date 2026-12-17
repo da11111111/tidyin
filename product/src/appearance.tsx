@@ -1,4 +1,3 @@
-import { reportDiagnostic } from './diagnostics.ts';
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -50,7 +49,7 @@ export function AppearanceProvider({ children }: PropsWithChildren) {
     try {
       await saveTheme(db, next);
       setPreference(next);
-    } catch { reportDiagnostic('appearance', 'theme');
+    } catch {
       setFailed(true);
     } finally {
       writeInProgress.current = false;

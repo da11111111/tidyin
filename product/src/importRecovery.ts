@@ -1,4 +1,3 @@
-import { reportDiagnostic } from './diagnostics.ts';
 import { classifyMove, type FileObservation } from './moveRecovery.ts';
 
 type ImportAddress = {
@@ -37,7 +36,7 @@ export async function publishImport(
     try {
       const [staged, destination] = await Promise.all([ports.inspect(address.staged), ports.inspect(address.destination)]);
       return classifyImport(address, staged, destination);
-    } catch { reportDiagnostic('importRecovery', 'inspect');
+    } catch {
       return 'pending';
     }
   }
@@ -46,7 +45,7 @@ export async function publishImport(
     if (before !== 'staged' || !await ports.markPublishing()) return before === 'pending' ? 'pending' : 'blocked';
     try {
       await ports.publish(address);
-    } catch { reportDiagnostic('importRecovery', 'publish');
+    } catch {
       // Some providers commit the rename before returning an error.
     }
   }

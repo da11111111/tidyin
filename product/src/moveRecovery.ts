@@ -1,4 +1,3 @@
-import { reportDiagnostic } from './diagnostics.ts';
 export type FileObservation =
   | { state: 'present'; fingerprint: string | null }
   | { state: 'absent' }
@@ -40,7 +39,7 @@ async function verify(ports: MovePorts, address: MoveAddress): Promise<MoveEvide
       ports.inspect(address.source), ports.inspect(address.destination),
     ]);
     return classifyMove(address.fingerprint, source, destination);
-  } catch { reportDiagnostic('moveRecovery', 'inspect');
+  } catch {
     return 'pending';
   }
 }
@@ -54,7 +53,7 @@ export async function executeMove(
   if (!await ports.advance('planned', 'running')) return 'blocked';
   try {
     await ports.moveExclusive(address);
-  } catch { reportDiagnostic('moveRecovery', 'move');
+  } catch {
     // An interrupted provider request can have completed on disk. Inspect both paths.
   }
   return reconcileMove(ports, address, 'running');

@@ -159,14 +159,6 @@ jobs:
           sleep 3
           xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/tidyin-results/tidyin-iphone.png"
 
-      - name: Collect native diagnostic logs
-        if: ${{ !cancelled() && inputs.simulator_tests && steps.simulator.outputs.udid != '' }}
-        env:
-          SIMULATOR_ID: ${{ steps.simulator.outputs.udid }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/tidyin-results"
-          xcrun simctl spawn "$SIMULATOR_ID" log show --last 25m --style compact --predicate 'eventMessage CONTAINS "[tidyin-rar-diag]" OR eventMessage CONTAINS "[tidyin-diag]"' | tee "$RUNNER_TEMP/tidyin-results/native-diagnostics.log"
-
       - name: Summarize tests
         if: ${{ !cancelled() && inputs.simulator_tests }}
         run: |

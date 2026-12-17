@@ -1,4 +1,3 @@
-import { reportDiagnostic } from '../src/diagnostics.ts';
 import { useEffect, useState } from 'react';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -19,7 +18,7 @@ export default function Screen() {
   useEffect(() => {
     let active = true;
     void readPlaybackSettings(db).then((next) => { if (active) setSettings(next); })
-      .catch(() => { reportDiagnostic('settings', 'load'); if (active) setPlaybackError(true); });
+      .catch(() => { if (active) setPlaybackError(true); });
     return () => { active = false; };
   }, [db]);
 
@@ -33,7 +32,7 @@ export default function Screen() {
         await saveSetting(tx, 'historyLimit', limit);
         await limitHistory(tx, limit);
       }).then(() => setSettings((previous) => previous && { ...previous, historyLimit: limit }))
-        .catch(() => { reportDiagnostic('settings', 'historyLimit'); return setPlaybackError(true); });
+        .catch(() => setPlaybackError(true));
     });
   }
 
@@ -70,7 +69,7 @@ export default function Screen() {
           <Switch accessibilityLabel={text[key]} value={settings[key]} onValueChange={(value) => {
             void saveSetting(db, key, value)
               .then(() => setSettings((previous) => previous && { ...previous, [key]: value }))
-              .catch(() => { reportDiagnostic('settings', 'playback'); return setPlaybackError(true); });
+              .catch(() => setPlaybackError(true));
           }} />
         </View>
       ))}

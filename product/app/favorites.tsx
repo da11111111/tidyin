@@ -1,4 +1,3 @@
-import { reportDiagnostic } from '../src/diagnostics.ts';
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
@@ -32,7 +31,7 @@ export default function Favorites() {
         setRows(page);
         setMore(page.length === pageSize);
         setError(false);
-      } catch { reportDiagnostic('favorites', 'load');
+      } catch {
         if (active) {
           setRoot(null);
           setRows([]);
@@ -54,7 +53,7 @@ export default function Favorites() {
       setRows(page);
       setMore(page.length === pageSize);
       setError(false);
-    } catch { reportDiagnostic('favorites', 'refresh');
+    } catch {
       setError(true);
     } finally {
       setLoading(false);
@@ -72,7 +71,7 @@ export default function Favorites() {
       });
       setMore(page.length === pageSize);
       setError(false);
-    } catch { reportDiagnostic('favorites', 'update');
+    } catch {
       setError(true);
     } finally {
       setLoading(false);
