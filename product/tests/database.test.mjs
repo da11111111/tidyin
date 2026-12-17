@@ -303,3 +303,35 @@ test('records import staging and evidence before allowing a committed result', a
   assert.equal(row.state, 'committed');
   assert.equal(row.expected_fingerprint, 'fingerprint');
 });
+
+test('retiring an imported archive preserves its identity and original location in the journal', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);
+    INSERT INTO items (id, root_id, kind, name, relative_path, provider_id, added_at, state, scan_generation)
+    VALUES ('archive', 'root', 'archive', 'a.zip', 'a.zip', 'fp', 1, 'active', 1);
+  `);
+  const ids = { operation: 'retire', item: 'step' };
+  const source = 'a.zip';
+  const destination = '.owned-trash/step-a.zip';
+  await recordMovePlan(db, {
+    id: ids.operation, kind: 'archive_retire', rootId: 'root', now: 1,
+    items: [{ id: ids.item, itemId: 'archive', source, destination, fingerprint: 'fp' }],
+  });
+  let actual = source;
+  const files = {
+    observeFile: async (_scope, path) => path === actual
+      ? { state: 'present', fingerprint: 'fp' } : { state: 'absent' },
+    moveExclusive: async (_scope, request) => {
+      assert.equal(request.source, source);
+      assert.equal(request.destination, destination);
+      actual = destination;
+    },
+  };
+  assert.equal(await runFileMove(db, ids, files), 'committed');
+  assert.equal(sqlite.prepare("SELECT state FROM items WHERE id = 'archive'").get().state, 'trashed');
+  const kept = sqlite.prepare('SELECT item_id, source_locator, destination_locator FROM operation_items WHERE id = ?').get(ids.item);
+  assert.deepEqual({ ...kept }, { item_id: 'archive', source_locator: source, destination_locator: destination });
+});

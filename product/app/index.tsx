@@ -8,6 +8,8 @@ import { ActionSheetIOS, ActivityIndicator, Alert, Button, FlatList, Pressable, 
 import { LibraryPreview } from '../src/LibraryPreview';
 import { createZipFile, extractRarFiles, extractZipFile, importPickedFile, reconcileImports, type ImportedCopy } from '../src/importFiles';
 import { extractionFolderName } from '../src/archiveDestination';
+import { activeImportedArchives, readPublicDirectory, retireArchives } from '../src/archiveDisposal';
+import type { ArchiveSource } from '../src/archiveRetention';
 import { readSetting, saveSetting } from '../src/database';
 import { addIndexedDates, checkInterruptedMoves, createIndexedFolder, indexListing, moveIndexedFiles } from '../src/libraryIndex';
 import { descendantMedia, type VisibleMedia } from '../src/descendantMedia';
@@ -27,7 +29,7 @@ import { planZipSelection, type ZipSelection } from '../src/zipSelection';
 import { planRarGroup } from '../src/rarVolumes';
 
 async function readAndIndex(db: SQLiteDatabase, path: readonly string[], expectedRoot?: string) {
-  let listing = await readDirectory(path);
+  let listing = await readPublicDirectory(db, path);
   if (expectedRoot && listing.status === 'complete' && listing.rootId !== expectedRoot) {
     return { listing, indexed: false, recoveryPending: false };
   }
@@ -85,6 +87,7 @@ export default function Library() {
   const missingVolumes = useRef<Iterator<string> | null>(null);
   const [missingNames, setMissingNames] = useState<string[]>([]);
   const [moreMissing, setMoreMissing] = useState(false);
+  const [archiveDisposition, setArchiveDisposition] = useState<{ rootId: string; sources: ArchiveSource[] }>();
   const [retryImport, setRetryImport] = useState<Awaited<ReturnType<typeof pickImportFiles>>>([]);
   const [keepSource, setKeepSource] = useState<readonly ImportedCopy[]>([]);
   const currentColumns = selected || moving ? 1 : columns;
@@ -119,6 +122,7 @@ export default function Library() {
     setNotice('');
     setRetryImport([]);
     setKeepSource([]);
+    setArchiveDisposition(undefined);
     if (!retrying) releaseImportSources();
     let subscription: ReturnType<typeof watchImportProgress>;
     const retryable: Awaited<ReturnType<typeof pickImportFiles>> = [];
@@ -290,7 +294,7 @@ export default function Library() {
     setSearching(true);
     setNotice('');
     setGlobalMatches(null);
-    void searchLibrary(readDirectory, listing.rootId, query, controller.signal)
+    void searchLibrary((folder) => readPublicDirectory(db, folder), listing.rootId, query, controller.signal)
       .then(({ matches, partial }) => {
         if (!controller.signal.aborted) {
           setGlobalMatches(matches);
@@ -386,14 +390,53 @@ export default function Library() {
         const folder = extractionFolderName(group.first, 'rar', numbering, listing.entries.map((entry) => entry.name));
         const inputs = group.volumes.flatMap((name) => candidates.get(name) ?? []);
         if (!folder || inputs.length !== group.volumes.length) return 'unavailable';
-        return extractRarFiles(db, target.rootId, path, folder, inputs, signal, showMissing);
+        return retainExtractedArchives(target.rootId, folder, inputs, signal, (managed) =>
+          extractRarFiles(db, target.rootId, path, folder, inputs.map((input) =>
+            managed.has(input.path) ? { ...input, retain: 'false' } : input), signal, showMissing));
       });
       return;
     }
     const folder = extractionFolderName(item.name, 'zip', 'standalone', listing.entries.map((entry) => entry.name));
     if (!folder) { setNotice(text.extractFailed); return; }
-    runArchive('extract', (signal) => extractZipFile(db, target.rootId, path, folder,
-      selectionPath(target), target.expectedIdentity, signal));
+    const source = selectionPath(target);
+    runArchive('extract', (signal) => retainExtractedArchives(target.rootId, folder,
+      [{ path: source, fingerprint: target.expectedIdentity }], signal, (managed) =>
+        extractZipFile(db, target.rootId, path, folder, source, target.expectedIdentity, signal, !managed.has(source))));
+  }
+
+  async function retainExtractedArchives(
+    rootId: string, folder: string, sources: readonly ArchiveSource[], signal: AbortSignal,
+    extract: (managed: ReadonlySet<string>) => ReturnType<typeof createZipFile>,
+  ) {
+    const copies = await activeImportedArchives(db, rootId, sources);
+    const result = await extract(new Set(copies.map(({ source }) => source.path)));
+    if (result !== 'committed' || !copies.length) return result;
+    if (signal.aborted) return 'pending' as const;
+    const indexedParent = await readAndIndex(db, path, rootId);
+    if (!indexedParent.indexed) return 'pending' as const;
+    const destination = [...path, folder];
+    const moved = await moveIndexedFiles(db, copies.map(({ selection }) => selection), destination);
+    if (moved.pending || moved.committed !== copies.length) return 'pending' as const;
+    setArchiveDisposition({ rootId, sources: copies.map(({ selection, source }) => ({
+      path: [...destination, selection.name].join('/'), fingerprint: source.fingerprint,
+    })) });
+    return result;
+  }
+
+  function requestArchiveTrash() {
+    const eligible = archiveDisposition;
+    if (!eligible || listing.status !== 'complete' || listing.rootId !== eligible.rootId || inFlight.current) return;
+    Alert.alert(text.archiveToTrash, text.archiveToTrashExplanation, [
+      { text: text.cancel, style: 'cancel' },
+      { text: text.archiveToTrash, style: 'destructive', onPress: () => {
+        runOperation(async () => {
+          if (!await retireArchives(db, eligible.rootId, eligible.sources)) return 'pending';
+          setArchiveDisposition(undefined);
+          setNotice(text.archiveTrashed);
+          return 'handled';
+        });
+      } },
+    ]);
   }
 
   function showMissing(names: Iterable<string>) {
@@ -695,6 +738,7 @@ export default function Library() {
         </Text>
         <Button title={text.cancel} onPress={() => { archiveJob.current?.abort(); cancelArchive(); }} />
       </View>}
+      {archiveDisposition && !loading && <Button title={text.archiveToTrash} onPress={requestArchiveTrash} />}
       {!notice && recoveryPending && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.renamePending}</Text>}
       {loading ? <ActivityIndicator /> : listing.status === 'complete' ? (
         <>

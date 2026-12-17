@@ -7,6 +7,7 @@ type SavedMove = {
   rootId: string;
   itemId: string;
   kind: string;
+  operationKind: 'move' | 'archive_retire';
   source: string;
   destination: string;
   fingerprint: string | null;
@@ -24,15 +25,16 @@ export async function runFileMove(
   files: FilePort,
 ): Promise<'blocked' | 'pending' | 'committed'> {
   const saved = await db.getFirstAsync<SavedMove>(
-    `SELECT operation.root_id AS rootId, task.item_id AS itemId, indexed.kind AS kind,
+    `SELECT operation.root_id AS rootId, task.item_id AS itemId, indexed.kind AS kind, operation.kind AS operationKind,
       task.source_locator AS source, task.destination_locator AS destination,
       task.expected_fingerprint AS fingerprint, task.state AS state
      FROM operation_items AS task JOIN operations AS operation ON task.operation_id = operation.id
      JOIN items AS indexed ON task.item_id = indexed.id AND indexed.root_id = operation.root_id
-     WHERE operation.id = ? AND task.id = ? AND operation.kind = 'move';`,
+     WHERE operation.id = ? AND task.id = ? AND operation.kind IN ('move', 'archive_retire');`,
     ids.operation, ids.item,
   );
   if (!saved?.fingerprint) return 'blocked';
+  if (saved.operationKind === 'archive_retire' && saved.kind !== 'archive') return 'blocked';
   if (saved.state === 'committed') return 'committed';
   const address = { source: saved.source, destination: saved.destination, fingerprint: saved.fingerprint };
   if (address.destination.startsWith(address.source + '/')) return 'blocked';
@@ -53,7 +55,7 @@ export async function runFileMove(
         const name = parts.pop();
         if (!name) return;
         let parentId: string | null = null;
-        if (parts.length) {
+        if (saved.operationKind === 'move' && parts.length) {
           const parent = await tx.getFirstAsync<{ id: string }>(
             "SELECT id FROM items WHERE root_id = ? AND relative_path = ? AND kind = 'folder' AND state = 'active';",
             saved.rootId, parts.join('/'),
@@ -61,7 +63,12 @@ export async function runFileMove(
           if (!parent) return;
           parentId = parent.id;
         }
-        const indexChange = await tx.runAsync(
+        const indexChange = saved.operationKind === 'archive_retire' ? await tx.runAsync(
+          `UPDATE items SET state = 'trashed'
+           WHERE id = ? AND root_id = ? AND relative_path = ? AND provider_id = ?
+             AND kind = 'archive' AND state = 'active';`,
+          saved.itemId, saved.rootId, address.source, address.fingerprint,
+        ) : await tx.runAsync(
           `UPDATE items SET parent_id = ?, name = ?, relative_path = ?
            WHERE id = ? AND root_id = ? AND relative_path = ? AND state = 'active'
              AND NOT EXISTS (

@@ -1,12 +1,12 @@
 import { archiveLeafName } from './archiveEntries.ts';
 
-type ArchiveSource = { path: string; fingerprint: string };
+export type ArchiveSource = { path: string; fingerprint: string };
 type ImportedSource = { destination: string; fingerprint: string };
 
 /** An archive already present in the managed folder may still be the user's only
  * original. Only an exact match to a committed, verified import is a managed copy.
  */
-export function importedArchiveCopies(sources: readonly ArchiveSource[], imports: readonly ImportedSource[]) {
+export function importedArchiveCopies<T extends ArchiveSource>(sources: readonly T[], imports: readonly ImportedSource[]) {
   const byDestination = new Map<string, Set<string>>();
   for (const entry of imports) {
     if (!entry.fingerprint) continue;

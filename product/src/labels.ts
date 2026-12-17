@@ -37,6 +37,9 @@ const strings = {
     archiveCancelled: '処理を中止しました。', compressProgress: (percent: number) => `圧縮中（${percent}%）`,
     extract: '解凍', extractFailed: '圧縮ファイルを解凍できませんでした。', extractProgress: (percent: number) => `解凍中（${percent}%）`,
     missingVolumes: '分割ファイルが不足しています。', encryptedArchive: 'パスワード付きの圧縮ファイルには対応していません。',
+    archiveToTrash: '取込済みアーカイブをごみ箱に移動',
+    archiveToTrashExplanation: '解凍して保存したファイルと取り込み元は保持します。',
+    archiveTrashed: '取込済みアーカイブをごみ箱に移しました。',
     importProgress: (file: number, count: number, percent: number) => `取り込み中 ${file}/${count}件（${percent}%）`,
     importResult: (saved: number, skipped: number, issues: number, cancelled: boolean) =>
       `${cancelled ? '取り込みを中止しました。' : ''}保存 ${saved}件、スキップ ${skipped}件、確認が必要 ${issues}件。`,
@@ -83,6 +86,9 @@ const strings = {
     archiveCancelled: 'Operation cancelled.', compressProgress: (percent: number) => `Compressing (${percent}%)`,
     extract: 'Extract', extractFailed: 'Could not extract the archive.', extractProgress: (percent: number) => `Extracting (${percent}%)`,
     missingVolumes: 'Archive volumes are missing.', encryptedArchive: 'Password-protected archives are unsupported.',
+    archiveToTrash: 'Move imported archives to Trash',
+    archiveToTrashExplanation: 'Extracted files and the original import sources will be kept.',
+    archiveTrashed: 'Imported archives moved to Trash.',
     importProgress: (file: number, count: number, percent: number) => `Importing ${file} of ${count} (${percent}%)`,
     importResult: (saved: number, skipped: number, issues: number, cancelled: boolean) =>
       `${cancelled ? 'Import cancelled. ' : ''}${saved} saved, ${skipped} skipped, ${issues} need attention.`,

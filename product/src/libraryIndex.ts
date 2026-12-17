@@ -12,7 +12,7 @@ export async function checkInterruptedMoves(db: SQLiteDatabase, rootId: string):
   const pending = await db.getAllAsync<{ operation: string; item: string }>(
     `SELECT operation.id AS operation, task.id AS item FROM operation_items AS task
      JOIN operations AS operation ON operation.id = task.operation_id
-     WHERE operation.root_id = ? AND operation.kind = 'move'
+     WHERE operation.root_id = ? AND operation.kind IN ('move', 'archive_retire')
         AND task.state IN ('running', 'destination_verified', 'source_removed', 'needs_recovery')
      ORDER BY operation.created_at, task."order";`,
     rootId,

@@ -12,7 +12,7 @@ type RootFilesModule = {
   pickImportPhotos: () => Promise<PickedFile[]>;
   stageImport: (rootId: string, token: string, staged: string) => Promise<StagedFile>;
   stageZip: (rootId: string, staged: string, inputs: readonly ZipInput[]) => Promise<StagedFile>;
-  stageZipExtraction: (rootId: string, source: string, identity: string, staged: string) => Promise<StagedFile>;
+  stageZipExtraction: (rootId: string, source: string, identity: string, staged: string, retainCopy: boolean) => Promise<StagedFile>;
   stageRarExtraction: (rootId: string, entries: readonly RarInput[], staged: string) => Promise<StagedFile>;
   rarHeaders: (rootId: string, entries: readonly RarInput[]) => Promise<Record<string, RarHeader>>;
   cancelArchive: () => void;
@@ -51,7 +51,7 @@ type StagedFile = { status: 'verified'; fingerprint: string; sha256: string; byt
   | { status: 'cancelled' | 'capacity' | 'unavailable' | 'encrypted' }
   | { status: 'missing'; names: string[] };
 export type ZipInput = { path: string; fingerprint: string; prefix: string };
-export type RarInput = { path: string; fingerprint: string };
+export type RarInput = { path: string; fingerprint: string; retain?: 'false' };
 type RarHeader = 'standalone' | 'first' | 'continuation' | 'unreadable';
 type ImportProgress = { id: string; copied: number; total: number };
 type ArchiveProgress = { completed: number; total: number };
@@ -72,8 +72,8 @@ export function stageZip(rootId: string, staged: string, inputs: readonly ZipInp
   return rootFiles?.stageZip?.(rootId, staged, inputs) ?? Promise.resolve({ status: 'unavailable' });
 }
 
-export function stageZipExtraction(rootId: string, source: string, identity: string, staged: string): Promise<StagedFile> {
-  return rootFiles?.stageZipExtraction?.(rootId, source, identity, staged) ?? Promise.resolve({ status: 'unavailable' });
+export function stageZipExtraction(rootId: string, source: string, identity: string, staged: string, retainCopy: boolean): Promise<StagedFile> {
+  return rootFiles?.stageZipExtraction?.(rootId, source, identity, staged, retainCopy) ?? Promise.resolve({ status: 'unavailable' });
 }
 
 export function stageRarExtraction(rootId: string, inputs: readonly RarInput[], staged: string): Promise<StagedFile> {

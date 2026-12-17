@@ -1,0 +1,90 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+import { importedArchiveCopies, type ArchiveSource } from './archiveRetention';
+import { readSetting, saveSetting } from './database';
+import type { MoveSelection } from './moveSelection';
+import { recordMovePlan } from './operationJournal';
+import { createFolder, moveExclusive, observeFile, readDirectory } from './rootFiles';
+import { runFileMove } from './runFileMove';
+
+type IndexedArchive = { id: string; source: ArchiveSource; selection: MoveSelection };
+
+async function randomId(db: SQLiteDatabase) {
+  const row = await db.getFirstAsync<{ id: string }>('SELECT lower(hex(randomblob(16))) AS id;');
+  if (!row) throw new Error('Archive operation identifier unavailable');
+  return row.id;
+}
+
+export async function activeImportedArchives(db: SQLiteDatabase, rootId: string, sources: readonly ArchiveSource[]) {
+  const results: IndexedArchive[] = [];
+  for (const source of sources) {
+    const matches = await db.getAllAsync<{ destination: string; fingerprint: string; id: string }>(
+      `SELECT item.relative_path AS destination, op.expected_fingerprint AS fingerprint, item.id
+       FROM operation_items AS op JOIN operations AS job ON job.id = op.operation_id
+       JOIN items AS item ON item.root_id = job.root_id AND item.provider_id = op.expected_fingerprint
+       WHERE job.root_id = ? AND job.kind = 'import' AND op.state = 'committed'
+         AND op.verified = 1 AND item.relative_path = ? AND op.expected_fingerprint = ?
+         AND item.state = 'active' AND item.kind = 'archive' AND item.provider_id = op.expected_fingerprint;`,
+      rootId, source.path, source.fingerprint,
+    );
+    if (!matches.length || !importedArchiveCopies([source], matches).length) continue;
+    const evidence = await observeFile(rootId, source.path);
+    if (evidence.state !== 'present' || evidence.fingerprint !== source.fingerprint) continue;
+    const path = source.path.split('/');
+    const name = path.pop();
+    if (name) results.push({ id: matches[0].id, source, selection: { rootId, path, name, expectedIdentity: source.fingerprint } });
+  }
+  return results;
+}
+
+function trashKey(rootId: string) { return 'archiveTrash:' + rootId; }
+
+async function ownedFolder(db: SQLiteDatabase, rootId: string) {
+  const value = await readSetting(db, trashKey(rootId));
+  if (typeof value !== 'string') return null;
+  const [name, identity] = value.split('|');
+  if (!/^\.tidyin-trash-[a-f0-9]{32}$/.test(name) || !identity?.startsWith('folder:')) return null;
+  return { name, identity };
+}
+
+export async function readPublicDirectory(db: SQLiteDatabase, path: readonly string[]) {
+  const listing = await readDirectory(path);
+  if (listing.status !== 'complete' || path.length) return listing;
+  const folder = await ownedFolder(db, listing.rootId);
+  if (!folder) return listing;
+  return { ...listing, entries: listing.entries.filter((entry) =>
+    entry.name !== folder.name || entry.stableIdentity !== folder.identity) };
+}
+
+export async function retireArchives(db: SQLiteDatabase, rootId: string, sources: readonly ArchiveSource[]) {
+  const copies = await activeImportedArchives(db, rootId, sources);
+  if (!copies.length || copies.length !== sources.length) return false;
+  let folder = await ownedFolder(db, rootId);
+  if (folder) {
+    const current = await observeFile(rootId, folder.name);
+    if (current.state !== 'present' || current.fingerprint !== folder.identity) return false;
+  } else {
+    const name = '.tidyin-trash-' + await randomId(db);
+    await createFolder(rootId, name);
+    const current = await observeFile(rootId, name);
+    if (current.state !== 'present' || !current.fingerprint?.startsWith('folder:')) return false;
+    folder = { name, identity: current.fingerprint };
+    await saveSetting(db, trashKey(rootId), name + '|' + current.fingerprint);
+  }
+  const owned = folder;
+  const operation = await randomId(db);
+  const items = await Promise.all(copies.map(async ({ id, source, selection }) => {
+    const task = await randomId(db);
+    return {
+      id: task, itemId: id, source: source.path,
+      destination: `${owned.name}/${task}-${selection.name}`, fingerprint: source.fingerprint,
+    };
+  }));
+  await recordMovePlan(db, { id: operation, rootId, items, now: Date.now(), kind: 'archive_retire' });
+  for (const item of items) {
+    const evidence = await observeFile(rootId, owned.name);
+    if (evidence.state !== 'present' || evidence.fingerprint !== owned.identity) return false;
+    if (await runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive }) !== 'committed') return false;
+  }
+  return true;
+}

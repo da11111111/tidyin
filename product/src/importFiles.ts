@@ -48,10 +48,10 @@ export function createZipFile(
 
 export function extractZipFile(
   db: SQLiteDatabase, rootId: string, folder: readonly string[], name: string,
-  source: string, identity: string, signal: AbortSignal,
+  source: string, identity: string, signal: AbortSignal, retainCopy = true,
 ) {
   return saveStagedFile(db, rootId, folder, name, source, signal, {
-    kind: 'extract_zip', stage: (path) => stageZipExtraction(rootId, source, identity, path),
+    kind: 'extract_zip', stage: (path) => stageZipExtraction(rootId, source, identity, path, retainCopy),
   });
 }
 

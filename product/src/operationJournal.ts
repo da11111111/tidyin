@@ -12,7 +12,7 @@ type MoveItem = {
 
 export async function recordMovePlan(
   db: JournalDatabase,
-  plan: { id: string; rootId: string; items: readonly MoveItem[]; now: number },
+  plan: { id: string; rootId: string; items: readonly MoveItem[]; now: number; kind?: 'move' | 'archive_retire' },
 ): Promise<void> {
   if (plan.items.length === 0) throw new Error('A file operation requires at least one item');
   await db.withExclusiveTransactionAsync(async (tx) => {
@@ -22,8 +22,8 @@ export async function recordMovePlan(
     if (!root) throw new Error('The operation root is unavailable');
     await tx.runAsync(
       `INSERT INTO operations (id, root_id, kind, state, created_at, updated_at)
-       VALUES (?, ?, 'move', 'planned', ?, ?);`,
-      plan.id, plan.rootId, plan.now, plan.now,
+       VALUES (?, ?, ?, 'planned', ?, ?);`,
+      plan.id, plan.rootId, plan.kind ?? 'move', plan.now, plan.now,
     );
     for (const [index, item] of plan.items.entries()) {
       if (!item.source || !item.destination || item.source === item.destination) {

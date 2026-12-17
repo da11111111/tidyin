@@ -298,8 +298,8 @@ public final class TidyinFilesModule: Module {
             self.stageZip(scope: scope, temporary: temporary, entries: entries)
         }.runOnQueue(importQueue)
         AsyncFunction("stageZipExtraction") {
-            (scope: String, source: String, fingerprint: String, temporary: String) -> [String: Any] in
-            self.stageZipExtraction(scope: scope, source: source, fingerprint: fingerprint, temporary: temporary)
+            (scope: String, source: String, fingerprint: String, temporary: String, retainCopy: Bool) -> [String: Any] in
+            self.stageZipExtraction(scope: scope, source: source, fingerprint: fingerprint, temporary: temporary, retainCopy: retainCopy)
         }.runOnQueue(importQueue)
         AsyncFunction("rarHeaders") { (scope: String, candidates: [[String: String]]) -> [String: String] in
             (try? self.bookmark.withSelectedRoot(matching: scope) { root in
@@ -597,15 +597,17 @@ public final class TidyinFilesModule: Module {
     }
 
     private func stageZipExtraction(scope: String, source: String, fingerprint: String,
-                                    temporary: String) -> [String: Any] {
+                                    temporary: String, retainCopy: Bool) -> [String: Any] {
         stageExtraction(scope: scope, temporary: temporary) { root, staged, check, progress in
             let archive = try RelativeFileAddress(source)
             guard archive.name.lowercased().hasSuffix(".zip") else { throw ZipExtraction.Failure.invalidArchive }
             try withArchiveSource(root: root, address: archive, fingerprint: fingerprint) { url in
                 try ZipExtraction.read(zip: url, staging: staged.url(in: root), checkCancellation: check, progress: progress)
-                let retained = try RelativeFileAddress((staged.segments + [archive.name]).joined(separator: "/"))
-                _ = try VerifiedFileCopy.stage(source: url, root: root, temporary: retained,
-                                               checkCancellation: check, progress: { _, _ in })
+                if retainCopy {
+                    let retained = try RelativeFileAddress((staged.segments + [archive.name]).joined(separator: "/"))
+                    _ = try VerifiedFileCopy.stage(source: url, root: root, temporary: retained,
+                                                   checkCancellation: check, progress: { _, _ in })
+                }
             }
         }
     }
@@ -617,7 +619,7 @@ public final class TidyinFilesModule: Module {
             let scratch = files.temporaryDirectory.appendingPathComponent("tidyin-rar-" + UUID().uuidString, isDirectory: true)
             try files.createDirectory(at: scratch, withIntermediateDirectories: false)
             defer { try? files.removeItem(at: scratch) }
-            var volumes: [RelativeFileAddress] = []
+            var volumes: [(address: RelativeFileAddress, retain: Bool)] = []
             for entry in entries {
                 try check()
                 guard let path = entry["path"], let fingerprint = entry["fingerprint"] else {
@@ -630,11 +632,11 @@ public final class TidyinFilesModule: Module {
                     _ = try VerifiedFileCopy.stage(source: url, root: scratch, temporary: target,
                                                    checkCancellation: check, progress: { _, _ in })
                 }
-                volumes.append(target)
+                volumes.append((target, entry["retain"] != "false"))
             }
             guard let first = volumes.first else { throw RarExtraction.Failure.invalidArchive }
-            try RarExtraction.read(first: first.url(in: scratch), staging: destination, checkCancellation: check, progress: progress)
-            for volume in volumes {
+            try RarExtraction.read(first: first.address.url(in: scratch), staging: destination, checkCancellation: check, progress: progress)
+            for (volume, retain) in volumes where retain {
                 try check()
                 let target = volume.url(in: destination)
                 guard !files.fileExists(atPath: target.path) else { throw ArchiveOutput.Failure.invalidEntry }
