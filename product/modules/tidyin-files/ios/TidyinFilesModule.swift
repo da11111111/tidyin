@@ -720,8 +720,10 @@ public final class TidyinFilesModule: Module {
         } catch is CancellationError {
             return ["status": "cancelled"]
         } catch RarExtraction.Failure.missing(let name) {
+            NSLog("[tidyin-rar-diag] stage missing volume")
             return ["status": "missing", "names": [name]]
         } catch RarExtraction.Failure.encrypted {
+            NSLog("[tidyin-rar-diag] stage encrypted")
             return ["status": "encrypted"]
         } catch RarExtraction.Failure.insufficientCapacity {
             return ["status": "capacity"]
@@ -730,6 +732,8 @@ public final class TidyinFilesModule: Module {
         } catch FileCopyError.insufficientCapacity {
             return ["status": "capacity"]
         } catch {
+            NSLog("[tidyin-rar-diag] stage exception type=%@", String(reflecting: type(of: error)))
+            if let rar = error as? RarExtraction.Failure { NSLog("[tidyin-rar-diag] rar failure=%@", String(describing: rar)) }
             return ["status": "unavailable"]
         }
     }

@@ -24,6 +24,7 @@ enum RarExtraction {
             var flags: UInt32 = 0
             var error: UInt32 = 0
             guard let reader = source.path.withCString({ tidyin_rar_open($0, &flags, &error) }) else {
+                NSLog("[tidyin-rar-diag] open failed code=%u", error)
                 if error == 22 || error == 24 { throw Failure.encrypted }
                 throw Failure.invalidArchive
             }
@@ -33,6 +34,7 @@ enum RarExtraction {
             }
             handle = reader
             self.flags = flags
+            NSLog("[tidyin-rar-diag] open flags=%u", flags)
         }
 
         deinit { tidyin_rar_close(handle) }
@@ -43,6 +45,7 @@ enum RarExtraction {
             var flags: UInt32 = 0
             var redirect = false
             let code = tidyin_rar_next(handle, &name, &size, &flags, &redirect)
+            NSLog("[tidyin-rar-diag] next code=%d flags=%u", code, flags)
             if code == 10, tidyin_rar_missing_volume(handle) == nil { return nil }
             try check(code)
             if flags & 0x04 != 0 { throw Failure.encrypted }
@@ -52,7 +55,7 @@ enum RarExtraction {
             return Entry(name: path.replacingOccurrences(of: "\\", with: "/"), size: size, directory: flags & 0x20 != 0)
         }
 
-        func skip() throws { try check(tidyin_rar_skip(handle)) }
+        func skip() throws { let code = tidyin_rar_skip(handle); NSLog("[tidyin-rar-diag] skip code=%d", code); try check(code) }
 
         func decode(_ sink: (Data) throws -> Void) throws {
             try withoutActuallyEscaping(sink) { synchronousSink in
@@ -69,6 +72,7 @@ enum RarExtraction {
                         return false
                     }
                 }, pointer)
+                NSLog("[tidyin-rar-diag] decode code=%d", status)
                 if let failure = handler.failure { throw failure }
                 try check(status)
             }
