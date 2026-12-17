@@ -311,7 +311,7 @@ public final class TidyinFilesModule: Module {
             self.stageZipExtraction(scope: scope, source: source, fingerprint: fingerprint, temporary: temporary, retainCopy: retainCopy)
         }.runOnQueue(importQueue)
         AsyncFunction("rarHeaders") { (scope: String, candidates: [[String: String]]) -> [String: String] in
-            (try? self.bookmark.withSelectedRoot(matching: scope) { root in
+            do { return try self.bookmark.withSelectedRoot(matching: scope) { root in
                 var headers: [String: String] = [:]
                 for candidate in candidates {
                     guard let path = candidate["path"], let expected = candidate["fingerprint"],
@@ -325,9 +325,13 @@ public final class TidyinFilesModule: Module {
                             headers[path] = RarExtraction.header(coordinated)
                         }
                     }
+                    if let error { tidyinDiagnostic("rarHeaders", "coordinate", error) }
                 }
                 return headers
-            }) ?? [:]
+            } } catch {
+                tidyinDiagnostic("rarHeaders", "access", error)
+                return [:]
+            }
         }.runOnQueue(importQueue)
 
         AsyncFunction("stageRarExtraction") {
@@ -422,23 +426,36 @@ public final class TidyinFilesModule: Module {
         Function("cancelImport") { self.importSources.cancel() }
         Function("releaseImportSources") { self.importSources.release() }
         AsyncFunction("removeImportedOriginal") { (scope: String, token: String, path: String, identity: String, digest: String) -> Bool in
-            (try? self.bookmark.withSelectedRoot(matching: scope) {
-                try self.importSources.removeOriginal(id: token, root: $0, destination: RelativeFileAddress(path),
-                                                      identity: identity, digest: digest)
-            }) ?? false
+            do {
+                return try self.bookmark.withSelectedRoot(matching: scope) {
+                    try self.importSources.removeOriginal(id: token, root: $0, destination: RelativeFileAddress(path),
+                                                          identity: identity, digest: digest)
+                }
+            } catch {
+                tidyinDiagnostic("removeImportedOriginal", "verifyOrRemove", error)
+                return false
+            }
         }.runOnQueue(importQueue)
         AsyncFunction("sameImportedBytes") {
-            (scope: String, staged: String, fingerprint: String, candidate: String, candidateIdentity: String) -> Bool in
-            (try? self.bookmark.withSelectedRoot(matching: scope) {
+                (scope: String, staged: String, fingerprint: String, candidate: String, candidateIdentity: String) throws -> Bool in
+            do { return try self.bookmark.withSelectedRoot(matching: scope) {
                 try VerifiedFileCopy.identical(root: $0, first: RelativeFileAddress(staged),
                                                second: RelativeFileAddress(candidate),
                                                firstIdentity: fingerprint, secondIdentity: candidateIdentity)
-            }) ?? false
+            } } catch {
+                tidyinDiagnostic("sameImportedBytes", "compare", error)
+                throw error
+            }
         }.runOnQueue(importQueue)
         AsyncFunction("discardStagedImport") { (scope: String, staged: String, fingerprint: String) -> Bool in
-            (try? self.bookmark.withSelectedRoot(matching: scope) {
-                try VerifiedFileCopy.discard(root: $0, staged: RelativeFileAddress(staged), identity: fingerprint)
-            }) ?? false
+            do {
+                return try self.bookmark.withSelectedRoot(matching: scope) {
+                    try VerifiedFileCopy.discard(root: $0, staged: RelativeFileAddress(staged), identity: fingerprint)
+                }
+            } catch {
+                tidyinDiagnostic("discardStagedImport", "remove", error)
+                return false
+            }
         }.runOnQueue(importQueue)
         AsyncFunction("stageImport") { (scope: String, token: String, temporary: String, promise: Promise) in
             if let (provider, type) = self.importSources.photo(token) {
@@ -461,7 +478,8 @@ public final class TidyinFilesModule: Module {
         }
 
         AsyncFunction("activeRootId") { () -> String? in
-            try? self.bookmark.activeRootID()
+            do { return try self.bookmark.activeRootID() }
+            catch { tidyinDiagnostic("activeRootId", "read", error); return nil }
         }
 
         AsyncFunction("openMedia") {

@@ -94,7 +94,8 @@ export function watchArchiveProgress(listener: (event: ArchiveProgress) => void)
 }
 
 export function sameImportedBytes(rootId: string, staged: string, fingerprint: string, candidate: string, candidateId: string) {
-  return rootFiles?.sameImportedBytes?.(rootId, staged, fingerprint, candidate, candidateId) ?? Promise.resolve(false);
+  return rootFiles?.sameImportedBytes?.(rootId, staged, fingerprint, candidate, candidateId)
+    ?? Promise.reject(new Error('The native file module is unavailable'));
 }
 
 export function discardStagedImport(rootId: string, staged: string, fingerprint: string) {

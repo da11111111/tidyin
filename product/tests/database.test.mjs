@@ -297,8 +297,8 @@ test('records import staging and evidence before allowing a committed result', a
   assert.equal(task.destination, 'album/original.jpg');
   assert.equal(await recordCheckedImport(db, task.item, 'fingerprint'), true);
   sqlite.prepare("UPDATE operation_items SET state = 'publishing' WHERE id = ?").run(task.item);
-  await finishFileImport(db, task.operation, task.item, 'committed');
-  await finishFileImport(db, task.operation, task.item, 'needs_recovery');
+  assert.equal(await finishFileImport(db, task.operation, task.item, 'committed'), true);
+  assert.equal(await finishFileImport(db, task.operation, task.item, 'needs_recovery'), false);
   const row = sqlite.prepare('SELECT state, expected_fingerprint FROM operation_items WHERE id = ?').get(task.item);
   assert.equal(row.state, 'committed');
   assert.equal(row.expected_fingerprint, 'fingerprint');

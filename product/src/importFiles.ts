@@ -25,7 +25,7 @@ export async function reconcileImports(db: SQLiteDatabase, rootId: string) {
       inspect: (path) => observeFile(rootId, path),
       markPublishing: async () => false,
       publish: async () => {},
-      commit: async () => { await finishFileImport(db, row.operation, row.item, 'committed'); return true; },
+      commit: () => finishFileImport(db, row.operation, row.item, 'committed'),
     }, row, false);
   }
 }
@@ -135,7 +135,7 @@ async function saveStagedFile(
       publish: (address) => moveExclusive(rootId, {
         destination: address.destination, source: address.staged, fingerprint: address.fingerprint,
       }),
-      commit: async () => { await finish('committed'); return true; },
+      commit: () => finish('committed'),
     }, { ...task, fingerprint: staged.fingerprint }, true);
     if (result === 'committed') {
       operation.batch?.push({ path: task.destination, identity: staged.fingerprint, bytes: staged.bytes,
