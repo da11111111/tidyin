@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { archiveLeafName } from './archiveEntries.ts';
+import type { StageFailure } from './operationFailures.ts';
 
 export async function startFileImport(
   db: SQLiteDatabase, rootId: string, folder: readonly string[], name: string, sourceToken: string,
@@ -44,12 +45,12 @@ export async function recordCheckedImport(
 }
 
 export async function finishFileImport(db: SQLiteDatabase, operation: string, item: string,
-  state: 'committed' | 'failed' | 'cancelled' | 'needs_recovery' | 'skipped') {
+  state: 'committed' | 'failed' | 'cancelled' | 'needs_recovery' | 'skipped', failure?: StageFailure | 'missing') {
   await db.withExclusiveTransactionAsync(async (tx) => {
     const change = await tx.runAsync(
-      `UPDATE operation_items SET state = ? WHERE id = ? AND operation_id = ? AND state <> 'committed'
+      `UPDATE operation_items SET state = ?, error_code = ? WHERE id = ? AND operation_id = ? AND state <> 'committed'
        AND (? <> 'committed' OR (verified = 1 AND state IN ('publishing', 'needs_recovery')));`,
-      state, item, operation, state,
+      state, failure ?? null, item, operation, state,
     );
     if (change.changes !== 1) return;
     await tx.runAsync(

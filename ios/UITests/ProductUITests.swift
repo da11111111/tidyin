@@ -59,6 +59,22 @@ final class ProductUITests: XCTestCase {
         waitFor("library.folder.tidyin-archives", in: app)
     }
 
+    func testInvalidArchiveShowsSpecificFailureAndKeepsSource() {
+        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
+        app.launch()
+        tap("library.folder.tidyin-archives", in: app)
+        tap("library.actions.tidyin-invalid.zip", in: app)
+        let extract = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Extract", "解凍")).firstMatch
+        XCTAssertTrue(extract.waitForExistence(timeout: 10))
+        extract.tap()
+        let notice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@",
+                                                          "The archive could not be read", "圧縮ファイルを読み取れません")).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 20))
+        waitFor("library.item.tidyin-invalid.zip", in: app)
+        XCTAssertFalse(element("library.folder.tidyin-invalid", in: app).exists)
+    }
+
     func testFourTabsAndThemePersistsAcrossLaunches() {
         let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
         app.launch()

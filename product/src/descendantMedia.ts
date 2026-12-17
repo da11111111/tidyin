@@ -1,4 +1,5 @@
 import { listVisible, type ListingOrder } from './libraryOrder.ts';
+import { reportException } from './diagnostics.ts';
 import type { DirectoryListing } from './rootFiles';
 import type { ScannedEntry } from './scanPlan';
 
@@ -18,7 +19,10 @@ export async function* descendantMedia(
   const pending: VisibleMedia[] = [];
   const stack: Frame[] = [];
   async function enter(parentPath: readonly string[]): Promise<boolean> {
-    const listing = await readDirectory(parentPath).catch((): DirectoryListing => ({ status: 'incomplete' }));
+    const listing = await readDirectory(parentPath).catch((error): DirectoryListing => {
+      reportException('descendantMedia', 'readDirectory', error);
+      return { status: 'incomplete' };
+    });
     if (signal.aborted) return false;
     if (listing.status === 'complete' && listing.rootId !== scope.rootId) {
       throw new Error('The selected folder changed during the scan');

@@ -304,6 +304,24 @@ test('records import staging and evidence before allowing a committed result', a
   assert.equal(row.expected_fingerprint, 'fingerprint');
 });
 
+test('preserves a specific import failure in the journal until recovery succeeds', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+               VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);`);
+  const task = await startFileImport(db, 'root', [], 'source.jpg', 'token');
+  await recordCheckedImport(db, task.item, 'fingerprint');
+  await finishFileImport(db, task.operation, task.item, 'needs_recovery', 'verification_failed');
+  let row = sqlite.prepare('SELECT state, error_code FROM operation_items WHERE id = ?').get(task.item);
+  assert.equal(row.state, 'needs_recovery');
+  assert.equal(row.error_code, 'verification_failed');
+  sqlite.prepare("UPDATE operation_items SET state = 'publishing', verified = 1 WHERE id = ?").run(task.item);
+  await finishFileImport(db, task.operation, task.item, 'committed');
+  row = sqlite.prepare('SELECT state, error_code FROM operation_items WHERE id = ?').get(task.item);
+  assert.equal(row.state, 'committed');
+  assert.equal(row.error_code, null);
+});
+
 test('retiring an imported archive preserves its identity and original location in the journal', async (t) => {
   const { db, sqlite } = openFixture(t);
   await migrate(db);

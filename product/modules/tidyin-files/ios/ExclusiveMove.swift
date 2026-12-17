@@ -7,6 +7,10 @@ enum ExclusiveMoveError: Error {
     case unavailable
 }
 
+func fileSystemError(_ code: Int32 = errno) -> POSIXError {
+    POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+}
+
 struct RelativeFileAddress {
     let segments: [String]
 
@@ -27,11 +31,12 @@ struct RelativeFileAddress {
     func openParent(in root: URL) throws -> Int32 {
         let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
         var directory = open(root.path, flags)
-        guard directory >= 0 else { throw ExclusiveMoveError.unavailable }
+        guard directory >= 0 else { throw fileSystemError() }
         for segment in segments.dropLast() {
             let next = openat(directory, segment, flags)
+            let failure = next < 0 ? fileSystemError() : nil
             close(directory)
-            guard next >= 0 else { throw ExclusiveMoveError.unavailable }
+            if let failure { throw failure }
             directory = next
         }
         return directory
@@ -92,14 +97,20 @@ enum ExclusiveMove {
     static func createFolder(root: URL, address: RelativeFileAddress) throws {
         let parent = address.url(in: root).deletingLastPathComponent()
         var error: NSError?
-        var created = false
+        var result: Result<Void, Error>?
         NSFileCoordinator().coordinate(writingItemAt: parent, options: [], error: &error) { coordinated in
-            guard coordinated.resolvingSymlinksInPath().standardizedFileURL == parent.resolvingSymlinksInPath().standardizedFileURL,
-                  let fd = try? address.openParent(in: root) else { return }
-            defer { close(fd) }
-            created = mkdirat(fd, address.name, mode_t(0o700)) == 0
+            result = Result {
+                guard coordinated.resolvingSymlinksInPath().standardizedFileURL == parent.resolvingSymlinksInPath().standardizedFileURL else {
+                    throw ExclusiveMoveError.unavailable
+                }
+                let fd = try address.openParent(in: root)
+                defer { close(fd) }
+                guard mkdirat(fd, address.name, mode_t(0o700)) == 0 else { throw fileSystemError() }
+            }
         }
-        guard error == nil, created else { throw ExclusiveMoveError.unavailable }
+        if let error { throw error }
+        guard let result else { throw ExclusiveMoveError.unavailable }
+        try result.get()
     }
 
     static func move(root: URL, source: RelativeFileAddress,
@@ -133,8 +144,7 @@ enum ExclusiveMove {
                     throw ExclusiveMoveError.unavailable
                 }
                 guard renameatx_np(from, source.name, to, destination.name, UInt32(RENAME_EXCL)) == 0 else {
-                    // Unsupported or cross-volume moves are left for a separately verified copy workflow.
-                    throw ExclusiveMoveError.unavailable
+                    throw fileSystemError()
                 }
                 coordinator.item(at: coordinatedSource, didMoveTo: coordinatedDestination)
                 moved = true
@@ -143,6 +153,7 @@ enum ExclusiveMove {
             }
         }
         if let moveError { throw moveError }
-        guard coordinationError == nil, moved else { throw ExclusiveMoveError.unavailable }
+        if let coordinationError { throw coordinationError }
+        guard moved else { throw ExclusiveMoveError.unavailable }
     }
 }

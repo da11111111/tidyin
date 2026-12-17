@@ -1,5 +1,6 @@
 import type { DirectoryListing } from './rootFiles';
 import type { ScannedEntry } from './scanPlan';
+import { reportException } from './diagnostics.ts';
 
 export type LibraryMatch = ScannedEntry & { parentPath: readonly string[] };
 
@@ -19,7 +20,10 @@ export async function searchLibrary(
   let partial = false;
   while (remaining.length && !signal.aborted) {
     const path = remaining.pop()!;
-    const listing = await read(path).catch((): DirectoryListing => ({ status: 'incomplete' }));
+    const listing = await read(path).catch((error): DirectoryListing => {
+      reportException('searchLibrary', 'readDirectory', error);
+      return { status: 'incomplete' };
+    });
     if (signal.aborted) break;
     if (listing.status === 'complete' && listing.rootId !== rootId) {
       // Never return results from a previous selection after a root switch.

@@ -1,3 +1,4 @@
+import { reportException } from '../src/diagnostics.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from 'expo-router/react-navigation';
 import { useLocales } from 'expo-localization';
@@ -14,6 +15,7 @@ import { readSetting, saveSetting } from '../src/database';
 import { addIndexedDates, checkInterruptedMoves, createIndexedFolder, indexListing, moveIndexedFiles } from '../src/libraryIndex';
 import { descendantMedia, type VisibleMedia } from '../src/descendantMedia';
 import { useLabels } from '../src/labels';
+import { canRetryImport, failureMessageKey } from '../src/operationFailures';
 import { filterVisible, listVisible, type ListingOrder, type SortField } from '../src/libraryOrder';
 import { favoriteIndexedEntry, resetAlbumCover, saveAlbumCover } from '../src/mediaIndex';
 import { openLibraryMedia, type LibraryMedia } from '../src/openLibraryMedia';
@@ -33,12 +35,12 @@ async function readAndIndex(db: SQLiteDatabase, path: readonly string[], expecte
   if (expectedRoot && listing.status === 'complete' && listing.rootId !== expectedRoot) {
     return { listing, indexed: false, recoveryPending: false };
   }
-  if (listing.status === 'complete') await reconcileImports(db, listing.rootId).catch(() => {});
+  if (listing.status === 'complete') await reconcileImports(db, listing.rootId).catch((error) => { reportException('index', 'reconcileImports', error);});
   const recoveryPending = listing.status === 'complete'
-    && !await checkInterruptedMoves(db, listing.rootId).catch(() => false);
+    && !await checkInterruptedMoves(db, listing.rootId).catch((error) => { reportException('index', 'checkInterruptedMoves', error); return false; });
   const indexed = listing.status === 'complete' && !recoveryPending
-    && await indexListing(db, listing, path).catch(() => false);
-  if (indexed && listing.status === 'complete') listing = await addIndexedDates(db, listing, path).catch(() => listing);
+    && await indexListing(db, listing, path).catch((error) => { reportException('index', 'indexListing', error); return false; });
+  if (indexed && listing.status === 'complete') listing = await addIndexedDates(db, listing, path).catch((error) => { reportException('index', 'addIndexedDates', error); return listing; });
   return { listing, indexed, recoveryPending };
 }
 
@@ -97,7 +99,7 @@ export default function Library() {
     void readSetting(db, 'libraryColumns').then((value) => {
       const saved = layoutChoices.find((choice) => choice === value);
       if (active && saved) setColumns(saved);
-    }).catch(() => {});
+    }).catch((error) => { reportException('index', 'readLayout', error);});
     return () => { active = false; };
   }, [db]);
 
@@ -108,7 +110,7 @@ export default function Library() {
     }, (choice) => {
       const next = layoutChoices[choice];
       if (!next) return;
-      void saveSetting(db, 'libraryColumns', next).then(() => setColumns(next)).catch(() => setNotice(text.saveError));
+      void saveSetting(db, 'libraryColumns', next).then(() => setColumns(next)).catch((error) => { reportException('index', 'saveLayout', error); return setNotice(text.saveError); });
     });
   }
 
@@ -131,6 +133,7 @@ export default function Library() {
       let saved = 0;
       let skipped = 0;
       let issues = 0;
+      const reasons = new Set<NonNullable<ReturnType<typeof failureMessageKey>>>();
       const batch: ImportedCopy[] = [];
       for (const [index, file] of selectedFiles.entries()) {
         if (controller.signal.aborted) break;
@@ -146,7 +149,9 @@ export default function Library() {
         else if (result === 'skipped' || result === 'duplicate') skipped++;
         else if (result !== 'cancelled') {
           issues++;
-          if (result === 'capacity' || result === 'unavailable' || result === 'failed') retryable.push(file);
+          const reason = failureMessageKey(result);
+          if (reason) reasons.add(reason);
+          if (canRetryImport(result)) retryable.push(file);
         }
       }
       if (selectedFiles.length) {
@@ -154,10 +159,10 @@ export default function Library() {
         setListing(refreshed.listing);
         setIndexed(refreshed.indexed);
         setRecoveryPending(refreshed.recoveryPending);
-        setNotice(text.importResult(saved, skipped, issues, controller.signal.aborted));
+        setNotice([text.importResult(saved, skipped, issues, controller.signal.aborted), ...[...reasons].map((key) => text[key])].join('\n'));
       }
       if (fromFiles && !controller.signal.aborted && batch.length) setKeepSource(batch);
-    } catch {
+    } catch (error) { reportException('index', 'import', error);
       setNotice(text.importError);
     } finally {
       subscription?.remove();
@@ -211,7 +216,7 @@ export default function Library() {
       setListing(next.listing);
       setIndexed(next.indexed);
       setRecoveryPending(next.recoveryPending);
-    } catch {
+    } catch (error) { reportException('index', 'refresh', error);
       if (selecting) setSelectionFailed(true);
       else {
         setIndexed(false);
@@ -268,7 +273,7 @@ export default function Library() {
           partial ||= batch.partial;
           publish(false);
         }
-      } catch {
+      } catch (error) { reportException('index', 'expand', error);
         entries = [];
         editable.clear();
         partial = true;
@@ -301,7 +306,7 @@ export default function Library() {
           if (partial) setNotice(text.searchPartial);
         }
       })
-      .catch(() => { setNotice(text.folderUnavailable); })
+      .catch((error) => { reportException('index', 'search', error); setNotice(text.folderUnavailable); })
       .finally(() => {
         search.current = null;
         inFlight.current = false;
@@ -477,9 +482,9 @@ export default function Library() {
         const outcome = await work(controller.signal);
         if (outcome === 'committed') return 'committed';
         if (outcome === 'pending') return 'pending';
+        const reason = failureMessageKey(outcome);
         setNotice(outcome === 'cancelled' ? text.archiveCancelled
-          : outcome === 'missing' ? text.missingVolumes
-            : outcome === 'encrypted' ? text.encryptedArchive : mode === 'compress' ? text.archiveFailed : text.extractFailed);
+          : reason ? text[reason] : mode === 'compress' ? text.archiveFailed : text.extractFailed);
         return 'handled';
       } finally {
         progress?.remove();
@@ -511,7 +516,7 @@ export default function Library() {
           setIndexed(refreshed.indexed);
           setRecoveryPending(refreshed.recoveryPending);
         }
-      } catch {
+      } catch (error) { reportException('index', 'moveOrRename', error);
         setNotice(text.renamePending);
         setIndexed(false);
         setMoving(null);
@@ -592,7 +597,7 @@ export default function Library() {
       if (!target) return;
       void favoriteIndexedEntry(db, target.rootId, selectionPath(target), target.expectedIdentity, Date.now())
         .then((saved) => setNotice(saved ? text.favoriteAdded : text.renameBlocked))
-        .catch(() => setNotice(text.saveError));
+        .catch((error) => { reportException('index', 'favorite', error); return setNotice(text.saveError); });
     };
     const setCover = (frameMs: number | null) => {
       const target = selection(item);
@@ -602,7 +607,7 @@ export default function Library() {
         const saved = jpeg && await saveAlbumCover(db, target.rootId, address, target.expectedIdentity, jpeg, frameMs);
         if (saved) setCoverRevision((revision) => revision + 1);
         setNotice(saved ? text.coverSaved : text.mediaUnavailable);
-      })().catch(() => setNotice(text.saveError));
+      })().catch((error) => { reportException('index', 'saveCover', error); return setNotice(text.saveError); });
     };
     const editCover = () => {
       if (mediaKind !== 'video') { setCover(null); return; }
@@ -632,7 +637,7 @@ export default function Library() {
         ...(folder ? [{ title: text.resetCover, run: () => {
           const target = selection(item);
           if (target) void resetAlbumCover(db, target.rootId, address, target.expectedIdentity)
-            .then(() => setCoverRevision((revision) => revision + 1)).catch(() => setNotice(text.saveError));
+            .then(() => setCoverRevision((revision) => revision + 1)).catch((error) => { reportException('index', 'resetCover', error); return setNotice(text.saveError); });
         } }] : []),
       ];
       ActionSheetIOS.showActionSheetWithOptions({
@@ -671,7 +676,7 @@ export default function Library() {
           },
         }, playlist).then((opened) => {
           if (!opened) setNotice(text.mediaUnavailable);
-        }).catch(() => setNotice(text.mediaUnavailable)).finally(() => {
+        }).catch((error) => { reportException('index', 'playback', error); return setNotice(text.mediaUnavailable); }).finally(() => {
           inFlight.current = false;
           setLoading(false);
         });

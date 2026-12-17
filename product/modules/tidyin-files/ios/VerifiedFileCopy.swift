@@ -135,12 +135,11 @@ enum VerifiedFileCopy {
     ) throws -> VerifiedCopy {
         try checkCancellation()
         let inputFD = open(source.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard inputFD >= 0 else { throw FileCopyError.unsafeFile }
+        guard inputFD >= 0 else { throw fileSystemError() }
         let input = FileHandle(fileDescriptor: inputFD, closeOnDealloc: true)
         var original = stat()
-        guard fstat(inputFD, &original) == 0, isRegular(original), original.st_size >= 0 else {
-            throw FileCopyError.unsafeFile
-        }
+        guard fstat(inputFD, &original) == 0 else { throw fileSystemError() }
+        guard isRegular(original), original.st_size >= 0 else { throw FileCopyError.unsafeFile }
         let size = UInt64(original.st_size)
 
         let parent = try temporary.openParent(in: root)
@@ -154,14 +153,14 @@ enum VerifiedFileCopy {
         guard outputFD >= 0 else {
             if errno == EEXIST { throw FileCopyError.conflictingDestination }
             if errno == ENOSPC { throw FileCopyError.insufficientCapacity }
-            throw FileCopyError.unsafeFile
+            throw fileSystemError()
         }
         let output = FileHandle(fileDescriptor: outputFD, closeOnDealloc: true)
         var committed = false
         defer {
             if !committed { removeOwnedFile(parent: parent, name: temporary.name, descriptor: outputFD) }
-            try? output.close()
-            try? input.close()
+            tidyinCleanup("import", "closeOutput") { try output.close() }
+            tidyinCleanup("import", "closeInput") { try input.close() }
         }
 
         var sourceDigest = SHA256()
