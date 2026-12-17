@@ -7,6 +7,7 @@ export type MediaRow = {
   kind: 'folder' | 'photo' | 'video';
   name: string;
   relative_path: string;
+  provider_id: string | null;
 };
 
 export async function setFavorite(
@@ -32,7 +33,7 @@ export async function setFavorite(
 
 export function getFavorites(db: MediaDatabase, rootId: string, limit: number, offset = 0): Promise<MediaRow[]> {
   return db.getAllAsync<MediaRow>(
-    `SELECT item.id, item.kind, item.name, item.relative_path FROM favorites AS favorite
+    `SELECT item.id, item.kind, item.name, item.relative_path, item.provider_id FROM favorites AS favorite
      JOIN items AS item ON item.id = favorite.item_id
      WHERE item.root_id = ? AND item.state = 'active'
      ORDER BY favorite.created_at DESC, item.id LIMIT ? OFFSET ?;`,
@@ -85,11 +86,19 @@ export async function savePlayback(
 
 export function getPlaybackHistory(db: MediaDatabase, rootId: string, limit: number, offset = 0): Promise<HistoryRow[]> {
   return db.getAllAsync<HistoryRow>(
-    `SELECT item.id, item.kind, item.name, item.relative_path, history.position_ms, history.duration_ms,
+    `SELECT item.id, item.kind, item.name, item.relative_path, item.provider_id, history.position_ms, history.duration_ms,
             history.last_played_at, history.completed
      FROM playback_histories AS history JOIN items AS item ON item.id = history.item_id
      WHERE item.root_id = ? AND item.state = 'active'
      ORDER BY history.last_played_at DESC, item.id LIMIT ? OFFSET ?;`,
     rootId, limit, offset,
+  );
+}
+
+export async function clearPlayback(db: MediaDatabase, rootId: string, itemId: string | null = null): Promise<void> {
+  await db.runAsync(
+    `DELETE FROM playback_histories
+       WHERE item_id IN (SELECT id FROM items WHERE root_id = ? AND (? IS NULL OR id = ?));`,
+    rootId, itemId, itemId,
   );
 }

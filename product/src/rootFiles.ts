@@ -14,7 +14,14 @@ type RootFilesModule = {
   observeFile: (rootId: string, path: string) => Promise<FileObservation>;
   moveExclusive: (rootId: string, source: string, destination: string, fingerprint: string) => Promise<void>;
   createFolder: (rootId: string, path: string) => Promise<void>;
+  openMedia: (
+    rootId: string, path: string, identity: string | null, video: boolean, resumeMs: number, dismissTitle: string,
+  ) => Promise<MediaResult>;
 };
+
+type MediaResult =
+  | { status: 'unavailable' }
+  | { status: 'closed'; positionMs?: number; durationMs?: number; completed?: boolean };
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
 
@@ -42,4 +49,11 @@ export async function moveExclusive(rootId: string, address: { source: string; d
 export async function createFolder(rootId: string, path: string): Promise<void> {
   if (!rootFiles) throw new Error('The native file module is unavailable');
   await rootFiles.createFolder(rootId, path);
+}
+
+export function openScopedMedia(
+  rootId: string, path: string, identity: string | null, video: boolean, resumeMs: number, dismissTitle: string,
+): Promise<MediaResult> {
+  return rootFiles?.openMedia(rootId, path, identity, video, resumeMs, dismissTitle)
+    ?? Promise.resolve({ status: 'unavailable' });
 }

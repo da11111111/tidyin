@@ -7,6 +7,7 @@ import { addIndexedDates, checkInterruptedMoves, createIndexedFolder, indexListi
 import { useLabels } from '../src/labels';
 import { listVisible, type ListingOrder, type SortField } from '../src/libraryOrder';
 import { favoriteIndexedEntry } from '../src/mediaIndex';
+import { openLibraryMedia } from '../src/openLibraryMedia';
 import { selectionPath, type MoveSelection } from '../src/moveSelection';
 import { readDirectory, selectRoot, type DirectoryListing } from '../src/rootFiles';
 import type { FileKind, ScannedEntry } from '../src/scanPlan';
@@ -234,7 +235,25 @@ export default function Library() {
     const row = [styles.row, { borderBottomColor: colors.border }];
     const marked = selected?.some((entry) => selectionPath(entry) === [...path, item.name].join('/'));
     const canFavorite = item.kind === 'folder' || item.kind === 'photo' || item.kind === 'video';
-    const entry = folder || 'parentPath' in item ? (
+    const mediaKind = item.kind === 'photo' || item.kind === 'video' ? item.kind : null;
+    const entry = mediaKind && !selected && !moving ? (
+      <Pressable accessibilityRole="button" disabled={loading} style={styles.fileName} onPress={() => {
+        if (listing.status !== 'complete' || inFlight.current) return;
+        const rootId = listing.rootId;
+        inFlight.current = true;
+        setLoading(true);
+        setNotice('');
+        void openLibraryMedia(db, {
+          rootId, path: [...parent, item.name].join('/'), identity: item.stableIdentity,
+          kind: mediaKind, dismissTitle: text.closeViewer,
+        }).then((opened) => {
+          if (!opened) setNotice(text.mediaUnavailable);
+        }).catch(() => setNotice(text.mediaUnavailable)).finally(() => {
+          inFlight.current = false;
+          setLoading(false);
+        });
+      }}>{label}</Pressable>
+    ) : folder || 'parentPath' in item ? (
       <Pressable accessibilityRole="button" testID={`library.folder.${item.name}`} disabled={loading} style={styles.fileName}
         onPress={() => { void load(folder ? [...parent, item.name] : parent); }}>
         {label}

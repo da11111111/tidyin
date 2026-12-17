@@ -155,6 +155,28 @@ private final class FolderBookmark {
         }
         return selection.id
     }
+
+    func mediaLease(scope: String, path: String, expected: String?) throws -> MediaLease {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let selection = try currentSelection(), selection.id == scope else { throw FolderError.requiresAccess }
+        let root = selection.root
+        guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
+            throw FolderError.requiresAccess
+        }
+        do {
+            let address = try RelativeFileAddress(path)
+            guard case .present(let fingerprint) = ExclusiveMove.observe(root: root, address: address),
+                  expected == nil || expected == fingerprint else { throw FolderError.invalidChild }
+            let url = address.url(in: root)
+            let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard info.isRegularFile == true, info.isSymbolicLink == false else { throw FolderError.invalidChild }
+            return MediaLease(url: url, root: root, scoped: selection.securityScoped)
+        } catch {
+            if selection.securityScoped { root.stopAccessingSecurityScopedResource() }
+            throw error
+        }
+    }
 }
 
 @MainActor
@@ -175,6 +197,7 @@ private final class FolderPicker: NSObject, UIDocumentPickerDelegate {
 public final class TidyinFilesModule: Module {
     private let bookmark = FolderBookmark()
     @MainActor private var selection: FolderPicker?
+    @MainActor private var media: MediaPresentation?
 
     public func definition() -> ModuleDefinition {
         Name("TidyinFiles")
@@ -217,6 +240,30 @@ public final class TidyinFilesModule: Module {
 
         AsyncFunction("activeRootId") { () -> String? in
             try? self.bookmark.activeRootID()
+        }
+
+        AsyncFunction("openMedia") {
+            (scope: String, path: String, identity: String?, video: Bool, resumeMs: Double, dismissTitle: String, promise: Promise) in
+            guard let lease = try? self.bookmark.mediaLease(scope: scope, path: path, expected: identity) else {
+                promise.resolve(["status": "unavailable"])
+                return
+            }
+            Task { @MainActor in
+                guard self.media == nil, self.selection == nil,
+                      let host = self.appContext?.utilities?.currentViewController() else {
+                    promise.resolve(["status": "unavailable"])
+                    return
+                }
+                let presentation = MediaPresentation(lease: lease) { [weak self] result in
+                    self?.media = nil
+                    promise.resolve(result)
+                }
+                self.media = presentation
+                if !(await presentation.present(from: host, video: video, resumeMs: resumeMs, dismissTitle: dismissTitle)) {
+                    self.media = nil
+                    promise.resolve(["status": "unavailable"])
+                }
+            }
         }
 
         AsyncFunction("observeFile") { (scope: String, path: String) -> [String: Any] in
