@@ -159,7 +159,11 @@ private final class FolderBookmark {
                     if values.isDirectory == true { kind = "folder" }
                     else if values.contentType?.conforms(to: .image) == true { kind = "photo" }
                     else if values.contentType?.conforms(to: .movie) == true { kind = "video" }
-                    else if values.contentType?.conforms(to: .archive) == true { kind = "archive" }
+                    else if values.contentType?.conforms(to: .archive) == true
+                                || child.lastPathComponent.range(of: "\\.(zip|rar|[r-z][0-9]{2})$",
+                                                                options: [.regularExpression, .caseInsensitive]) != nil {
+                        kind = "archive"
+                    }
                     else { kind = "other" }
                     let identity = ExclusiveMove.indexIdentity(directory: descriptor, name: child.lastPathComponent)
                     var entry: [String: Any] = ["name": child.lastPathComponent, "kind": kind,

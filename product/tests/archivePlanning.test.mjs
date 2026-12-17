@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { planExtraction } from '../src/archiveEntries.ts';
+import { extractionFolderName } from '../src/archiveDestination.ts';
 import { publishImport } from '../src/importRecovery.ts';
 import { planRarGroup } from '../src/rarVolumes.ts';
 import { planZipSelection } from '../src/zipSelection.ts';
@@ -10,6 +11,13 @@ const file = (name, bytes = 12) => ({ name, kind: 'file', bytes });
 const directory = (name) => ({ name, kind: 'directory', bytes: 0 });
 const first = (name) => ({ name, header: 'first' });
 const next = (name) => ({ name, header: 'continuation' });
+
+test('derives extraction folders from the first volume and advances past existing names', () => {
+  assert.equal(extractionFolderName('Trip.part001.rar', 'rar', 'numbered', ['trip', 'Trip (1)']), 'Trip (2)');
+  assert.equal(extractionFolderName('Trip.part001.rar', 'rar', 'legacy', []), 'Trip.part001');
+  assert.equal(extractionFolderName('Trip.zip', 'zip', 'standalone', ['Trip']), 'Trip (1)');
+  assert.equal(extractionFolderName('a/Trip.zip', 'zip', 'standalone', []), null);
+});
 
 test('accepts nested names, explicit empty folders and files above the ZIP32 threshold', () => {
   const bytes = 13 * 1024 ** 3;
