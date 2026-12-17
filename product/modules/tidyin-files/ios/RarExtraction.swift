@@ -8,6 +8,7 @@ enum RarExtraction {
         let name: String
         let size: UInt64
         let directory: Bool
+        let splitAfter: Bool
     }
 
     private final class ChunkSink {
@@ -24,6 +25,7 @@ enum RarExtraction {
             var flags: UInt32 = 0
             var error: UInt32 = 0
             guard let reader = source.path.withCString({ tidyin_rar_open($0, &flags, &error) }) else {
+                NSLog("[tidyin-diag] operation=extractRar stage=open type=unrar code=%u", error)
                 if error == 22 || error == 24 { throw Failure.encrypted }
                 throw Failure.invalidArchive
             }
@@ -47,12 +49,13 @@ enum RarExtraction {
             try check(code)
             if flags & 0x04 != 0 { throw Failure.encrypted }
             guard !redirect, flags & 0x01 == 0, let name, let path = String(validatingUTF8: name) else {
+                NSLog("[tidyin-diag] operation=extractRar stage=header type=unsupported code=%u", flags)
                 throw Failure.unsupportedEntry
             }
-            return Entry(name: path.replacingOccurrences(of: "\\", with: "/"), size: size, directory: flags & 0x20 != 0)
+            return Entry(name: path.replacingOccurrences(of: "\\", with: "/"), size: size, directory: flags & 0x20 != 0, splitAfter: flags & 0x02 != 0)
         }
 
-        func skip() throws { try check(tidyin_rar_skip(handle)) }
+        func skip() throws { try check(tidyin_rar_skip(handle), stage: "skip") }
 
         func decode(_ sink: (Data) throws -> Void) throws {
             try withoutActuallyEscaping(sink) { synchronousSink in
@@ -70,11 +73,14 @@ enum RarExtraction {
                     }
                 }, pointer)
                 if let failure = handler.failure { throw failure }
-                try check(status)
+                try check(status, stage: "decode")
             }
         }
 
-        private func check(_ code: Int32) throws {
+        private func check(_ code: Int32, stage: String = "header") throws {
+            if code != 0 {
+                NSLog("[tidyin-diag] operation=extractRar stage=%@ type=unrar code=%d", stage, code)
+            }
             if let missing = tidyin_rar_missing_volume(handle), let path = String(validatingUTF8: missing) {
                 let name = (path as NSString).lastPathComponent
                 if (try? ArchiveOutput.validate(name, directory: false)) != nil, !name.contains("/") {
@@ -107,7 +113,13 @@ enum RarExtraction {
                 guard !overflow else { throw Failure.insufficientCapacity }
                 total = next
                 plan.append(entry)
-                try manifest.skip()
+                // RAR_SKIP can expose a continuation header as a separate entry.
+                // Decode split streams without writing to advance across all volumes.
+                if entry.splitAfter {
+                    try manifest.decode { _ in try checkCancellation() }
+                } else {
+                    try manifest.skip()
+                }
             }
         }
         if let available = try? staging.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,

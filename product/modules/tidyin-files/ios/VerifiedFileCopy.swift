@@ -81,30 +81,36 @@ enum VerifiedFileCopy {
         let right = try second.openParent(in: root)
         defer { close(right) }
         guard ExclusiveMove.indexIdentity(directory: left, name: first.name) == firstIdentity,
-              ExclusiveMove.indexIdentity(directory: right, name: second.name) == secondIdentity else { return false }
+              ExclusiveMove.indexIdentity(directory: right, name: second.name) == secondIdentity else {
+            throw FileCopyError.changedDuringCopy
+        }
         let flags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC
         let leftFD = openat(left, first.name, flags)
-        guard leftFD >= 0 else { return false }
+        guard leftFD >= 0 else { throw fileSystemError() }
         let input = FileHandle(fileDescriptor: leftFD, closeOnDealloc: true)
         let rightFD = openat(right, second.name, flags)
-        guard rightFD >= 0 else { return false }
+        guard rightFD >= 0 else { throw fileSystemError() }
         let candidate = FileHandle(fileDescriptor: rightFD, closeOnDealloc: true)
         var a = stat(), b = stat()
-        guard fstat(leftFD, &a) == 0, fstat(rightFD, &b) == 0,
-              isRegular(a), isRegular(b), a.st_size == b.st_size else { return false }
-        while true {
+        guard fstat(leftFD, &a) == 0, fstat(rightFD, &b) == 0 else { throw fileSystemError() }
+        guard isRegular(a), isRegular(b) else { throw FileCopyError.unsafeFile }
+        var identical = a.st_size == b.st_size
+        while identical {
             let lhs = try input.read(upToCount: bufferSize) ?? Data()
             let rhs = try candidate.read(upToCount: bufferSize) ?? Data()
-            if lhs != rhs { return false }
+            if lhs != rhs { identical = false; break }
             if lhs.isEmpty { break }
         }
         var currentA = stat(), currentB = stat()
-        return fstat(leftFD, &currentA) == 0 && fstat(rightFD, &currentB) == 0
-            && unchanged(a, currentA) && unchanged(b, currentB)
-            && sameFile(parent: left, name: first.name, descriptor: leftFD)
-            && sameFile(parent: right, name: second.name, descriptor: rightFD)
-            && ExclusiveMove.indexIdentity(directory: left, name: first.name) == firstIdentity
-            && ExclusiveMove.indexIdentity(directory: right, name: second.name) == secondIdentity
+        guard fstat(leftFD, &currentA) == 0, fstat(rightFD, &currentB) == 0,
+              unchanged(a, currentA), unchanged(b, currentB),
+              sameFile(parent: left, name: first.name, descriptor: leftFD),
+              sameFile(parent: right, name: second.name, descriptor: rightFD),
+              ExclusiveMove.indexIdentity(directory: left, name: first.name) == firstIdentity,
+              ExclusiveMove.indexIdentity(directory: right, name: second.name) == secondIdentity else {
+            throw FileCopyError.changedDuringCopy
+        }
+        return identical
     }
 
     static func discard(root: URL, staged: RelativeFileAddress, identity: String) throws -> Bool {
@@ -135,12 +141,11 @@ enum VerifiedFileCopy {
     ) throws -> VerifiedCopy {
         try checkCancellation()
         let inputFD = open(source.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard inputFD >= 0 else { throw FileCopyError.unsafeFile }
+        guard inputFD >= 0 else { throw fileSystemError() }
         let input = FileHandle(fileDescriptor: inputFD, closeOnDealloc: true)
         var original = stat()
-        guard fstat(inputFD, &original) == 0, isRegular(original), original.st_size >= 0 else {
-            throw FileCopyError.unsafeFile
-        }
+        guard fstat(inputFD, &original) == 0 else { throw fileSystemError() }
+        guard isRegular(original), original.st_size >= 0 else { throw FileCopyError.unsafeFile }
         let size = UInt64(original.st_size)
 
         let parent = try temporary.openParent(in: root)
@@ -154,14 +159,14 @@ enum VerifiedFileCopy {
         guard outputFD >= 0 else {
             if errno == EEXIST { throw FileCopyError.conflictingDestination }
             if errno == ENOSPC { throw FileCopyError.insufficientCapacity }
-            throw FileCopyError.unsafeFile
+            throw fileSystemError()
         }
         let output = FileHandle(fileDescriptor: outputFD, closeOnDealloc: true)
         var committed = false
         defer {
             if !committed { removeOwnedFile(parent: parent, name: temporary.name, descriptor: outputFD) }
-            try? output.close()
-            try? input.close()
+            tidyinCleanup("import", "closeOutput") { try output.close() }
+            tidyinCleanup("import", "closeInput") { try input.close() }
         }
 
         var sourceDigest = SHA256()

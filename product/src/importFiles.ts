@@ -1,3 +1,5 @@
+import { reportException } from './diagnostics.ts';
+import type { StageFailure } from './operationFailures';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { archiveLeafName } from './archiveEntries';
@@ -23,7 +25,7 @@ export async function reconcileImports(db: SQLiteDatabase, rootId: string) {
       inspect: (path) => observeFile(rootId, path),
       markPublishing: async () => false,
       publish: async () => {},
-      commit: async () => { await finishFileImport(db, row.operation, row.item, 'committed'); return true; },
+      commit: () => finishFileImport(db, row.operation, row.item, 'committed'),
     }, row, false);
   }
 }
@@ -59,6 +61,7 @@ export function extractRarFiles(
   db: SQLiteDatabase, rootId: string, folder: readonly string[], name: string,
   inputs: readonly RarInput[], signal: AbortSignal, onMissing: (names: string[]) => void,
 ) {
+  if (!inputs.length) return Promise.resolve('failed' as const);
   return saveStagedFile(db, rootId, folder, name, inputs[0].path, signal, {
     kind: 'extract_rar', stage: (path) => stageRarExtraction(rootId, inputs, path), onMissing,
   });
@@ -71,23 +74,33 @@ async function saveStagedFile(
 ) {
   if (signal.aborted) return 'cancelled';
   if (!archiveLeafName(name)) return 'failed';
-  const target = await observeFile(rootId, [...folder, name].join('/'));
+  let target: Awaited<ReturnType<typeof observeFile>>;
+  try { target = await observeFile(rootId, [...folder, name].join('/')); }
+  catch (error) { reportException('importFiles', 'inspect', error); return 'unavailable'; }
   if (target.state !== 'absent') return target.state === 'present' ? 'skipped' : 'failed';
-  const task = await startFileImport(db, rootId, folder, name, token, operation.kind);
+  let task: Awaited<ReturnType<typeof startFileImport>>;
+  try { task = await startFileImport(db, rootId, folder, name, token, operation.kind); }
+  catch (error) { reportException('importFiles', 'journalStart', error); return 'unavailable'; }
   if (!task) return 'failed';
-  const finish = (state: Parameters<typeof finishFileImport>[3]) =>
-    finishFileImport(db, task.operation, task.item, state);
+  const finish = (state: Parameters<typeof finishFileImport>[3], failure?: StageFailure | 'missing') =>
+    finishFileImport(db, task.operation, task.item, state, failure);
+  let stage = 'stage';
   try {
     if (signal.aborted) { await finish('cancelled'); return 'cancelled'; }
     const staged = await operation.stage(task.staged);
     if (staged.status !== 'verified') {
       if (staged.status === 'missing') operation.onMissing?.(staged.names);
       const evidence = await observeFile(rootId, task.staged);
-      if (evidence.state !== 'absent') { await finish('needs_recovery'); return 'pending'; }
-      await finish(staged.status === 'cancelled' ? 'cancelled' : 'failed');
+      const failure = staged.status === 'cancelled' ? undefined : staged.status;
+      if (evidence.state !== 'absent') { await finish('needs_recovery', failure); return 'pending'; }
+      await finish(staged.status === 'cancelled' ? 'cancelled' : 'failed', failure);
       return staged.status;
     }
-    if (!await recordCheckedImport(db, task.item, staged.fingerprint)) return 'pending';
+    stage = 'verify';
+    if (!await recordCheckedImport(db, task.item, staged.fingerprint)) {
+      await finish('needs_recovery', 'verification_failed');
+      return 'pending';
+    }
     const discard = async (reason: 'cancelled' | 'duplicate') => {
       if (!await discardStagedImport(rootId, task.staged, staged.fingerprint)) {
         await finish('needs_recovery');
@@ -108,6 +121,7 @@ async function saveStagedFile(
       }
     }
     if (signal.aborted) return await discard('cancelled');
+    stage = 'publish';
     const result = await publishImport({
       inspect: (path) => observeFile(rootId, path),
       markPublishing: async () => {
@@ -121,17 +135,19 @@ async function saveStagedFile(
       publish: (address) => moveExclusive(rootId, {
         destination: address.destination, source: address.staged, fingerprint: address.fingerprint,
       }),
-      commit: async () => { await finish('committed'); return true; },
+      commit: () => finish('committed'),
     }, { ...task, fingerprint: staged.fingerprint }, true);
     if (result === 'committed') {
       operation.batch?.push({ path: task.destination, identity: staged.fingerprint, bytes: staged.bytes,
         token, digest: staged.sha256 });
       return result;
     }
-    await finish('needs_recovery');
+    await finish('needs_recovery', 'unavailable');
     return 'pending';
-  } catch {
-    await finish('needs_recovery');
+  } catch (error) {
+    reportException('importFiles', stage, error);
+    try { await finish('needs_recovery', 'unavailable'); }
+    catch (journalError) { reportException('importFiles', 'journalRecovery', journalError); }
     return 'pending';
   }
 }

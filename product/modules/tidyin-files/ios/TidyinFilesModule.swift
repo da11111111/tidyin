@@ -96,6 +96,8 @@ private final class FolderBookmark {
                         try bytes.write(to: archives.appendingPathComponent(name), options: .withoutOverwriting)
                     }
                 }
+                try Data("Invalid ZIP fixture".utf8).write(
+                    to: archives.appendingPathComponent("tidyin-invalid.zip"), options: .withoutOverwriting)
                 try Data("Unsupported video fixture".utf8).write(
                     to: gallery.appendingPathComponent("unsupported.mp4"), options: .withoutOverwriting)
             }
@@ -285,6 +287,13 @@ public final class TidyinFilesModule: Module {
 
     public func definition() -> ModuleDefinition {
         Name("TidyinFiles")
+        Function("recordDiagnostic") { (operation: String, stage: String, category: String, nativeCode: Int?) in
+            guard operation.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
+                  stage.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
+                  ["unspecified", "type", "range", "error", "unknown"].contains(category) else { return }
+            NSLog("[tidyin-diag] operation=%@ stage=%@ type=javascript category=%@ code=%@", operation, stage,
+                  category, nativeCode.map(String.init) ?? "none")
+        }
         Function("trashUptimeMs") { TrashPurge.continuousClockMs() }
         AsyncFunction("verifyTrashContents") { (scope: String, path: String, owner: String, manifest: [String: String]) -> Bool in
             do {
@@ -323,7 +332,7 @@ public final class TidyinFilesModule: Module {
             self.stageZipExtraction(scope: scope, source: source, fingerprint: fingerprint, temporary: temporary, retainCopy: retainCopy)
         }.runOnQueue(importQueue)
         AsyncFunction("rarHeaders") { (scope: String, candidates: [[String: String]]) -> [String: String] in
-            (try? self.bookmark.withSelectedRoot(matching: scope) { root in
+            do { return try self.bookmark.withSelectedRoot(matching: scope) { root in
                 var headers: [String: String] = [:]
                 for candidate in candidates {
                     guard let path = candidate["path"], let expected = candidate["fingerprint"],
@@ -337,9 +346,13 @@ public final class TidyinFilesModule: Module {
                             headers[path] = RarExtraction.header(coordinated)
                         }
                     }
+                    if let error { tidyinDiagnostic("rarHeaders", "coordinate", error) }
                 }
                 return headers
-            }) ?? [:]
+            } } catch {
+                tidyinDiagnostic("rarHeaders", "access", error)
+                return [:]
+            }
         }.runOnQueue(importQueue)
 
         AsyncFunction("stageRarExtraction") {
@@ -377,6 +390,7 @@ public final class TidyinFilesModule: Module {
                         try self.bookmark.select(url)
                         promise.resolve(true)
                     } catch {
+                        tidyinDiagnostic("selectRoot", "save", error)
                         promise.reject("ERR_ROOT_ACCESS", "The selected folder could not be saved")
                     }
                 }
@@ -433,28 +447,44 @@ public final class TidyinFilesModule: Module {
         Function("cancelImport") { self.importSources.cancel() }
         Function("releaseImportSources") { self.importSources.release() }
         AsyncFunction("removeImportedOriginal") { (scope: String, token: String, path: String, identity: String, digest: String) -> Bool in
-            (try? self.bookmark.withSelectedRoot(matching: scope) {
-                try self.importSources.removeOriginal(id: token, root: $0, destination: RelativeFileAddress(path),
-                                                      identity: identity, digest: digest)
-            }) ?? false
+            do {
+                return try self.bookmark.withSelectedRoot(matching: scope) {
+                    try self.importSources.removeOriginal(id: token, root: $0, destination: RelativeFileAddress(path),
+                                                          identity: identity, digest: digest)
+                }
+            } catch {
+                tidyinDiagnostic("removeImportedOriginal", "verifyOrRemove", error)
+                return false
+            }
         }.runOnQueue(importQueue)
         AsyncFunction("sameImportedBytes") {
-            (scope: String, staged: String, fingerprint: String, candidate: String, candidateIdentity: String) -> Bool in
-            (try? self.bookmark.withSelectedRoot(matching: scope) {
+                (scope: String, staged: String, fingerprint: String, candidate: String, candidateIdentity: String) throws -> Bool in
+            do { return try self.bookmark.withSelectedRoot(matching: scope) {
                 try VerifiedFileCopy.identical(root: $0, first: RelativeFileAddress(staged),
                                                second: RelativeFileAddress(candidate),
                                                firstIdentity: fingerprint, secondIdentity: candidateIdentity)
-            }) ?? false
+            } } catch {
+                tidyinDiagnostic("sameImportedBytes", "compare", error)
+                throw error
+            }
         }.runOnQueue(importQueue)
         AsyncFunction("discardStagedImport") { (scope: String, staged: String, fingerprint: String) -> Bool in
-            (try? self.bookmark.withSelectedRoot(matching: scope) {
-                try VerifiedFileCopy.discard(root: $0, staged: RelativeFileAddress(staged), identity: fingerprint)
-            }) ?? false
+            do {
+                return try self.bookmark.withSelectedRoot(matching: scope) {
+                    try VerifiedFileCopy.discard(root: $0, staged: RelativeFileAddress(staged), identity: fingerprint)
+                }
+            } catch {
+                tidyinDiagnostic("discardStagedImport", "remove", error)
+                return false
+            }
         }.runOnQueue(importQueue)
         AsyncFunction("stageImport") { (scope: String, token: String, temporary: String, promise: Promise) in
             if let (provider, type) = self.importSources.photo(token) {
-                _ = provider.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
-                    guard let url else { promise.resolve(["status": "unavailable"]); return }
+                _ = provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
+                    guard let url else {
+                        promise.resolve(tidyinFailure("import", "loadPhoto", error ?? FolderError.unavailable))
+                        return
+                    }
                     // The provider owns this URL until its completion callback returns.
                     promise.resolve(self.stageImportedFile(scope: scope, token: token, temporary: temporary, photoURL: url))
                 }
@@ -465,11 +495,12 @@ public final class TidyinFilesModule: Module {
         AsyncFunction("readDirectory") { (segments: [String]) -> [String: Any] in
             do { return try self.bookmark.read(segments: segments) }
             catch FolderError.requiresAccess { return ["status": "needs_access"] }
-            catch { return ["status": "incomplete"] }
+            catch { tidyinDiagnostic("readDirectory", "read", error); return ["status": "incomplete"] }
         }
 
         AsyncFunction("activeRootId") { () -> String? in
-            try? self.bookmark.activeRootID()
+            do { return try self.bookmark.activeRootID() }
+            catch { tidyinDiagnostic("activeRootId", "read", error); return nil }
         }
 
         AsyncFunction("openMedia") {
@@ -516,22 +547,33 @@ public final class TidyinFilesModule: Module {
                     ExclusiveMove.observe(root: $0, address: address).result
                 }
             } catch {
+                tidyinDiagnostic("observeFile", "observe", error)
                 return FileEvidence.unknown.result
             }
         }
 
         AsyncFunction("moveExclusive") { (scope: String, source: String, destination: String, expected: String) in
+            do {
             let from = try RelativeFileAddress(source)
             let to = try RelativeFileAddress(destination)
             try self.bookmark.withSelectedRoot(matching: scope) {
                 try ExclusiveMove.move(root: $0, source: from, destination: to, expected: expected)
             }
+            } catch {
+                tidyinDiagnostic("moveExclusive", "execute", error)
+                throw error
+            }
         }
 
         AsyncFunction("createFolder") { (scope: String, path: String) in
+            do {
             let address = try RelativeFileAddress(path)
             try self.bookmark.withSelectedRoot(matching: scope) {
                 try ExclusiveMove.createFolder(root: $0, address: address)
+            }
+            } catch {
+                tidyinDiagnostic("createFolder", "execute", error)
+                throw error
             }
         }
     }
@@ -540,7 +582,7 @@ public final class TidyinFilesModule: Module {
         do {
             let address = try RelativeFileAddress(temporary)
             guard address.name.range(of: "^\\.tidyin-import-[a-f0-9]{32}\\.partial$", options: .regularExpression) != nil else {
-                return ["status": "unavailable"]
+                throw FileCopyError.unsafeFile
             }
             var reportedAt = ProcessInfo.processInfo.systemUptime - 1
             let progress: (UInt64, UInt64) -> Void = { copied, total in
@@ -556,12 +598,8 @@ public final class TidyinFilesModule: Module {
                 return try importSources.stage(id: token, root: root, temporary: address, progress: progress)
             }
             return ["status": "verified", "fingerprint": copy.fingerprint, "sha256": copy.sha256, "bytes": Double(copy.size)]
-        } catch is CancellationError {
-            return ["status": "cancelled"]
-        } catch FileCopyError.insufficientCapacity {
-            return ["status": "capacity"]
         } catch {
-            return ["status": "unavailable"]
+            return tidyinFailure("import", "stage", error)
         }
     }
 
@@ -581,7 +619,7 @@ public final class TidyinFilesModule: Module {
         do {
             let address = try RelativeFileAddress(temporary)
             guard address.name.range(of: "^\\.tidyin-import-[a-f0-9]{32}\\.partial$", options: .regularExpression) != nil else {
-                return ["status": "unavailable"]
+                throw FileCopyError.unsafeFile
             }
             let inputs = try entries.map { item in
                 guard let path = item["path"], let fingerprint = item["fingerprint"], let prefix = item["prefix"] else {
@@ -592,7 +630,7 @@ public final class TidyinFilesModule: Module {
             let files = FileManager.default
             let scratch = files.temporaryDirectory.appendingPathComponent("tidyin-zip-" + UUID().uuidString, isDirectory: true)
             try files.createDirectory(at: scratch, withIntermediateDirectories: false)
-            defer { try? files.removeItem(at: scratch) }
+            defer { tidyinCleanup("compress", "removeScratch") { try files.removeItem(at: scratch) } }
             let zip = scratch.appendingPathComponent("archive.zip")
             var reportedAt = ProcessInfo.processInfo.systemUptime - 1
             let result = try bookmark.withSelectedRoot(matching: scope) { root in
@@ -606,20 +644,14 @@ public final class TidyinFilesModule: Module {
                                                   checkCancellation: checkCancellation, progress: { _, _ in })
             }
             return ["status": "verified", "fingerprint": result.fingerprint, "sha256": result.sha256, "bytes": Double(result.size)]
-        } catch is CancellationError {
-            return ["status": "cancelled"]
-        } catch ZipCreation.Failure.insufficientCapacity {
-            return ["status": "capacity"]
-        } catch FileCopyError.insufficientCapacity {
-            return ["status": "capacity"]
         } catch {
-            return ["status": "unavailable"]
+            return tidyinFailure("compress", "stage", error)
         }
     }
 
     private func stageZipExtraction(scope: String, source: String, fingerprint: String,
                                     temporary: String, retainCopy: Bool) -> [String: Any] {
-        stageExtraction(scope: scope, temporary: temporary) { root, staged, check, progress in
+        stageExtraction(operation: "extractZip", scope: scope, temporary: temporary) { root, staged, check, progress in
             let archive = try RelativeFileAddress(source)
             guard archive.name.lowercased().hasSuffix(".zip") else { throw ZipExtraction.Failure.invalidArchive }
             try withArchiveSource(root: root, address: archive, fingerprint: fingerprint) { url in
@@ -634,12 +666,12 @@ public final class TidyinFilesModule: Module {
     }
 
     private func stageRarExtraction(scope: String, entries: [[String: String]], temporary: String) -> [String: Any] {
-        stageExtraction(scope: scope, temporary: temporary) { root, staged, check, progress in
+        stageExtraction(operation: "extractRar", scope: scope, temporary: temporary) { root, staged, check, progress in
             let destination = staged.url(in: root)
             let files = FileManager.default
             let scratch = files.temporaryDirectory.appendingPathComponent("tidyin-rar-" + UUID().uuidString, isDirectory: true)
             try files.createDirectory(at: scratch, withIntermediateDirectories: false)
-            defer { try? files.removeItem(at: scratch) }
+            defer { tidyinCleanup("extractRar", "removeScratch") { try files.removeItem(at: scratch) } }
             var volumes: [(address: RelativeFileAddress, retain: Bool)] = []
             for entry in entries {
                 try check()
@@ -672,7 +704,7 @@ public final class TidyinFilesModule: Module {
     private func withArchiveSource(root: URL, address: RelativeFileAddress, fingerprint: String,
                                    use: (URL) throws -> Void) throws {
         guard case .present(let before?) = ExclusiveMove.observe(root: root, address: address),
-              before == fingerprint, !before.hasPrefix("folder:") else { throw ZipExtraction.Failure.invalidArchive }
+              before == fingerprint, !before.hasPrefix("folder:") else { throw ExclusiveMoveError.sourceChanged }
         let original = address.url(in: root)
         var error: NSError?
         var outcome: Result<Void, Error>?
@@ -680,7 +712,7 @@ public final class TidyinFilesModule: Module {
             outcome = Result {
                 guard coordinated.standardizedFileURL == original.standardizedFileURL,
                       case .present(let seen) = ExclusiveMove.observe(root: root, address: address),
-                      seen == fingerprint else { throw ZipExtraction.Failure.invalidArchive }
+                      seen == fingerprint else { throw ExclusiveMoveError.sourceChanged }
                 try use(coordinated)
                 guard case .present(let after) = ExclusiveMove.observe(root: root, address: address),
                       after == fingerprint else { throw ZipExtraction.Failure.verification }
@@ -691,7 +723,7 @@ public final class TidyinFilesModule: Module {
         try outcome.get()
     }
 
-    private func stageExtraction(scope: String, temporary: String,
+    private func stageExtraction(operation operationName: String, scope: String, temporary: String,
                                  extract: (URL, RelativeFileAddress, () throws -> Void, (UInt64, UInt64) -> Void) throws -> Void)
         -> [String: Any] {
         let operation = Progress(totalUnitCount: 1)
@@ -709,7 +741,7 @@ public final class TidyinFilesModule: Module {
         do {
             let staged = try RelativeFileAddress(temporary)
             guard staged.name.range(of: "^\\.tidyin-import-[a-f0-9]{32}\\.partial$", options: .regularExpression) != nil else {
-                return ["status": "unavailable"]
+                throw FileCopyError.unsafeFile
             }
             let identity = try bookmark.withSelectedRoot(matching: scope) { root in
                 try checkCancellation()
@@ -720,7 +752,11 @@ public final class TidyinFilesModule: Module {
                 defer {
                     if !complete, case .present(let current) = ExclusiveMove.observe(root: root, address: staged),
                        current == owner {
-                        _ = try? VerifiedFileCopy.discard(root: root, staged: staged, identity: owner)
+                        tidyinCleanup(operationName, "discardStaging") {
+                            guard try VerifiedFileCopy.discard(root: root, staged: staged, identity: owner) else {
+                                throw ExclusiveMoveError.sourceChanged
+                            }
+                        }
                     }
                 }
                 var reportedAt = ProcessInfo.processInfo.systemUptime - 1
@@ -738,21 +774,102 @@ public final class TidyinFilesModule: Module {
                 return owner
             }
             return ["status": "verified", "fingerprint": identity, "bytes": 0, "sha256": ""]
-        } catch is CancellationError {
-            return ["status": "cancelled"]
-        } catch RarExtraction.Failure.missing(let name) {
-            return ["status": "missing", "names": [name]]
-        } catch RarExtraction.Failure.encrypted {
-            return ["status": "encrypted"]
-        } catch RarExtraction.Failure.insufficientCapacity {
-            return ["status": "capacity"]
-        } catch ZipExtraction.Failure.insufficientCapacity {
-            return ["status": "capacity"]
-        } catch FileCopyError.insufficientCapacity {
-            return ["status": "capacity"]
         } catch {
-            return ["status": "unavailable"]
+            return tidyinFailure(operationName, "stage", error)
         }
     }
 
+}
+
+func tidyinDiagnostic(_ operation: String, _ stage: String, _ error: Error) {
+    let native = error as NSError
+    NSLog("[tidyin-diag] operation=%@ stage=%@ type=%@ code=%ld", operation, stage, String(reflecting: type(of: error)), native.code)
+    if let underlying = native.userInfo[NSUnderlyingErrorKey] as? NSError {
+        NSLog("[tidyin-diag] operation=%@ stage=%@ type=underlying code=%ld", operation, stage, underlying.code)
+    }
+}
+
+func tidyinCleanup(_ operation: String, _ stage: String, _ cleanup: () throws -> Void) {
+    do { try cleanup() }
+    catch { tidyinDiagnostic(operation, stage, error) }
+}
+
+// Keep provider errors and archive failures distinct while retaining the original
+// diagnostic before converting them into a safe response for the interface.
+private func tidyinFailure(_ operation: String, _ stage: String, _ error: Error) -> [String: Any] {
+    if error is CancellationError { return ["status": "cancelled"] }
+    tidyinDiagnostic(operation, stage, error)
+    if let failure = error as? FileCopyError {
+        switch failure {
+        case .unsafeFile: return ["status": "invalid_input"]
+        case .conflictingDestination: return ["status": "conflict"]
+        case .insufficientCapacity: return ["status": "capacity"]
+        case .changedDuringCopy: return ["status": "changed"]
+        case .verificationFailed: return ["status": "verification_failed"]
+        }
+    }
+    if let failure = error as? ZipCreation.Failure {
+        switch failure {
+        case .inputChanged: return ["status": "changed"]
+        case .unsupportedItem: return ["status": "unsupported"]
+        case .destinationExists: return ["status": "conflict"]
+        case .insufficientCapacity: return ["status": "capacity"]
+        case .verification: return ["status": "verification_failed"]
+        }
+    }
+    if let failure = error as? ZipExtraction.Failure {
+        switch failure {
+        case .invalidArchive: return ["status": "invalid_archive"]
+        case .unsupportedEntry: return ["status": "unsupported"]
+        case .insufficientCapacity: return ["status": "capacity"]
+        case .verification: return ["status": "verification_failed"]
+        }
+    }
+    if let failure = error as? RarExtraction.Failure {
+        switch failure {
+        case .invalidArchive: return ["status": "invalid_archive"]
+        case .encrypted: return ["status": "encrypted"]
+        case .missing(let name): return ["status": "missing", "names": [name]]
+        case .unsupportedEntry: return ["status": "unsupported"]
+        case .insufficientCapacity: return ["status": "capacity"]
+        }
+    }
+    if let failure = error as? ArchiveOutput.Failure {
+        switch failure {
+        case .invalidEntry: return ["status": "unsupported"]
+        case .unexpectedSize: return ["status": "verification_failed"]
+        case .outputUnavailable: return ["status": "unavailable"]
+        }
+    }
+    if let failure = error as? FolderError {
+        switch failure {
+        case .requiresAccess: return ["status": "access"]
+        case .invalidChild: return ["status": "invalid_input"]
+        case .unavailable: return ["status": "unavailable"]
+        }
+    }
+    if let failure = error as? ExclusiveMoveError {
+        switch failure {
+        case .invalidPath: return ["status": "invalid_input"]
+        case .sourceChanged: return ["status": "changed"]
+        case .unavailable: return ["status": "unavailable"]
+        }
+    }
+    let native = error as NSError
+    if native.domain == NSPOSIXErrorDomain {
+        switch native.code {
+        case Int(ENOSPC), Int(EDQUOT): return ["status": "capacity"]
+        case Int(EACCES), Int(EPERM): return ["status": "access"]
+        case Int(EEXIST): return ["status": "conflict"]
+        default: break
+        }
+    } else if native.domain == NSCocoaErrorDomain {
+        switch native.code {
+        case NSFileWriteOutOfSpaceError: return ["status": "capacity"]
+        case NSFileReadNoPermissionError, NSFileWriteNoPermissionError: return ["status": "access"]
+        case NSFileWriteFileExistsError: return ["status": "conflict"]
+        default: break
+        }
+    }
+    return ["status": "unavailable"]
 }

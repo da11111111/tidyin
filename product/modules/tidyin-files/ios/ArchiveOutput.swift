@@ -9,15 +9,17 @@ enum ArchiveOutput {
     private static func openDirectory(_ segments: ArraySlice<String>, under root: URL) throws -> Int32 {
         let directories = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
         var fd = open(root.path, directories)
-        guard fd >= 0 else { throw Failure.outputUnavailable }
+        guard fd >= 0 else { throw fileSystemError() }
         for segment in segments {
             if mkdirat(fd, segment, mode_t(0o700)) != 0 && errno != EEXIST {
+                let failure = fileSystemError()
                 close(fd)
-                throw Failure.outputUnavailable
+                throw failure
             }
             let child = openat(fd, segment, directories)
+            let failure = child < 0 ? fileSystemError() : nil
             close(fd)
-            guard child >= 0 else { throw Failure.outputUnavailable }
+            if let failure { throw failure }
             fd = child
         }
         return fd
@@ -54,9 +56,9 @@ enum ArchiveOutput {
         defer { close(parent) }
         let fd = openat(parent, address[address.count - 1],
                         O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
-        guard fd >= 0 else { throw Failure.outputUnavailable }
+        guard fd >= 0 else { throw fileSystemError() }
         let destination = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        defer { try? destination.close() }
+        defer { tidyinCleanup("extract", "closeOutput") { try destination.close() } }
         var written: UInt64 = 0
         try withoutActuallyEscaping(checkCancellation) { check in
             try decode { chunk in

@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { reportException } from './diagnostics.ts';
 
 import { applyDirectoryScan } from './directoryIndex';
 import { buildMoveTargets, type MoveSelection } from './moveSelection';
@@ -65,12 +66,15 @@ export async function createIndexedFolder(
     await createFolder(rootId, destination);
     const evidence = await observeFile(rootId, destination);
     verified = evidence.state === 'present' && evidence.fingerprint?.startsWith('folder:') === true;
-  } catch {
-    // A provider may have created the directory before returning an error. Do not retry automatically.
+  } catch (error) {
+    reportException('createIndexedFolder', 'createOrInspect', error);
+    // A provider may have created the directory before returning an error.
+    // Existence alone cannot establish ownership, so leave the operation pending.
   }
   const state = verified ? 'committed' : 'needs_recovery';
   await db.withExclusiveTransactionAsync(async (tx) => {
-    await tx.runAsync('UPDATE operation_items SET state = ?, verified = ? WHERE id = ?;', state, Number(verified), item);
+    await tx.runAsync('UPDATE operation_items SET state = ?, verified = ?, error_code = ? WHERE id = ?;',
+      state, Number(verified), verified ? null : 'unavailable', item);
     await tx.runAsync('UPDATE operations SET state = ?, updated_at = ? WHERE id = ?;', state, Date.now(), operation);
   });
   return verified ? 'committed' : 'pending';

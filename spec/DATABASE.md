@@ -32,3 +32,7 @@ items: active / trashed / inaccessible / missing_pending。走査が完全成功
 
 ## 初期値・バックアップ
 REQUIREMENTS.md第7章を正とする。設定欠損は既定値で復旧。DB破損時は隔離し新規索引を再構築する案、元ファイルを変更しない。手動表紙とDBはOSバックアップ対象候補、生成キャッシュ・ログ・作業一時物は除外。復元後に権限と原本の存在を再検証。ストア購入は復元処理で照合。DBスキーマ・マイグレーション・バックアップ整合性は実装テストが必要。
+
+
+## 2026-12-17 広告・バックグラウンド追加仕様
+詳細・優先仕様は [addenda/tidyin_ads_background_spec.md](addenda/tidyin_ads_background_spec.md) を参照する。

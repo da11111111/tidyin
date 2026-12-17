@@ -1,13 +1,16 @@
 import { requireOptionalNativeModule } from 'expo';
+import { setDiagnosticSink } from './diagnostics.ts';
 
 import type { ScannedEntry } from './scanPlan';
 import type { FileObservation } from './moveRecovery';
+import type { StageFailure } from './operationFailures';
 
 export type DirectoryListing =
   | { status: 'complete'; label: string; rootId: string; entries: ScannedEntry[]; availableBytes?: number }
   | { status: 'unselected' | 'needs_access' | 'incomplete' | 'unavailable' };
 
 type RootFilesModule = {
+  recordDiagnostic?: (operation: string, stage: string, category: string, nativeCode: number | null) => void;
   trashUptimeMs: () => number;
   verifyTrashContents: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<boolean>;
   purgeTrash: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<'removed' | 'unchanged' | 'pending'>;
@@ -48,6 +51,7 @@ type MediaResult =
       action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover' };
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
+setDiagnosticSink((operation, stage, category, nativeCode) => rootFiles?.recordDiagnostic?.(operation, stage, category, nativeCode));
 
 export function trashUptimeMs() { return rootFiles?.trashUptimeMs?.() ?? null; }
 export function verifyTrashContents(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
@@ -59,7 +63,7 @@ export function purgeTrash(rootId: string, path: string, owner: string, manifest
 
 export type PickedFile = { id: string; name: string };
 type StagedFile = { status: 'verified'; fingerprint: string; sha256: string; bytes: number }
-  | { status: 'cancelled' | 'capacity' | 'unavailable' | 'encrypted' }
+  | { status: 'cancelled' | StageFailure }
   | { status: 'missing'; names: string[] };
 export type ZipInput = { path: string; fingerprint: string; prefix: string };
 export type RarInput = { path: string; fingerprint: string; retain?: 'false' };
@@ -101,7 +105,8 @@ export function watchArchiveProgress(listener: (event: ArchiveProgress) => void)
 }
 
 export function sameImportedBytes(rootId: string, staged: string, fingerprint: string, candidate: string, candidateId: string) {
-  return rootFiles?.sameImportedBytes?.(rootId, staged, fingerprint, candidate, candidateId) ?? Promise.resolve(false);
+  return rootFiles?.sameImportedBytes?.(rootId, staged, fingerprint, candidate, candidateId)
+    ?? Promise.reject(new Error('The native file module is unavailable'));
 }
 
 export function discardStagedImport(rootId: string, staged: string, fingerprint: string) {
