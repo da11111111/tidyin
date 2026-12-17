@@ -7,8 +7,12 @@
     "node": ">=22.13.0"
   },
   "scripts": {
+    "check:native": "node scripts/check-native-dependencies.mjs",
+    "check:native:installed": "node scripts/check-native-dependencies.mjs --installed",
+    "check:app": "npm run typecheck && npm run lint && npm test",
+    "check": "npm run check:native:installed && npm run check:app",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint app src tests",
+    "lint": "eslint app src tests scripts/check-native-dependencies.mjs",
     "test": "node scripts/generate-localization.cjs --check && node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/*.test.mjs",
     "benchmark": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/benchmark.mjs",
     "release:check": "node scripts/check-release.mjs"

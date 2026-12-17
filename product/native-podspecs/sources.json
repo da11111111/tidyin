@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "cocoapods": [
+    {
+      "name": "ZIPFoundation",
+      "version": "0.9.20",
+      "modules": [
+        "ZIPFoundation"
+      ],
+      "file": "ZIPFoundation-0.9.20.podspec.json",
+      "url": "https://raw.githubusercontent.com/CocoaPods/Specs/master/Specs/1/6/1/ZIPFoundation/0.9.20/ZIPFoundation.podspec.json",
+      "sha256": "3924edeed5eb7a4ec4c634ec53ecea6d9a5d35709bde141b97b546c31d6fc116"
+    },
+    {
+      "name": "Google-Mobile-Ads-SDK",
+      "version": "13.13.0",
+      "modules": [
+        "GoogleMobileAds"
+      ],
+      "file": "Google-Mobile-Ads-SDK-13.13.0.podspec.json",
+      "url": "https://raw.githubusercontent.com/CocoaPods/Specs/master/Specs/5/9/a/Google-Mobile-Ads-SDK/13.13.0/Google-Mobile-Ads-SDK.podspec.json",
+      "sha256": "e82056acb6e1cbf9febc98c8d631bb5e6bf249d0d6791fd7a3896cf090bded2b"
+    },
+    {
+      "name": "GoogleUserMessagingPlatform",
+      "version": "3.1.0",
+      "modules": [
+        "UserMessagingPlatform"
+      ],
+      "file": "GoogleUserMessagingPlatform-3.1.0.podspec.json",
+      "url": "https://raw.githubusercontent.com/CocoaPods/Specs/master/Specs/7/e/f/GoogleUserMessagingPlatform/3.1.0/GoogleUserMessagingPlatform.podspec.json",
+      "sha256": "856a6da1f548172032088075b11a2bd7a68ea08efed5e3d6a4ba2df45dd52337"
+    }
+  ],
+  "npmPods": [
+    {
+      "name": "ExpoModulesCore",
+      "module": "ExpoModulesCore",
+      "package": "expo-modules-core",
+      "version": "58.2.3",
+      "podspec": "ExpoModulesCore.podspec"
+    }
+  ],
+  "systemModules": [
+    "AVFoundation",
+    "AVKit",
+    "BackgroundTasks",
+    "CommonCrypto",
+    "CryptoKit",
+    "Darwin",
+    "Foundation",
+    "ImageIO",
+    "LocalAuthentication",
+    "PhotosUI",
+    "Security",
+    "StoreKit",
+    "UIKit",
+    "UniformTypeIdentifiers"
+  ]
+}

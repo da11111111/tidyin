@@ -47,6 +47,11 @@ jobs:
           node-version: 22.24.0
           package-manager-cache: false
 
+      - name: Check native dependency declarations before installing
+        if: ${{ inputs.target == 'product' }}
+        working-directory: product
+        run: npm run check:native
+
       - name: Calculate exact cache keys
         if: ${{ inputs.target == 'product' }}
         id: cache_keys
@@ -77,9 +82,8 @@ jobs:
           set -euo pipefail
           npm ci --no-audit --no-fund
           npm exec --offline -- expo install --check
-          npm run typecheck
-          npm run lint
-          npm test
+          npm run check:native:installed
+          npm run check:app
 
       - name: Generate the product Xcode project and install pods
         if: ${{ inputs.target == 'product' }}
