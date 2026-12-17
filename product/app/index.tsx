@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useLocales } from 'expo-localization';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
@@ -70,6 +70,8 @@ export default function Library() {
   const [columns, setColumns] = useState<(typeof layoutChoices)[number]>(3);
   const [coverRevision, setCoverRevision] = useState(0);
   const [path, setPath] = useState<readonly string[]>([]);
+  const focusPath = useRef<readonly string[]>([]);
+  const firstFocus = useRef(true);
   const [query, setQuery] = useState('');
   const [globalMatches, setGlobalMatches] = useState<LibraryMatch[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -211,6 +213,7 @@ export default function Library() {
       if (selecting && !await selectRoot()) return;
       if (selecting) setSelected(null);
       const next = await readAndIndex(db, segments);
+      focusPath.current = segments;
       setPath(segments);
       setQuery('');
       setGlobalMatches(null);
@@ -229,6 +232,20 @@ export default function Library() {
       setLoading(false);
     }
   }, [db]);
+
+  useFocusEffect(useCallback(() => {
+    if (firstFocus.current) { firstFocus.current = false; return; }
+    if (inFlight.current) return;
+    let active = true;
+    const opened = focusPath.current;
+    void readAndIndex(db, opened).then((next) => {
+      if (!active || inFlight.current || focusPath.current !== opened) return;
+      setListing(next.listing);
+      setIndexed(next.indexed);
+      setRecoveryPending(next.recoveryPending);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [db]));
 
   useEffect(() => {
     let active = true;
