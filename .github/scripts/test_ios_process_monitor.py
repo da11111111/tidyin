@@ -21,6 +21,20 @@ malformed
 
     def test_ignores_invalid_values(self):
         self.assertEqual(monitor.sample_processes("bad NaN nope 00:01 /usr/bin/clang"), [])
+        self.assertEqual(monitor.sample_processes("""1 NaN 100 00:01 /usr/bin/clang
+2 inf 100 00:01 /usr/bin/clang
+3 -1 100 00:01 /usr/bin/clang
+4 1 -100 00:01 /usr/bin/clang
+"""), [])
+
+    def test_summarizes_resources_without_command_arguments(self):
+        processes = monitor.sample_processes("21 12.5 1024 00:12 /usr/bin/clang\n")
+        sample = monitor.summarize_sample(processes, 12.4)
+        self.assertEqual(sample["elapsed_seconds"], 12)
+        self.assertEqual(sample["process_count"], 1)
+        self.assertEqual(sample["cpu_percent_total"], 12.5)
+        self.assertEqual(sample["rss_kib_total"], 1024)
+        self.assertNotIn("command", sample["top_processes"][0])
 
 
 if __name__ == "__main__":
