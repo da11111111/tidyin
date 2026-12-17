@@ -9,6 +9,7 @@ export type DirectoryListing =
 
 type RootFilesModule = {
   trashUptimeMs: () => number;
+  verifyTrashContents: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<boolean>;
   purgeTrash: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<'removed' | 'unchanged' | 'pending'>;
   pickImportFiles: () => Promise<PickedFile[]>;
   pickImportPhotos: () => Promise<PickedFile[]>;
@@ -49,6 +50,9 @@ type MediaResult =
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
 
 export function trashUptimeMs() { return rootFiles?.trashUptimeMs?.() ?? null; }
+export function verifyTrashContents(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
+  return rootFiles?.verifyTrashContents?.(rootId, path, owner, manifest) ?? Promise.resolve(false);
+}
 export function purgeTrash(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
   return rootFiles?.purgeTrash?.(rootId, path, owner, manifest) ?? Promise.resolve('unchanged' as const);
 }

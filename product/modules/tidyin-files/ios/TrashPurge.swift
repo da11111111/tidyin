@@ -5,17 +5,23 @@ enum TrashPurge {
     enum Failure: Error { case unknownContents, removedPartially }
     enum Outcome: String { case removed, unchanged, pending }
 
+    static func matches(root: URL, address: RelativeFileAddress, ownedIdentity: String,
+                        manifest: [String: String]) throws -> Bool {
+        guard let container = ownedContainer(root: root, address: address, ownedIdentity: ownedIdentity, manifest: manifest) else {
+            return false
+        }
+        let checked = try inspect(root: root, address: address, manifest: manifest)
+        guard case .present(let found) = ExclusiveMove.observe(root: root, address: container), found == ownedIdentity else {
+            return false
+        }
+        return checked.count == manifest.count
+    }
+
     static func remove(root: URL, address: RelativeFileAddress, ownedIdentity: String,
                        manifest: [String: String]) throws -> Outcome {
-        guard address.segments.count == 2, let container = address.segments.first,
-              container.range(of: "^\\.tidyin-trash-[a-f0-9]{32}$", options: .regularExpression) != nil else {
+        guard let owner = ownedContainer(root: root, address: address, ownedIdentity: ownedIdentity, manifest: manifest) else {
             return .unchanged
         }
-        let owner = try RelativeFileAddress(container)
-        guard case .present(let found) = ExclusiveMove.observe(root: root, address: owner),
-              found == ownedIdentity, ownedIdentity.hasPrefix("folder:"),
-              manifest[address.name] != nil,
-              manifest.keys.allSatisfy({ $0 == address.name || $0.hasPrefix(address.name + "/") }) else { return .unchanged }
         let target = address.url(in: root)
         var error: NSError?
         var result: Result<Bool, Error>?
@@ -24,7 +30,7 @@ enum TrashPurge {
                 guard coordinated.standardizedFileURL == target.standardizedFileURL,
                       case .present(let current) = ExclusiveMove.observe(root: root, address: owner),
                       current == ownedIdentity else { return false }
-                return try removeKnownEntries(root: root, container: container, address: address, manifest: manifest)
+                return try removeKnownEntries(root: root, container: owner.name, address: address, manifest: manifest)
             }
         }
         guard let result else { return .unchanged }
@@ -38,8 +44,20 @@ enum TrashPurge {
         }
     }
 
-    private static func removeKnownEntries(root: URL, container: String, address: RelativeFileAddress,
-                                           manifest: [String: String]) throws -> Bool {
+    private static func ownedContainer(root: URL, address: RelativeFileAddress, ownedIdentity: String,
+                                       manifest: [String: String]) -> RelativeFileAddress? {
+        guard address.segments.count == 2, let container = address.segments.first,
+              container.range(of: "^\\.tidyin-trash-[a-f0-9]{32}$", options: .regularExpression) != nil,
+              let owner = try? RelativeFileAddress(container),
+              case .present(let found) = ExclusiveMove.observe(root: root, address: owner),
+              found == ownedIdentity, ownedIdentity.hasPrefix("folder:"),
+              manifest[address.name] != nil,
+              manifest.keys.allSatisfy({ $0 == address.name || $0.hasPrefix(address.name + "/") }) else { return nil }
+        return owner
+    }
+
+    private static func inspect(root: URL, address: RelativeFileAddress,
+                                manifest: [String: String]) throws -> [(RelativeFileAddress, String)] {
         var queue = [address]
         var checked: [(RelativeFileAddress, String)] = []
         while let current = queue.popLast() {
@@ -60,6 +78,12 @@ enum TrashPurge {
                 throw Failure.unknownContents
             }
         }
+        return checked
+    }
+
+    private static func removeKnownEntries(root: URL, container: String, address: RelativeFileAddress,
+                                           manifest: [String: String]) throws -> Bool {
+        let checked = try inspect(root: root, address: address, manifest: manifest)
         var removed = false
         do {
             for (entry, expected) in checked.reversed() {

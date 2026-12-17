@@ -1,9 +1,10 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { belongsToTrashFolder, moveToOwnedTrash, newTrashOperationID, readPublicDirectory, verifiedTrashOwner } from './archiveDisposal';
+import { moveToOwnedTrash, newTrashOperationID, readPublicDirectory, verifiedTrashOwner } from './archiveDisposal';
+import { indexListing } from './libraryIndex';
 import { executeMove, reconcileMove } from './moveRecovery';
 import { advanceJournalItem, type ItemState } from './operationJournal';
-import { moveExclusive, observeFile, purgeTrash, trashUptimeMs } from './rootFiles';
+import { moveExclusive, observeFile, purgeTrash, trashUptimeMs, verifyTrashContents } from './rootFiles';
 import { planRestoreName, planTrashSelection, retainedElapsed, trashRetentionMs } from './trashPlan';
 
 export async function trashSelected(db: SQLiteDatabase, selection: Parameters<typeof planTrashSelection>[0]) {
@@ -17,12 +18,30 @@ export async function trashSelected(db: SQLiteDatabase, selection: Parameters<ty
       plan.rootId, selected.originalPath, selected.expectedIdentity, selected.kind,
     );
     if (!row) return 'blocked';
+    if (selected.kind === 'folder' && !await indexTrashFolder(db, plan.rootId, [...selected.path, selected.name])) return 'blocked';
     candidates.push({
       id: row.id, selection: selected,
       source: { path: selected.originalPath, fingerprint: selected.expectedIdentity },
     });
   }
   return await moveToOwnedTrash(db, plan.rootId, candidates, 'trash') ? 'committed' : 'pending';
+}
+
+async function indexTrashFolder(db: SQLiteDatabase, rootId: string, folder: string[]) {
+  const folders = [folder];
+  const known = new Set<string>();
+  while (folders.length) {
+    const path = folders.pop()!;
+    const listed = await readPublicDirectory(db, path);
+    if (listed.status !== 'complete' || listed.rootId !== rootId || !await indexListing(db, listed, path)) return false;
+    for (const child of listed.entries) {
+      if (child.kind !== 'folder') continue;
+      if (!child.stableIdentity || known.has(child.stableIdentity)) return false;
+      known.add(child.stableIdentity);
+      folders.push([...path, child.name]);
+    }
+  }
+  return true;
 }
 
 export type TrashRow = {
@@ -78,7 +97,9 @@ type SavedRestore = {
 const restoring = new Set<string>();
 
 export async function restoreTrash(db: SQLiteDatabase, rootId: string, entry: TrashRow, newParent?: readonly string[]) {
-  if (!await belongsToTrashFolder(db, rootId, entry.trash_locator)) return 'blocked';
+  const owner = await verifiedTrashOwner(db, rootId, entry.trash_locator);
+  const manifest = await readTrashManifest(db, rootId, entry.id, entry);
+  if (!owner || !manifest || !await verifyTrashContents(rootId, entry.trash_locator, owner, manifest)) return 'blocked';
   const parent = newParent ?? entry.original_locator.split('/').slice(0, -1);
   const listing = await readPublicDirectory(db, parent);
   if (listing.status !== 'complete' || listing.rootId !== rootId) return newParent ? 'blocked' : 'choose_destination';
@@ -214,6 +235,29 @@ export async function reconcileTrashRestores(db: SQLiteDatabase, rootId: string)
 
 const purging = new Set<string>();
 
+async function readTrashManifest(
+  db: SQLiteDatabase, rootId: string, id: string,
+  entry: Pick<TrashRow, 'trash_locator' | 'original_locator' | 'fingerprint'>,
+) {
+  const leaf = entry.trash_locator.split('/').at(-1);
+  if (!leaf) return null;
+  const members = await db.getAllAsync<{ relative_path: string; provider_id: string | null }>(
+    `SELECT item.relative_path, item.provider_id FROM trash_members AS membership
+     JOIN items AS item ON item.id = membership.item_id
+     WHERE membership.trash_id = ? AND item.root_id = ? AND item.state = 'trashed'
+       AND membership.previous_state = 'active';`, id, rootId,
+  );
+  const manifest: Record<string, string> = {};
+  for (const member of members) {
+    if (!member.provider_id) return null;
+    if (member.relative_path === entry.original_locator) manifest[leaf] = member.provider_id;
+    else if (member.relative_path.startsWith(entry.original_locator + '/')) {
+      manifest[leaf + member.relative_path.slice(entry.original_locator.length)] = member.provider_id;
+    } else return null;
+  }
+  return manifest[leaf] === entry.fingerprint ? manifest : null;
+}
+
 export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: string, manual = false) {
   if (purging.has(id)) return false;
   purging.add(id);
@@ -226,22 +270,8 @@ export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: st
     );
     if (!entry) return false;
     const owner = await verifiedTrashOwner(db, rootId, entry.trash_locator);
-    const leaf = entry.trash_locator.split('/').at(-1);
-    if (!owner || !leaf) return false;
-    const members = await db.getAllAsync<{ relative_path: string; provider_id: string | null }>(
-      `SELECT item.relative_path, item.provider_id FROM trash_members AS membership
-       JOIN items AS item ON item.id = membership.item_id
-       WHERE membership.trash_id = ? AND item.root_id = ? AND item.state = 'trashed';`, id, rootId,
-    );
-    const manifest: Record<string, string> = {};
-    for (const member of members) {
-      if (!member.provider_id) return false;
-      if (member.relative_path === entry.original_locator) manifest[leaf] = member.provider_id;
-      else if (member.relative_path.startsWith(entry.original_locator + '/')) {
-        manifest[leaf + member.relative_path.slice(entry.original_locator.length)] = member.provider_id;
-      } else return false;
-    }
-    if (manifest[leaf] !== entry.fingerprint) return false;
+    const manifest = await readTrashManifest(db, rootId, id, entry);
+    if (!owner || !manifest) return false;
     const reserved = await db.runAsync(
       `UPDATE trash SET state = 'purge_pending' WHERE root_id = ? AND id = ?
        AND (state = 'purge_pending' OR (state = 'held' AND (? = 1 OR elapsed_ms >= ?)));`,

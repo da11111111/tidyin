@@ -47,10 +47,6 @@ async function ownedFolder(db: SQLiteDatabase, rootId: string) {
   return { name, identity };
 }
 
-export async function belongsToTrashFolder(db: SQLiteDatabase, rootId: string, locator: string) {
-  return !!await verifiedTrashOwner(db, rootId, locator);
-}
-
 export async function verifiedTrashOwner(db: SQLiteDatabase, rootId: string, locator: string) {
   const folder = await ownedFolder(db, rootId);
   if (!folder || locator.split('/').length !== 2 || !locator.startsWith(folder.name + '/')) return null;
