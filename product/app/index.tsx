@@ -1,5 +1,6 @@
 import { reportException } from '../src/diagnostics.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useLocales } from 'expo-localization';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
@@ -29,6 +30,7 @@ import type { FileKind, ScannedEntry } from '../src/scanPlan';
 import { searchLibrary, type LibraryMatch } from '../src/searchLibrary';
 import { planZipSelection, type ZipSelection } from '../src/zipSelection';
 import { planRarGroup } from '../src/rarVolumes';
+import { listTrash, reconcileTrashRestores, restoreTrash, trashSelected } from '../src/trash';
 
 async function readAndIndex(db: SQLiteDatabase, path: readonly string[], expectedRoot?: string) {
   let listing = await readPublicDirectory(db, path);
@@ -37,7 +39,8 @@ async function readAndIndex(db: SQLiteDatabase, path: readonly string[], expecte
   }
   if (listing.status === 'complete') await reconcileImports(db, listing.rootId).catch((error) => { reportException('index', 'reconcileImports', error);});
   const recoveryPending = listing.status === 'complete'
-    && !await checkInterruptedMoves(db, listing.rootId).catch((error) => { reportException('index', 'checkInterruptedMoves', error); return false; });
+    && (!await checkInterruptedMoves(db, listing.rootId).catch((error) => { reportException('index', 'checkInterruptedMoves', error); return false; })
+      || !await reconcileTrashRestores(db, listing.rootId).catch((error) => { reportException('index', 'reconcileTrashRestores', error); return false; }));
   const indexed = listing.status === 'complete' && !recoveryPending
     && await indexListing(db, listing, path).catch((error) => { reportException('index', 'indexListing', error); return false; });
   if (indexed && listing.status === 'complete') listing = await addIndexedDates(db, listing, path).catch((error) => { reportException('index', 'addIndexedDates', error); return listing; });
@@ -58,6 +61,10 @@ const aspectRatios = { 1: undefined, 2: 1.82, 3: 1.48, 4: 1 };
 
 export default function Library() {
   const db = useSQLiteContext();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ restoreTrash?: string }>();
+  const restoringTrash = typeof params.restoreTrash === 'string' && /^[a-f0-9,]+$/.test(params.restoreTrash)
+    ? params.restoreTrash.split(',') : [];
   const text = useLabels();
   const locale = useLocales()[0];
   const { colors, dark } = useTheme();
@@ -65,6 +72,8 @@ export default function Library() {
   const [columns, setColumns] = useState<(typeof layoutChoices)[number]>(3);
   const [coverRevision, setCoverRevision] = useState(0);
   const [path, setPath] = useState<readonly string[]>([]);
+  const focusPath = useRef<readonly string[]>([]);
+  const firstFocus = useRef(true);
   const [query, setQuery] = useState('');
   const [globalMatches, setGlobalMatches] = useState<LibraryMatch[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -209,6 +218,7 @@ export default function Library() {
       if (selecting && !await selectRoot()) return;
       if (selecting) setSelected(null);
       const next = await readAndIndex(db, segments);
+      focusPath.current = segments;
       setPath(segments);
       setQuery('');
       setGlobalMatches(null);
@@ -227,6 +237,20 @@ export default function Library() {
       setLoading(false);
     }
   }, [db]);
+
+  useFocusEffect(useCallback(() => {
+    if (firstFocus.current) { firstFocus.current = false; return; }
+    if (inFlight.current) return;
+    let active = true;
+    const opened = focusPath.current;
+    void readAndIndex(db, opened).then((next) => {
+      if (!active || inFlight.current || focusPath.current !== opened) return;
+      setListing(next.listing);
+      setIndexed(next.indexed);
+      setRecoveryPending(next.recoveryPending);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [db]));
 
   useEffect(() => {
     let active = true;
@@ -444,6 +468,30 @@ export default function Library() {
     ]);
   }
 
+  function requestTrash(entries: readonly ZipSelection[]) {
+    if (!entries.length || inFlight.current) return;
+    Alert.alert(text.moveToTrash, text.moveToTrashExplanation, [
+      { text: text.cancel, style: 'cancel' },
+      { text: text.moveToTrash, style: 'destructive', onPress: () => runOperation(() => trashSelected(db, entries)) },
+    ]);
+  }
+
+  function restoreHere() {
+    if (!restoringTrash.length || !indexed || listing.status !== 'complete' || inFlight.current) return;
+    const rootId = listing.rootId;
+    runOperation(async () => {
+      const wanted = new Set(restoringTrash);
+      const sources = (await listTrash(db, rootId)).filter((entry) => wanted.has(entry.id));
+      let restored = 0;
+      for (const entry of sources) {
+        if (await restoreTrash(db, rootId, entry, path) === 'committed') restored++;
+      }
+      router.setParams({ restoreTrash: undefined });
+      if (restored !== wanted.size) setNotice(text.restoreFailed);
+      return restored ? 'committed' : 'handled';
+    });
+  }
+
   function showMissing(names: Iterable<string>) {
     missingVolumes.current = names[Symbol.iterator]();
     setMissingNames([]);
@@ -627,6 +675,10 @@ export default function Library() {
       const actions = [
         { title: text.rename, run: () => requestRename(item) },
         { title: text.move, run: beginMove },
+        { title: text.moveToTrash, run: () => {
+          const target = selection(item);
+          if (target) requestTrash([target]);
+        } },
         ...(canExtract ? [{ title: text.extract, run: () => requestExtract(item) }] : []),
         ...(canFavorite ? [{ title: text.compress, run: () => {
           const target = selection(item);
@@ -700,8 +752,8 @@ export default function Library() {
           <>
             <Button title={text.rename} testID={`library.rename.${item.name}`} disabled={loading} onPress={() => requestRename(item)} />
             <Button title={text.move} testID={`library.move.${item.name}`} disabled={loading} onPress={beginMove} />
-            {(canFavorite || canExtract) && <Button title="…" accessibilityLabel={text.itemActions}
-              testID={`library.actions.${item.name}`} disabled={loading} onPress={options} />}
+            <Button title="…" accessibilityLabel={text.itemActions}
+              testID={`library.actions.${item.name}`} disabled={loading} onPress={options} />
           </>
         ) : <Button title="…" accessibilityLabel={text.itemActions}
           testID={`library.actions.${item.name}`} disabled={loading} onPress={options} />)}
@@ -748,6 +800,10 @@ export default function Library() {
       {loading ? <ActivityIndicator /> : listing.status === 'complete' ? (
         <>
           <Text numberOfLines={1} style={{ color: colors.text }}>{[listing.label, ...path].join(' / ')}</Text>
+          {restoringTrash.length > 0 && <View style={styles.fileRow}>
+            <Button title={text.restoreHere} disabled={!indexed || !!globalMatches || !!moving} onPress={restoreHere} />
+            <Button title={text.cancel} onPress={() => router.setParams({ restoreTrash: undefined })} />
+          </View>}
           <Text style={{ color: colors.text }}>
             {text.itemCount(files.length)}
             {listing.availableBytes !== undefined && ` · ${text.availableSpace} ${new Intl.NumberFormat(locale?.languageTag, {
@@ -755,7 +811,7 @@ export default function Library() {
             }).format(listing.availableBytes / 1e9)} GB`}
           </Text>
           <View style={[styles.fileRow, styles.toolbar]}>
-            <Button title={text.refreshFolder} onPress={() => { void load(path); }} />
+            <Button title={text.refreshFolder} testID="library.refresh" onPress={() => { void load(path); }} />
             {path.length > 0 && !moving && !globalMatches && (
               <Pressable accessibilityRole="switch" accessibilityLabel={descendantAccessibilityLabel(locale?.languageCode ?? 'en') ?? text.showDescendants}
                 accessibilityState={{ checked: showDescendants }}
@@ -793,6 +849,7 @@ export default function Library() {
                 }} />}
               {selected && <Button title={text.compress} testID="library.compress" disabled={!selected.length}
                 onPress={() => requestZip()} />}
+              {selected && <Button title={text.moveToTrash} disabled={!selected.length} onPress={() => requestTrash(selected)} />}
             </View>
           )}
           <TextInput

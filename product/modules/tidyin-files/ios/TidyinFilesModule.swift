@@ -294,6 +294,27 @@ public final class TidyinFilesModule: Module {
             NSLog("[tidyin-diag] operation=%@ stage=%@ type=javascript category=%@ code=%@", operation, stage,
                   category, nativeCode.map(String.init) ?? "none")
         }
+        Function("trashUptimeMs") { TrashPurge.continuousClockMs() }
+        AsyncFunction("verifyTrashContents") { (scope: String, path: String, owner: String, manifest: [String: String]) -> Bool in
+            do {
+                return try self.bookmark.withSelectedRoot(matching: scope) { root in
+                    try TrashPurge.matches(root: root, address: RelativeFileAddress(path), ownedIdentity: owner, manifest: manifest)
+                }
+            } catch {
+                tidyinDiagnostic("verifyTrash", "inspect", error)
+                return false
+            }
+        }
+        AsyncFunction("purgeTrash") { (scope: String, path: String, owner: String, manifest: [String: String]) -> String in
+            do {
+                return try self.bookmark.withSelectedRoot(matching: scope) { root in
+                    try TrashPurge.remove(root: root, address: RelativeFileAddress(path), ownedIdentity: owner, manifest: manifest).rawValue
+                }
+            } catch {
+                tidyinDiagnostic("purgeTrash", "access", error)
+                return "pending"
+            }
+        }
         Events("onImportProgress")
         Events("onArchiveProgress")
 

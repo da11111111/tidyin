@@ -11,6 +11,9 @@ export type DirectoryListing =
 
 type RootFilesModule = {
   recordDiagnostic?: (operation: string, stage: string, category: string, nativeCode: number | null) => void;
+  trashUptimeMs: () => number;
+  verifyTrashContents: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<boolean>;
+  purgeTrash: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<'removed' | 'unchanged' | 'pending'>;
   pickImportFiles: () => Promise<PickedFile[]>;
   pickImportPhotos: () => Promise<PickedFile[]>;
   stageImport: (rootId: string, token: string, staged: string) => Promise<StagedFile>;
@@ -49,6 +52,14 @@ type MediaResult =
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
 setDiagnosticSink((operation, stage, category, nativeCode) => rootFiles?.recordDiagnostic?.(operation, stage, category, nativeCode));
+
+export function trashUptimeMs() { return rootFiles?.trashUptimeMs?.() ?? null; }
+export function verifyTrashContents(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
+  return rootFiles?.verifyTrashContents?.(rootId, path, owner, manifest) ?? Promise.resolve(false);
+}
+export function purgeTrash(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
+  return rootFiles?.purgeTrash?.(rootId, path, owner, manifest) ?? Promise.resolve('unchanged' as const);
+}
 
 export type PickedFile = { id: string; name: string };
 type StagedFile = { status: 'verified'; fingerprint: string; sha256: string; bytes: number }

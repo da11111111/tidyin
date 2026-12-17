@@ -12,7 +12,7 @@ type MoveItem = {
 
 export async function recordMovePlan(
   db: JournalDatabase,
-  plan: { id: string; rootId: string; items: readonly MoveItem[]; now: number; kind?: 'move' | 'archive_retire' },
+  plan: { id: string; rootId: string; items: readonly MoveItem[]; now: number; kind?: 'move' | 'archive_retire' | 'trash' },
 ): Promise<void> {
   if (plan.items.length === 0) throw new Error('A file operation requires at least one item');
   await db.withExclusiveTransactionAsync(async (tx) => {

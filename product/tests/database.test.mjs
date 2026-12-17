@@ -40,16 +40,16 @@ test('creates the schema and preserves settings when opened again', async (t) =>
   await migrate(db);
   sqlite.prepare('INSERT INTO settings VALUES (?, ?, ?)').run('theme', '"dark"', 1);
   await migrate(db);
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 4);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 5);
   assert.equal(sqlite.prepare('PRAGMA foreign_keys;').get().foreign_keys, 1);
   assert.equal(sqlite.prepare('SELECT value_json FROM settings WHERE key = ?').get('theme').value_json, '"dark"');
 });
 
 test('leaves a future schema version unchanged', async (t) => {
   const { db, sqlite } = openFixture(t);
-  sqlite.exec('PRAGMA user_version = 5;');
+  sqlite.exec('PRAGMA user_version = 6;');
   await assert.rejects(migrate(db), /Unsupported tidyin database version/);
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 5);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 6);
   assert.equal(sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'settings'").get(), undefined);
 });
 
@@ -62,7 +62,7 @@ test('migrates a phase 2 database without losing theme settings', async (t) => {
   `);
   await migrate(db);
   assert.equal(await readTheme(db), 'light');
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 4);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 5);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('roots', 'items', 'operations', 'operation_items')").get().count, 4);
 });
 
@@ -340,6 +340,7 @@ test('retiring an imported archive preserves its identity and original location 
   });
   let actual = source;
   const files = {
+    trashUptimeMs: () => 12345,
     observeFile: async (_scope, path) => path === actual
       ? { state: 'present', fingerprint: 'fp' } : { state: 'absent' },
     moveExclusive: async (_scope, request) => {
@@ -350,6 +351,34 @@ test('retiring an imported archive preserves its identity and original location 
   };
   assert.equal(await runFileMove(db, ids, files), 'committed');
   assert.equal(sqlite.prepare("SELECT state FROM items WHERE id = 'archive'").get().state, 'trashed');
+  const clock = sqlite.prepare('SELECT deleted_at, observed_wall_ms, observed_uptime_ms FROM trash WHERE id = ?').get(ids.item);
+  assert.equal(clock.observed_wall_ms, clock.deleted_at);
+  assert.equal(clock.observed_uptime_ms, 12345);
   const kept = sqlite.prepare('SELECT item_id, source_locator, destination_locator FROM operation_items WHERE id = ?').get(ids.item);
   assert.deepEqual({ ...kept }, { item_id: 'archive', source_locator: source, destination_locator: destination });
+});
+
+test('adopts committed phase 5 retirements without classifying unfinished moves as trash', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    DROP TABLE trash_members;
+    DROP TABLE trash;
+    PRAGMA user_version = 4;
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);
+    INSERT INTO items (id, root_id, kind, name, relative_path, provider_id, added_at, state, scan_generation)
+    VALUES ('held', 'root', 'archive', 'a.zip', 'a.zip', 'fp1', 1, 'trashed', 1),
+           ('pending', 'root', 'archive', 'b.zip', 'b.zip', 'fp2', 1, 'active', 1);
+    INSERT INTO operations (id, kind, root_id, state, created_at, updated_at)
+    VALUES ('job', 'archive_retire', 'root', 'running', 10, 20);
+    INSERT INTO operation_items (id, operation_id, "order", item_id, source_locator,
+         destination_locator, expected_fingerprint, verified, state)
+    VALUES ('one', 'job', 1, 'held', 'a.zip', '.trash/a.zip', 'fp1', 1, 'committed'),
+           ('two', 'job', 2, 'pending', 'b.zip', '.trash/b.zip', 'fp2', 0, 'running');
+  `);
+  await migrate(db);
+  await migrate(db);
+  const records = sqlite.prepare('SELECT item_id, deleted_at, expires_at FROM trash').all();
+  assert.deepEqual(records.map((row) => ({ ...row })), [{ item_id: 'held', deleted_at: 20, expires_at: 604800020 }]);
 });

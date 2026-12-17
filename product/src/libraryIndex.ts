@@ -4,7 +4,7 @@ import { reportException } from './diagnostics.ts';
 import { applyDirectoryScan } from './directoryIndex';
 import { buildMoveTargets, type MoveSelection } from './moveSelection';
 import { recordMovePlan } from './operationJournal';
-import { createFolder, moveExclusive, observeFile, type DirectoryListing } from './rootFiles';
+import { createFolder, moveExclusive, observeFile, trashUptimeMs, type DirectoryListing } from './rootFiles';
 import { runFileMove } from './runFileMove';
 
 type CompleteListing = Extract<DirectoryListing, { status: 'complete' }>;
@@ -13,14 +13,14 @@ export async function checkInterruptedMoves(db: SQLiteDatabase, rootId: string):
   const pending = await db.getAllAsync<{ operation: string; item: string }>(
     `SELECT operation.id AS operation, task.id AS item FROM operation_items AS task
      JOIN operations AS operation ON operation.id = task.operation_id
-     WHERE operation.root_id = ? AND operation.kind IN ('move', 'archive_retire')
+     WHERE operation.root_id = ? AND operation.kind IN ('move', 'archive_retire', 'trash')
         AND task.state IN ('running', 'destination_verified', 'source_removed', 'needs_recovery')
      ORDER BY operation.created_at, task."order";`,
     rootId,
   );
   let clear = true;
   for (const entry of pending) {
-    if (await runFileMove(db, entry, { observeFile, moveExclusive }) !== 'committed') clear = false;
+    if (await runFileMove(db, entry, { observeFile, moveExclusive, trashUptimeMs }) !== 'committed') clear = false;
   }
   return clear;
 }
@@ -177,7 +177,7 @@ export async function moveIndexedFiles(
   let committed = 0;
   let pending = false;
   for (const [index, item] of items.entries()) {
-    const result = await runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive });
+    const result = await runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive, trashUptimeMs });
     if (result === 'committed') committed++;
     if (result === 'blocked') blocked++;
     if (result === 'pending') {
