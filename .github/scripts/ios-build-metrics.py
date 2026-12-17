@@ -14,7 +14,16 @@ def summarize(path):
             tasks.append({"task": match[1], "count": int(match[2]),
                           "aggregate_seconds": float(match[3])})
     metro = [int(value) / 1000 for value in re.findall(r"iOS Bundled (\d+)ms", text)]
+    resources = {}
+    for name in ("real", "user", "sys"):
+        match = re.search(rf"(?m)^{name}\s+([\d.]+)\s*$", text)
+        if match:
+            resources[name + "_seconds"] = float(match[1])
+    memory = re.search(r"(?m)^\s*(\d+)\s+maximum resident set size\s*$", text)
+    if memory:
+        resources["maximum_resident_set_bytes"] = int(memory[1])
     return {"xcode_task_totals": tasks, "metro_bundle_seconds": metro,
+            "process_resources": resources,
             "timing_summary_present": "Build Timing Summary" in text}
 
 

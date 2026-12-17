@@ -95,7 +95,17 @@ jobs:
         id: derived_key
         run: python3 .github/scripts/ios-ci-cache.py derived '${{ steps.cache_keys.outputs.base }}'
 
-      - name: Start the iPhone simulator in the background
+      - name: Compile the product iPhone development build
+        if: ${{ inputs.target == 'product' }}
+        working-directory: product
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tidyin-build"
+          /usr/bin/time -lp xcodebuild -workspace ios/tidyin.xcworkspace -scheme tidyin -configuration Debug \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/tidyin-product" \
+            -showBuildTimingSummary build CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tidyin-build/product-debug.log"
+
+      - name: Start the iPhone simulator
         if: ${{ inputs.simulator_tests }}
         id: simulator
         run: |
@@ -107,16 +117,6 @@ jobs:
             | first.udid')"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$udid"
-
-      - name: Compile the product iPhone development build
-        if: ${{ inputs.target == 'product' }}
-        working-directory: product
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/tidyin-build"
-          xcodebuild -workspace ios/tidyin.xcworkspace -scheme tidyin -configuration Debug \
-            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/tidyin-product" \
-            -showBuildTimingSummary build CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tidyin-build/product-debug.log"
 
       - name: Install XcodeGen and generate project
         if: ${{ inputs.target == 'probe' || inputs.simulator_tests }}
