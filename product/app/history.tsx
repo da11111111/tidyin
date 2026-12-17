@@ -1,3 +1,4 @@
+import { reportDiagnostic } from '../src/diagnostics.ts';
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
@@ -42,7 +43,7 @@ export default function History() {
         setMore(page.length === pageSize);
         setNotice('');
       }
-    })().catch(() => {
+    })().catch(() => { reportDiagnostic('history', 'load');
       if (active) {
         setRoot(null);
         setRows([]);
@@ -57,7 +58,7 @@ export default function History() {
     if (!root || inFlight.current) return;
     inFlight.current = true;
     setNotice('');
-    void action(root).catch(() => setNotice(text.saveError)).finally(() => { inFlight.current = false; });
+    void action(root).catch(() => { reportDiagnostic('history', 'action'); return setNotice(text.saveError); }).finally(() => { inFlight.current = false; });
   }
 
   return (

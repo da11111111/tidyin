@@ -1,3 +1,4 @@
+import { reportDiagnostic } from './diagnostics.ts';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { archiveLeafName } from './archiveEntries';
@@ -130,7 +131,7 @@ async function saveStagedFile(
     }
     await finish('needs_recovery');
     return 'pending';
-  } catch {
+  } catch { reportDiagnostic('importFiles', 'publish');
     await finish('needs_recovery');
     return 'pending';
   }

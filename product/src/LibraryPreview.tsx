@@ -1,3 +1,4 @@
+import { reportDiagnostic } from './diagnostics.ts';
 import { useEffect, useState } from 'react';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -34,7 +35,7 @@ export function LibraryPreview({
     const { signal } = controller;
     async function resolve() {
       if (kind === 'folder') {
-        const manual = stableIdentity ? await readAlbumCover(db, rootId, address, stableIdentity).catch(() => null) : null;
+        const manual = stableIdentity ? await readAlbumCover(db, rootId, address, stableIdentity).catch(() => { reportDiagnostic('LibraryPreview', 'readCover'); return null; }) : null;
         if (signal.aborted) return;
         if (manual) setUri('data:image/jpeg;base64,' + manual);
         const album = await readAlbum(readDirectory, rootId, address.split('/'), signal, (photos, videos) => {
@@ -49,7 +50,7 @@ export function LibraryPreview({
         if (!signal.aborted) setUri(thumbnail);
       }
     }
-    void resolve().catch(() => {});
+    void resolve().catch(() => { reportDiagnostic('LibraryPreview', 'preview');});
     return () => controller.abort();
   }, [address, db, kind, modifiedAt, rootId, sizeBytes, stableIdentity]);
 

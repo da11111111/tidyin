@@ -1,4 +1,4 @@
-name: iOS regression (one-off)
+name: iOS regression (diagnostics final)
 
 on:
   push:

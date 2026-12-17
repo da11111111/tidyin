@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
+import { setDiagnosticSink } from './diagnostics.ts';
 
 import type { ScannedEntry } from './scanPlan';
 import type { FileObservation } from './moveRecovery';
@@ -8,6 +9,7 @@ export type DirectoryListing =
   | { status: 'unselected' | 'needs_access' | 'incomplete' | 'unavailable' };
 
 type RootFilesModule = {
+  recordDiagnostic?: (operation: string, stage: string) => void;
   pickImportFiles: () => Promise<PickedFile[]>;
   pickImportPhotos: () => Promise<PickedFile[]>;
   stageImport: (rootId: string, token: string, staged: string) => Promise<StagedFile>;
@@ -45,6 +47,7 @@ type MediaResult =
       action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover' };
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
+setDiagnosticSink((operation, stage) => rootFiles?.recordDiagnostic?.(operation, stage));
 
 export type PickedFile = { id: string; name: string };
 type StagedFile = { status: 'verified'; fingerprint: string; sha256: string; bytes: number }

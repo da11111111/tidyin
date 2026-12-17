@@ -1,3 +1,4 @@
+import { reportDiagnostic } from '../src/diagnostics.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from 'expo-router/react-navigation';
 import { useLocales } from 'expo-localization';
@@ -33,12 +34,12 @@ async function readAndIndex(db: SQLiteDatabase, path: readonly string[], expecte
   if (expectedRoot && listing.status === 'complete' && listing.rootId !== expectedRoot) {
     return { listing, indexed: false, recoveryPending: false };
   }
-  if (listing.status === 'complete') await reconcileImports(db, listing.rootId).catch(() => {});
+  if (listing.status === 'complete') await reconcileImports(db, listing.rootId).catch(() => { reportDiagnostic('index', 'reconcileImports');});
   const recoveryPending = listing.status === 'complete'
-    && !await checkInterruptedMoves(db, listing.rootId).catch(() => false);
+    && !await checkInterruptedMoves(db, listing.rootId).catch(() => { reportDiagnostic('index', 'checkInterruptedMoves'); return false; });
   const indexed = listing.status === 'complete' && !recoveryPending
-    && await indexListing(db, listing, path).catch(() => false);
-  if (indexed && listing.status === 'complete') listing = await addIndexedDates(db, listing, path).catch(() => listing);
+    && await indexListing(db, listing, path).catch(() => { reportDiagnostic('index', 'indexListing'); return false; });
+  if (indexed && listing.status === 'complete') listing = await addIndexedDates(db, listing, path).catch(() => { reportDiagnostic('index', 'addIndexedDates'); return listing; });
   return { listing, indexed, recoveryPending };
 }
 
@@ -97,7 +98,7 @@ export default function Library() {
     void readSetting(db, 'libraryColumns').then((value) => {
       const saved = layoutChoices.find((choice) => choice === value);
       if (active && saved) setColumns(saved);
-    }).catch(() => {});
+    }).catch(() => { reportDiagnostic('index', 'readLayout');});
     return () => { active = false; };
   }, [db]);
 
@@ -108,7 +109,7 @@ export default function Library() {
     }, (choice) => {
       const next = layoutChoices[choice];
       if (!next) return;
-      void saveSetting(db, 'libraryColumns', next).then(() => setColumns(next)).catch(() => setNotice(text.saveError));
+      void saveSetting(db, 'libraryColumns', next).then(() => setColumns(next)).catch(() => { reportDiagnostic('index', 'saveLayout'); return setNotice(text.saveError); });
     });
   }
 
@@ -157,7 +158,7 @@ export default function Library() {
         setNotice(text.importResult(saved, skipped, issues, controller.signal.aborted));
       }
       if (fromFiles && !controller.signal.aborted && batch.length) setKeepSource(batch);
-    } catch {
+    } catch { reportDiagnostic('index', 'import');
       setNotice(text.importError);
     } finally {
       subscription?.remove();
@@ -211,7 +212,7 @@ export default function Library() {
       setListing(next.listing);
       setIndexed(next.indexed);
       setRecoveryPending(next.recoveryPending);
-    } catch {
+    } catch { reportDiagnostic('index', 'refresh');
       if (selecting) setSelectionFailed(true);
       else {
         setIndexed(false);
@@ -268,7 +269,7 @@ export default function Library() {
           partial ||= batch.partial;
           publish(false);
         }
-      } catch {
+      } catch { reportDiagnostic('index', 'expand');
         entries = [];
         editable.clear();
         partial = true;
@@ -301,7 +302,7 @@ export default function Library() {
           if (partial) setNotice(text.searchPartial);
         }
       })
-      .catch(() => { setNotice(text.folderUnavailable); })
+      .catch(() => { reportDiagnostic('index', 'search'); setNotice(text.folderUnavailable); })
       .finally(() => {
         search.current = null;
         inFlight.current = false;
@@ -511,7 +512,7 @@ export default function Library() {
           setIndexed(refreshed.indexed);
           setRecoveryPending(refreshed.recoveryPending);
         }
-      } catch {
+      } catch { reportDiagnostic('index', 'moveOrRename');
         setNotice(text.renamePending);
         setIndexed(false);
         setMoving(null);
@@ -592,7 +593,7 @@ export default function Library() {
       if (!target) return;
       void favoriteIndexedEntry(db, target.rootId, selectionPath(target), target.expectedIdentity, Date.now())
         .then((saved) => setNotice(saved ? text.favoriteAdded : text.renameBlocked))
-        .catch(() => setNotice(text.saveError));
+        .catch(() => { reportDiagnostic('index', 'favorite'); return setNotice(text.saveError); });
     };
     const setCover = (frameMs: number | null) => {
       const target = selection(item);
@@ -602,7 +603,7 @@ export default function Library() {
         const saved = jpeg && await saveAlbumCover(db, target.rootId, address, target.expectedIdentity, jpeg, frameMs);
         if (saved) setCoverRevision((revision) => revision + 1);
         setNotice(saved ? text.coverSaved : text.mediaUnavailable);
-      })().catch(() => setNotice(text.saveError));
+      })().catch(() => { reportDiagnostic('index', 'saveCover'); return setNotice(text.saveError); });
     };
     const editCover = () => {
       if (mediaKind !== 'video') { setCover(null); return; }
@@ -632,7 +633,7 @@ export default function Library() {
         ...(folder ? [{ title: text.resetCover, run: () => {
           const target = selection(item);
           if (target) void resetAlbumCover(db, target.rootId, address, target.expectedIdentity)
-            .then(() => setCoverRevision((revision) => revision + 1)).catch(() => setNotice(text.saveError));
+            .then(() => setCoverRevision((revision) => revision + 1)).catch(() => { reportDiagnostic('index', 'resetCover'); return setNotice(text.saveError); });
         } }] : []),
       ];
       ActionSheetIOS.showActionSheetWithOptions({
@@ -671,7 +672,7 @@ export default function Library() {
           },
         }, playlist).then((opened) => {
           if (!opened) setNotice(text.mediaUnavailable);
-        }).catch(() => setNotice(text.mediaUnavailable)).finally(() => {
+        }).catch(() => { reportDiagnostic('index', 'playback'); return setNotice(text.mediaUnavailable); }).finally(() => {
           inFlight.current = false;
           setLoading(false);
         });

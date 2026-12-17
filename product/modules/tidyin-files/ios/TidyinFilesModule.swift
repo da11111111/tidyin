@@ -285,6 +285,11 @@ public final class TidyinFilesModule: Module {
 
     public func definition() -> ModuleDefinition {
         Name("TidyinFiles")
+        Function("recordDiagnostic") { (operation: String, stage: String) in
+            guard operation.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
+                  stage.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil else { return }
+            NSLog("[tidyin-diag] operation=%@ stage=%@ type=javascript", operation, stage)
+        }
         Events("onImportProgress")
         Events("onArchiveProgress")
 
