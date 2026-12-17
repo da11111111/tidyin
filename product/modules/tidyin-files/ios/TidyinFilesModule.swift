@@ -228,16 +228,16 @@ private final class FolderBookmark {
 
 @MainActor
 private final class FolderPicker: NSObject, UIDocumentPickerDelegate {
-    let completion: (URL?) -> Void
+    let completion: ([URL]) -> Void
 
-    init(completion: @escaping (URL?) -> Void) { self.completion = completion }
+    init(completion: @escaping ([URL]) -> Void) { self.completion = completion }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        completion(urls.first)
+        completion(urls)
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        completion(nil)
+        completion([])
     }
 }
 
@@ -245,11 +245,14 @@ public final class TidyinFilesModule: Module {
     private let bookmark = FolderBookmark()
     private let thumbnailStore = ThumbnailStore()
     private let thumbnailQueue = DispatchQueue(label: "tidyin.thumbnails", qos: .utility)
+    private let importSources = SelectedImportFiles()
+    private let importQueue = DispatchQueue(label: "tidyin.import", qos: .userInitiated)
     @MainActor private var selection: FolderPicker?
     @MainActor private var media: MediaPresentation?
 
     public func definition() -> ModuleDefinition {
         Name("TidyinFiles")
+        Events("onImportProgress")
 
         Function("descendantAccessibilityLabel") { (language: String) -> String? in
             guard let url = Bundle.main.url(forResource: "TidyinFilesStrings", withExtension: "bundle"),
@@ -270,10 +273,10 @@ public final class TidyinFilesModule: Module {
                     return
                 }
                 let controller = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
-                let delegate = FolderPicker { [weak self] url in
+                let delegate = FolderPicker { [weak self] urls in
                     guard let self else { return }
                     self.selection = nil
-                    guard let url else {
+                    guard let url = urls.first else {
                         promise.resolve(false)
                         return
                     }
@@ -290,6 +293,56 @@ public final class TidyinFilesModule: Module {
                 parent.present(controller, animated: true)
             }
         }
+
+        AsyncFunction("pickImportFiles") { (promise: Promise) in
+            Task { @MainActor in
+                guard self.selection == nil, self.media == nil,
+                      let parent = self.appContext?.utilities?.currentViewController(),
+                      parent.presentedViewController == nil else {
+                    promise.reject("ERR_PICKER_UNAVAILABLE", "The file picker is unavailable")
+                    return
+                }
+                let controller = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: false)
+                controller.allowsMultipleSelection = true
+                let delegate = FolderPicker { [weak self] urls in
+                    guard let self else { promise.resolve([]); return }
+                    self.selection = nil
+                    promise.resolve(self.importSources.select(urls))
+                }
+                self.selection = delegate
+                controller.delegate = delegate
+                controller.modalPresentationStyle = .fullScreen
+                parent.present(controller, animated: true)
+            }
+        }
+
+        Function("cancelImport") { self.importSources.cancel() }
+        Function("releaseImportSources") { self.importSources.release() }
+        AsyncFunction("stageImport") { (scope: String, token: String, temporary: String) -> [String: Any] in
+            do {
+                let address = try RelativeFileAddress(temporary)
+                // Only the import journal may choose staging names.
+                guard address.name.hasPrefix(".tidyin-import-"), address.name.hasSuffix(".partial") else {
+                    return ["status": "unavailable"]
+                }
+                var reportedAt = ProcessInfo.processInfo.systemUptime - 1
+                let copy = try self.bookmark.withSelectedRoot(matching: scope) { root in
+                    try self.importSources.stage(id: token, root: root, temporary: address) { copied, total in
+                        let now = ProcessInfo.processInfo.systemUptime
+                        guard now - reportedAt >= 0.2 || copied == total else { return }
+                        reportedAt = now
+                        self.sendEvent("onImportProgress", ["id": token, "copied": Double(copied), "total": Double(total)])
+                    }
+                }
+                return ["status": "verified", "fingerprint": copy.fingerprint, "sha256": copy.sha256, "bytes": Double(copy.size)]
+            } catch is CancellationError {
+                return ["status": "cancelled"]
+            } catch FileCopyError.insufficientCapacity {
+                return ["status": "capacity"]
+            } catch {
+                return ["status": "unavailable"]
+            }
+        }.runOnQueue(importQueue)
 
         AsyncFunction("readDirectory") { (segments: [String]) -> [String: Any] in
             do { return try self.bookmark.read(segments: segments) }
