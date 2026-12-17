@@ -5,6 +5,40 @@ final class ProductUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testTrashAndRestoreGeneratedFile() {
+        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
+        app.launch()
+        tap("library.actions.tidyin-fixture.txt", in: app)
+        let move = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Move to Trash", "ごみ箱に移動"))
+        XCTAssertTrue(move.firstMatch.waitForExistence(timeout: 10))
+        move.firstMatch.tap()
+        let confirm = app.alerts.firstMatch.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Move to Trash", "ごみ箱に移動")).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.tap()
+        let gone = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: element("library.item.tidyin-fixture.txt", in: app)
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 20), .completed)
+        waitFor("library.refresh", in: app)
+        tap("tab.settings", in: app)
+        tap("settings.trash", in: app)
+        waitFor("screen.trash", in: app)
+        waitFor("trash.item.tidyin-fixture.txt", in: app)
+        tap("trash.restore.tidyin-fixture.txt", in: app)
+        let noLongerHeld = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: element("trash.item.tidyin-fixture.txt", in: app)
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [noLongerHeld], timeout: 20), .completed)
+        tap("tab.library", in: app)
+        let refresh = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Refresh", "更新")).firstMatch
+        XCTAssertTrue(refresh.waitForExistence(timeout: 10))
+        refresh.tap()
+        waitFor("library.item.tidyin-fixture.txt", in: app)
+    }
+
     func testExtractsGeneratedZipAndRarIntoSeparateFolders() {
         let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString

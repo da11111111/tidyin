@@ -8,6 +8,8 @@ export type DirectoryListing =
   | { status: 'unselected' | 'needs_access' | 'incomplete' | 'unavailable' };
 
 type RootFilesModule = {
+  trashUptimeMs: () => number;
+  purgeTrash: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<'removed' | 'unchanged' | 'pending'>;
   pickImportFiles: () => Promise<PickedFile[]>;
   pickImportPhotos: () => Promise<PickedFile[]>;
   stageImport: (rootId: string, token: string, staged: string) => Promise<StagedFile>;
@@ -45,6 +47,11 @@ type MediaResult =
       action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover' };
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
+
+export function trashUptimeMs() { return rootFiles?.trashUptimeMs?.() ?? null; }
+export function purgeTrash(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
+  return rootFiles?.purgeTrash?.(rootId, path, owner, manifest) ?? Promise.resolve('unchanged' as const);
+}
 
 export type PickedFile = { id: string; name: string };
 type StagedFile = { status: 'verified'; fingerprint: string; sha256: string; bytes: number }

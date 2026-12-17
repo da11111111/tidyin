@@ -1,0 +1,35 @@
+import { useEffect } from 'react';
+import { useSQLiteContext } from 'expo-sqlite';
+import { AppState } from 'react-native';
+
+import { activeRootId } from './rootFiles';
+import { purgeExpiredTrash } from './trash';
+
+export function TrashMaintenance() {
+  const db = useSQLiteContext();
+  useEffect(() => {
+    let active = true;
+    let running = false;
+    async function check() {
+      if (!active || running || AppState.currentState !== 'active') return;
+      running = true;
+      try {
+        const root = await activeRootId();
+        if (root && active) await purgeExpiredTrash(db, root);
+      } catch {
+        // Unavailable providers remain in the journal and can be checked again.
+      } finally {
+        running = false;
+      }
+    }
+    void check();
+    const listener = AppState.addEventListener('change', (state) => { if (state === 'active') void check(); });
+    const timer = setInterval(() => { void check(); }, 60_000);
+    return () => {
+      active = false;
+      listener.remove();
+      clearInterval(timer);
+    };
+  }, [db]);
+  return null;
+}

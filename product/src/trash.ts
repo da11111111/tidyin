@@ -1,10 +1,10 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { belongsToTrashFolder, moveToOwnedTrash, newTrashOperationID, readPublicDirectory } from './archiveDisposal';
+import { belongsToTrashFolder, moveToOwnedTrash, newTrashOperationID, readPublicDirectory, verifiedTrashOwner } from './archiveDisposal';
 import { executeMove, reconcileMove } from './moveRecovery';
 import { advanceJournalItem, type ItemState } from './operationJournal';
-import { moveExclusive, observeFile } from './rootFiles';
-import { planRestoreName, planTrashSelection } from './trashPlan';
+import { moveExclusive, observeFile, purgeTrash, trashUptimeMs } from './rootFiles';
+import { planRestoreName, planTrashSelection, retainedElapsed, trashRetentionMs } from './trashPlan';
 
 export async function trashSelected(db: SQLiteDatabase, selection: Parameters<typeof planTrashSelection>[0]) {
   const plan = planTrashSelection(selection);
@@ -34,17 +34,41 @@ export type TrashRow = {
   trash_locator: string;
   fingerprint: string;
   expires_at: number;
+  elapsed_ms: number;
+  state: 'held' | 'purge_pending';
 };
 
 export function listTrash(db: SQLiteDatabase, root: string) {
   return db.getAllAsync<TrashRow>(
     `SELECT trash.id, trash.item_id, items.name, items.kind, original_locator,
-            trash_locator, trash.fingerprint, expires_at
+            trash_locator, trash.fingerprint, expires_at, elapsed_ms, trash.state
      FROM trash JOIN items ON items.id = trash.item_id AND items.root_id = trash.root_id
-     WHERE trash.root_id = ? AND trash.state = 'held' AND items.state = 'trashed'
+     WHERE trash.root_id = ? AND trash.state IN ('held', 'purge_pending') AND items.state = 'trashed'
      ORDER BY deleted_at DESC, trash.id;`,
     root,
   );
+}
+
+export async function refreshRetentionClock(db: SQLiteDatabase, rootId: string) {
+  const uptime = trashUptimeMs();
+  if (uptime === null || !Number.isFinite(uptime)) return;
+  const now = { wallMs: Date.now(), uptimeMs: Math.floor(uptime) };
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    const items = await tx.getAllAsync<{ id: string; elapsed_ms: number; observed_wall_ms: number | null; observed_uptime_ms: number | null }>(
+      `SELECT id, elapsed_ms, observed_wall_ms, observed_uptime_ms FROM trash
+       WHERE root_id = ? AND state = 'held' AND elapsed_ms < ?;`, rootId, trashRetentionMs,
+    );
+    for (const item of items) {
+      const delta = item.observed_wall_ms === null || item.observed_uptime_ms === null ? 0 : retainedElapsed({
+        wallMs: item.observed_wall_ms, uptimeMs: item.observed_uptime_ms,
+      }, now);
+      await tx.runAsync(
+        `UPDATE trash SET elapsed_ms = ?, observed_wall_ms = ?, observed_uptime_ms = ?
+         WHERE root_id = ? AND id = ? AND state = 'held';`,
+        Math.min(trashRetentionMs, item.elapsed_ms + delta), now.wallMs, now.uptimeMs, rootId, item.id,
+      );
+    }
+  });
 }
 
 type SavedRestore = {
@@ -179,9 +203,88 @@ export async function reconcileTrashRestores(db: SQLiteDatabase, rootId: string)
      WHERE op.root_id = ? AND op.kind = 'trash_restore'
        AND step.state IN ('planned', 'running', 'destination_verified', 'source_removed', 'needs_recovery');`, rootId,
   );
+  let settled = true;
   for (const task of tasks) {
-    if (restoring.has(task.operation)) continue;
+    if (restoring.has(task.operation)) { settled = false; continue; }
     if (task.state === 'planned') await releaseUnusedRestore(db, task);
-    else await settleRestore(db, rootId, task);
+    else if (await settleRestore(db, rootId, task) !== 'committed') settled = false;
+  }
+  return settled;
+}
+
+const purging = new Set<string>();
+
+export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: string, manual = false) {
+  if (purging.has(id)) return false;
+  purging.add(id);
+  try {
+    const entry = await db.getFirstAsync<Pick<TrashRow, 'trash_locator' | 'original_locator' | 'fingerprint' | 'state'>>(
+      `SELECT trash_locator, original_locator, fingerprint, state FROM trash
+       WHERE root_id = ? AND id = ? AND (state = 'purge_pending'
+         OR (state = 'held' AND (? = 1 OR elapsed_ms >= ?)));`,
+      rootId, id, Number(manual), trashRetentionMs,
+    );
+    if (!entry) return false;
+    const owner = await verifiedTrashOwner(db, rootId, entry.trash_locator);
+    const leaf = entry.trash_locator.split('/').at(-1);
+    if (!owner || !leaf) return false;
+    const members = await db.getAllAsync<{ relative_path: string; provider_id: string | null }>(
+      `SELECT item.relative_path, item.provider_id FROM trash_members AS membership
+       JOIN items AS item ON item.id = membership.item_id
+       WHERE membership.trash_id = ? AND item.root_id = ? AND item.state = 'trashed';`, id, rootId,
+    );
+    const manifest: Record<string, string> = {};
+    for (const member of members) {
+      if (!member.provider_id) return false;
+      if (member.relative_path === entry.original_locator) manifest[leaf] = member.provider_id;
+      else if (member.relative_path.startsWith(entry.original_locator + '/')) {
+        manifest[leaf + member.relative_path.slice(entry.original_locator.length)] = member.provider_id;
+      } else return false;
+    }
+    if (manifest[leaf] !== entry.fingerprint) return false;
+    const reserved = await db.runAsync(
+      `UPDATE trash SET state = 'purge_pending' WHERE root_id = ? AND id = ?
+       AND (state = 'purge_pending' OR (state = 'held' AND (? = 1 OR elapsed_ms >= ?)));`,
+      rootId, id, Number(manual), trashRetentionMs,
+    );
+    if (reserved.changes !== 1) return false;
+    const outcome = await purgeTrash(rootId, entry.trash_locator, owner, manifest);
+    if (outcome === 'unchanged' && entry.state === 'held') {
+      await db.runAsync("UPDATE trash SET state = 'held' WHERE id = ? AND root_id = ? AND state = 'purge_pending';", id, rootId);
+    }
+    if (outcome !== 'removed') return false;
+    await db.withExclusiveTransactionAsync(async (tx) => {
+      const kept = await tx.getFirstAsync(
+        "SELECT id FROM trash WHERE id = ? AND root_id = ? AND state = 'purge_pending';", id, rootId,
+      );
+      if (!kept) return;
+      await tx.runAsync(
+        `UPDATE operation_items SET item_id = NULL WHERE item_id IN (SELECT item_id FROM trash_members WHERE trash_id = ?);`, id,
+      );
+      await tx.runAsync(
+        `UPDATE items SET parent_id = NULL WHERE state = 'trashed'
+         AND parent_id IN (SELECT item_id FROM trash_members WHERE trash_id = ?)
+         AND id NOT IN (SELECT item_id FROM trash_members WHERE trash_id = ?);`, id, id,
+      );
+      await tx.runAsync(
+        "DELETE FROM items WHERE state = 'trashed' AND id IN (SELECT item_id FROM trash_members WHERE trash_id = ?);", id,
+      );
+      await tx.runAsync("UPDATE trash SET state = 'purged' WHERE id = ? AND root_id = ?;", id, rootId);
+    });
+    return true;
+  } finally {
+    purging.delete(id);
+  }
+}
+
+export async function purgeExpiredTrash(db: SQLiteDatabase, rootId: string) {
+  await refreshRetentionClock(db, rootId);
+  const expired = await db.getAllAsync<{ id: string }>(
+    `SELECT id FROM trash WHERE root_id = ? AND
+       ((state = 'held' AND elapsed_ms >= ?) OR state = 'purge_pending') ORDER BY deleted_at, id;`,
+    rootId, trashRetentionMs,
+  );
+  for (const entry of expired) {
+    await purgeTrashEntry(db, rootId, entry.id);
   }
 }

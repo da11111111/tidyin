@@ -8,6 +8,9 @@ export const trashSchema = `
     fingerprint TEXT NOT NULL,
     deleted_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL,
+    elapsed_ms INTEGER NOT NULL DEFAULT 0 CHECK (elapsed_ms >= 0),
+    observed_wall_ms INTEGER,
+    observed_uptime_ms INTEGER,
     state TEXT NOT NULL CHECK (state IN ('held', 'restoring', 'restored', 'purge_pending', 'purged')),
     CHECK (expires_at = deleted_at + 604800000)
   );

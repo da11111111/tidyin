@@ -43,8 +43,10 @@ const strings = {
     trash: 'ごみ箱', trashEmpty: 'ごみ箱は空です。', moveToTrash: 'ごみ箱に移動',
     moveToTrashExplanation: 'ごみ箱から元の場所へ復元できます。',
     restore: '復元', restoreAll: 'すべて復元', restoreWhere: '元のフォルダを開けません。',
-    restoreToRoot: '管理フォルダの直下へ復元', restoreFailed: '一部の項目を復元できませんでした。',
+    chooseRestoreFolder: '復元先を選ぶ', restoreHere: 'このフォルダへ復元', restoreFailed: '一部の項目を復元できませんでした。',
     trashDays: (days: number) => `残り${days}日`,
+    purge: '完全に削除', confirmPurge: '完全に削除すると、ごみ箱から復元できなくなります。',
+    purgeFailed: '完全に削除できませんでした。ごみ箱の状態を確認してください。',
     importProgress: (file: number, count: number, percent: number) => `取り込み中 ${file}/${count}件（${percent}%）`,
     importResult: (saved: number, skipped: number, issues: number, cancelled: boolean) =>
       `${cancelled ? '取り込みを中止しました。' : ''}保存 ${saved}件、スキップ ${skipped}件、確認が必要 ${issues}件。`,
@@ -97,8 +99,10 @@ const strings = {
     trash: 'Trash', trashEmpty: 'Trash is empty.', moveToTrash: 'Move to Trash',
     moveToTrashExplanation: 'You can restore these items from Trash.',
     restore: 'Restore', restoreAll: 'Restore all', restoreWhere: 'The original folder could not be opened.',
-    restoreToRoot: 'Restore to the library root', restoreFailed: 'Some items could not be restored.',
+    chooseRestoreFolder: 'Choose destination', restoreHere: 'Restore here', restoreFailed: 'Some items could not be restored.',
     trashDays: (days: number) => `${days} ${days === 1 ? 'day' : 'days'} remaining`,
+    purge: 'Delete permanently', confirmPurge: 'This item can no longer be restored from Trash after deletion.',
+    purgeFailed: 'The item could not be permanently deleted. Check its status in Trash.',
     importProgress: (file: number, count: number, percent: number) => `Importing ${file} of ${count} (${percent}%)`,
     importResult: (saved: number, skipped: number, issues: number, cancelled: boolean) =>
       `${cancelled ? 'Import cancelled. ' : ''}${saved} saved, ${skipped} skipped, ${issues} need attention.`,

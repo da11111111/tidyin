@@ -48,10 +48,14 @@ async function ownedFolder(db: SQLiteDatabase, rootId: string) {
 }
 
 export async function belongsToTrashFolder(db: SQLiteDatabase, rootId: string, locator: string) {
+  return !!await verifiedTrashOwner(db, rootId, locator);
+}
+
+export async function verifiedTrashOwner(db: SQLiteDatabase, rootId: string, locator: string) {
   const folder = await ownedFolder(db, rootId);
-  if (!folder || locator.split('/').length !== 2 || !locator.startsWith(folder.name + '/')) return false;
+  if (!folder || locator.split('/').length !== 2 || !locator.startsWith(folder.name + '/')) return null;
   const evidence = await observeFile(rootId, folder.name);
-  return evidence.state === 'present' && evidence.fingerprint === folder.identity;
+  return evidence.state === 'present' && evidence.fingerprint === folder.identity ? folder.identity : null;
 }
 
 export async function readPublicDirectory(db: SQLiteDatabase, path: readonly string[]) {

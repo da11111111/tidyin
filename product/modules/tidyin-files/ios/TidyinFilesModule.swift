@@ -285,6 +285,12 @@ public final class TidyinFilesModule: Module {
 
     public func definition() -> ModuleDefinition {
         Name("TidyinFiles")
+        Function("trashUptimeMs") { ProcessInfo.processInfo.systemUptime * 1000 }
+        AsyncFunction("purgeTrash") { (scope: String, path: String, owner: String, manifest: [String: String]) -> String in
+            (try? self.bookmark.withSelectedRoot(matching: scope) { root in
+                try TrashPurge.remove(root: root, address: RelativeFileAddress(path), ownedIdentity: owner, manifest: manifest)
+            }.rawValue) ?? "unchanged"
+        }
         Events("onImportProgress")
         Events("onArchiveProgress")
 

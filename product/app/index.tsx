@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useLocales } from 'expo-localization';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
@@ -27,7 +28,7 @@ import type { FileKind, ScannedEntry } from '../src/scanPlan';
 import { searchLibrary, type LibraryMatch } from '../src/searchLibrary';
 import { planZipSelection, type ZipSelection } from '../src/zipSelection';
 import { planRarGroup } from '../src/rarVolumes';
-import { trashSelected } from '../src/trash';
+import { listTrash, reconcileTrashRestores, restoreTrash, trashSelected } from '../src/trash';
 
 async function readAndIndex(db: SQLiteDatabase, path: readonly string[], expectedRoot?: string) {
   let listing = await readPublicDirectory(db, path);
@@ -36,7 +37,8 @@ async function readAndIndex(db: SQLiteDatabase, path: readonly string[], expecte
   }
   if (listing.status === 'complete') await reconcileImports(db, listing.rootId).catch(() => {});
   const recoveryPending = listing.status === 'complete'
-    && !await checkInterruptedMoves(db, listing.rootId).catch(() => false);
+    && (!await checkInterruptedMoves(db, listing.rootId).catch(() => false)
+      || !await reconcileTrashRestores(db, listing.rootId).catch(() => false));
   const indexed = listing.status === 'complete' && !recoveryPending
     && await indexListing(db, listing, path).catch(() => false);
   if (indexed && listing.status === 'complete') listing = await addIndexedDates(db, listing, path).catch(() => listing);
@@ -57,6 +59,10 @@ const aspectRatios = { 1: undefined, 2: 1.82, 3: 1.48, 4: 1 };
 
 export default function Library() {
   const db = useSQLiteContext();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ restoreTrash?: string }>();
+  const restoringTrash = typeof params.restoreTrash === 'string' && /^[a-f0-9,]+$/.test(params.restoreTrash)
+    ? params.restoreTrash.split(',') : [];
   const text = useLabels();
   const locale = useLocales()[0];
   const { colors, dark } = useTheme();
@@ -448,6 +454,22 @@ export default function Library() {
     ]);
   }
 
+  function restoreHere() {
+    if (!restoringTrash.length || !indexed || listing.status !== 'complete' || inFlight.current) return;
+    const rootId = listing.rootId;
+    runOperation(async () => {
+      const wanted = new Set(restoringTrash);
+      const sources = (await listTrash(db, rootId)).filter((entry) => wanted.has(entry.id));
+      let restored = 0;
+      for (const entry of sources) {
+        if (await restoreTrash(db, rootId, entry, path) === 'committed') restored++;
+      }
+      router.setParams({ restoreTrash: undefined });
+      if (restored !== wanted.size) setNotice(text.restoreFailed);
+      return restored ? 'committed' : 'handled';
+    });
+  }
+
   function showMissing(names: Iterable<string>) {
     missingVolumes.current = names[Symbol.iterator]();
     setMissingNames([]);
@@ -756,6 +778,10 @@ export default function Library() {
       {loading ? <ActivityIndicator /> : listing.status === 'complete' ? (
         <>
           <Text numberOfLines={1} style={{ color: colors.text }}>{[listing.label, ...path].join(' / ')}</Text>
+          {restoringTrash.length > 0 && <View style={styles.fileRow}>
+            <Button title={text.restoreHere} disabled={!indexed || !!globalMatches || !!moving} onPress={restoreHere} />
+            <Button title={text.cancel} onPress={() => router.setParams({ restoreTrash: undefined })} />
+          </View>}
           <Text style={{ color: colors.text }}>
             {text.itemCount(files.length)}
             {listing.availableBytes !== undefined && ` · ${text.availableSpace} ${new Intl.NumberFormat(locale?.languageTag, {
@@ -763,7 +789,7 @@ export default function Library() {
             }).format(listing.availableBytes / 1e9)} GB`}
           </Text>
           <View style={[styles.fileRow, styles.toolbar]}>
-            <Button title={text.refreshFolder} onPress={() => { void load(path); }} />
+            <Button title={text.refreshFolder} testID="library.refresh" onPress={() => { void load(path); }} />
             {path.length > 0 && !moving && !globalMatches && (
               <Pressable accessibilityRole="switch" accessibilityLabel={descendantAccessibilityLabel(locale?.languageCode ?? 'en') ?? text.showDescendants}
                 accessibilityState={{ checked: showDescendants }}

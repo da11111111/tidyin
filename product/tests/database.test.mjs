@@ -335,3 +335,28 @@ test('retiring an imported archive preserves its identity and original location 
   const kept = sqlite.prepare('SELECT item_id, source_locator, destination_locator FROM operation_items WHERE id = ?').get(ids.item);
   assert.deepEqual({ ...kept }, { item_id: 'archive', source_locator: source, destination_locator: destination });
 });
+
+test('adopts committed phase 5 retirements without classifying unfinished moves as trash', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    DROP TABLE trash_members;
+    DROP TABLE trash;
+    PRAGMA user_version = 4;
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);
+    INSERT INTO items (id, root_id, kind, name, relative_path, provider_id, added_at, state, scan_generation)
+    VALUES ('held', 'root', 'archive', 'a.zip', 'a.zip', 'fp1', 1, 'trashed', 1),
+           ('pending', 'root', 'archive', 'b.zip', 'b.zip', 'fp2', 1, 'active', 1);
+    INSERT INTO operations (id, kind, root_id, state, created_at, updated_at)
+    VALUES ('job', 'archive_retire', 'root', 'running', 10, 20);
+    INSERT INTO operation_items (id, operation_id, "order", item_id, source_locator,
+         destination_locator, expected_fingerprint, verified, state)
+    VALUES ('one', 'job', 1, 'held', 'a.zip', '.trash/a.zip', 'fp1', 1, 'committed'),
+           ('two', 'job', 2, 'pending', 'b.zip', '.trash/b.zip', 'fp2', 0, 'running');
+  `);
+  await migrate(db);
+  await migrate(db);
+  const records = sqlite.prepare('SELECT item_id, deleted_at, expires_at FROM trash').all();
+  assert.deepEqual(records.map((row) => ({ ...row })), [{ item_id: 'held', deleted_at: 20, expires_at: 604800020 }]);
+});

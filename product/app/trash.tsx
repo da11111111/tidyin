@@ -6,7 +6,8 @@ import { Alert, Button, FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { useLabels } from '../src/labels';
 import { activeRootId } from '../src/rootFiles';
-import { listTrash, reconcileTrashRestores, restoreTrash, type TrashRow } from '../src/trash';
+import { listTrash, purgeTrashEntry, reconcileTrashRestores, refreshRetentionClock, restoreTrash, type TrashRow } from '../src/trash';
+import { trashRetentionMs } from '../src/trashPlan';
 
 export default function Trash() {
   const db = useSQLiteContext();
@@ -22,7 +23,10 @@ export default function Trash() {
     let focused = true;
     void (async () => {
       const scope = await activeRootId();
-      if (scope) await reconcileTrashRestores(db, scope);
+      if (scope) {
+        await reconcileTrashRestores(db, scope);
+        await refreshRetentionClock(db, scope);
+      }
       const entries = scope ? await listTrash(db, scope) : [];
       if (focused) {
         setRoot(scope);
@@ -49,13 +53,31 @@ export default function Trash() {
       if (failures) setNotice(text.restoreFailed);
       if (choose.length) Alert.alert(text.restoreWhere, undefined, [
         { text: text.cancel, style: 'cancel' },
-        { text: text.restoreToRoot, onPress: () => { void restore(choose, []); } },
+        { text: text.chooseRestoreFolder, onPress: () => router.navigate({
+          pathname: '/', params: { restoreTrash: choose.map((entry) => entry.id).join(',') },
+        }) },
       ]);
     } catch {
       setNotice(text.restoreFailed);
     } finally {
       acting.current = false;
     }
+  }
+
+  function confirmPurge(item: TrashRow) {
+    if (!root || acting.current) return;
+    Alert.alert(text.purge, text.confirmPurge, [
+      { text: text.cancel, style: 'cancel' },
+      { text: text.purge, style: 'destructive', onPress: () => {
+        if (acting.current) return;
+        acting.current = true;
+        void (async () => {
+          setNotice('');
+          if (!await purgeTrashEntry(db, root, item.id, true)) setNotice(text.purgeFailed);
+          setRows(await listTrash(db, root));
+        })().catch(() => setNotice(text.purgeFailed)).finally(() => { acting.current = false; });
+      } },
+    ]);
   }
 
   return (
@@ -68,10 +90,12 @@ export default function Trash() {
         data={rows}
         keyExtractor={({ id }) => id}
         renderItem={({ item }) => <View style={styles.row}>
-          <Text style={{ color: colors.text }}>{item.name}</Text>
+          <Text testID={`trash.item.${item.name}`} style={{ color: colors.text }}>{item.name}</Text>
           <Text style={{ color: colors.text }}>{item.original_locator}</Text>
-          <Text style={{ color: colors.text }}>{text.trashDays(Math.max(0, Math.ceil((item.expires_at - Date.now()) / 86_400_000)))}</Text>
-          <Button title={text.restore} onPress={() => { void restore([item]); }} />
+          <Text style={{ color: colors.text }}>{text.trashDays(Math.max(0, Math.ceil((trashRetentionMs - item.elapsed_ms) / 86_400_000)))}</Text>
+          {item.state === 'held' && <Button title={text.restore} testID={`trash.restore.${item.name}`}
+            onPress={() => { void restore([item]); }} />}
+          <Button title={text.purge} color={colors.notification} onPress={() => confirmPurge(item)} />
         </View>}
         ListEmptyComponent={<Text style={{ color: colors.text }}>{text.trashEmpty}</Text>}
       />
