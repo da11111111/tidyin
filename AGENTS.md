@@ -20,6 +20,8 @@ iOSを先行し、App Storeで一般公開後にAndroidを再開する。
 
 ネイティブAPIは使用版の公式定義を確認する。Windowsの静的検査には限界がある。検出範囲、macOSでの検証、残存リスクは [spec/BUILD_PREFLIGHT.md](spec/BUILD_PREFLIGHT.md) と [spec/NATIVE_PREFLIGHT.md](spec/NATIVE_PREFLIGHT.md) に記録する。
 
+Windows から iPhone の Development Client を確認するときは [spec/IOS_DEVICE_DEVELOPMENT.md](spec/IOS_DEVICE_DEVELOPMENT.md) に従う。IPA は既存の実機向けビルドから包装する。Apple Account の認証情報をリポジトリや CI に保存しない。
+
 進捗を報告するときは対象フェーズの進捗率を％で示す。見積もりの場合は「約」を付け、完了済みの作業と残りを短く添える。
 
 作業中の進捗報告では、フェーズごとの進捗率と視覚的な進捗バーを併記する。

@@ -24,6 +24,7 @@
       "supportsTablet": true
     },
     "plugins": [
+      "expo-dev-client",
       "expo-router",
       "expo-sqlite",
       "expo-background-task",

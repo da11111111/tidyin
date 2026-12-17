@@ -12,6 +12,10 @@ on:
         description: Run iPhone simulator UI tests and capture a screenshot
         default: false
         type: boolean
+      device_ipa:
+        description: Package the unsigned Expo development build for iPhone
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -20,13 +24,19 @@ permissions:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 25
     env:
       EXPO_NO_TELEMETRY: "1"
+      TIDYIN_DEVICE_DEV_BUILD: ${{ inputs.device_ipa && '1' || '0' }}
 
     steps:
       - name: Check macOS
         run: sw_vers
+
+      - name: Validate device IPA selection
+        if: ${{ inputs.device_ipa && inputs.target != 'product' }}
+        run: |
+          echo 'Device IPA requires target=product' >&2
+          exit 1
 
       - name: Check Xcode
         run: xcodebuild -version
@@ -104,6 +114,8 @@ jobs:
       - name: Compile the product iPhone development build
         if: ${{ inputs.target == 'product' }}
         working-directory: product
+        env:
+          SKIP_BUNDLING: ${{ inputs.device_ipa && '1' || '' }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/tidyin-build"
@@ -113,6 +125,23 @@ jobs:
           /usr/bin/time -lp xcodebuild -workspace ios/tidyin.xcworkspace -scheme tidyin -configuration Debug \
             -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/tidyin-product" \
             -showBuildTimingSummary build CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tidyin-build/product-debug.log"
+
+      - name: Package the existing device build as an unsigned IPA
+        if: ${{ inputs.target == 'product' && inputs.device_ipa }}
+        run: |
+          bash .github/scripts/package-ios-device-ipa.sh \
+            "$RUNNER_TEMP/tidyin-product/Build/Products/Debug-iphoneos/tidyin.app" \
+            "$RUNNER_TEMP/tidyin-device/tidyin-development.ipa"
+
+      - name: Upload unsigned device development IPA
+        if: ${{ inputs.target == 'product' && inputs.device_ipa }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tidyin-ios-development-unsigned
+          path: ${{ runner.temp }}/tidyin-device/tidyin-development.ipa
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
 
       - name: Start the iPhone simulator
         if: ${{ inputs.simulator_tests }}
