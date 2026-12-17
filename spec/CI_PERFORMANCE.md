@@ -43,3 +43,7 @@ npm と CocoaPods はダウンロードキャッシュを使用し、依存関�
 - [Google UMP 設定](https://developers.google.com/admob/ios/privacy)
 - [Google SDK の初期化](https://developers.google.com/admob/ios/quick-start)
 - [Google SDK のクラッシュ報告設定](https://developers.google.com/admob/ios/global-settings)
+
+## シミュレーターの Keychain 検証
+
+CI #25 では画面テスト11件が失敗し、診断ログに起動時の Keychain エラー `-34018` が記録された。シミュレーター向け製品ビルドが `CODE_SIGNING_ALLOWED=NO` だったため、ローカル署名を使う設定に変更した。実機向けIPAの署名なし設定は変更しない。修正後の起動と画面テストは CI で確認する。Apple の [Keychain エラー説明](https://developer.apple.com/documentation/security/errsecmissingentitlement) を参照。
