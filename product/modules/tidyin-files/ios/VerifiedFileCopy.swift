@@ -1,0 +1,122 @@
+import CryptoKit
+import Darwin
+import Foundation
+
+enum FileCopyError: Error {
+    case unsafeFile
+    case conflictingDestination
+    case insufficientCapacity
+    case changedDuringCopy
+    case verificationFailed
+}
+
+struct VerifiedCopy {
+    let size: UInt64
+    let sha256: String
+    let fingerprint: String
+}
+
+enum VerifiedFileCopy {
+    private static let bufferSize = 1024 * 1024
+
+    /// The caller coordinates the security-scoped source and owns the staging directory.
+    /// The temporary destination is exclusively created and the original is only opened for reading.
+    static func stage(
+        source: URL, root: URL, temporary: RelativeFileAddress,
+        checkCancellation: () throws -> Void, progress: (UInt64, UInt64) -> Void
+    ) throws -> VerifiedCopy {
+        try checkCancellation()
+        let inputFD = open(source.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard inputFD >= 0 else { throw FileCopyError.unsafeFile }
+        let input = FileHandle(fileDescriptor: inputFD, closeOnDealloc: true)
+        var original = stat()
+        guard fstat(inputFD, &original) == 0, isRegular(original), original.st_size >= 0 else {
+            throw FileCopyError.unsafeFile
+        }
+        let size = UInt64(original.st_size)
+
+        let parent = try temporary.openParent(in: root)
+        defer { close(parent) }
+        var capacity = statfs()
+        if fstatfs(parent, &capacity) == 0 {
+            let (available, overflow) = UInt64(capacity.f_bavail).multipliedReportingOverflow(by: UInt64(capacity.f_bsize))
+            if !overflow && available < size { throw FileCopyError.insufficientCapacity }
+        }
+        let outputFD = openat(parent, temporary.name, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
+        guard outputFD >= 0 else {
+            if errno == EEXIST { throw FileCopyError.conflictingDestination }
+            if errno == ENOSPC { throw FileCopyError.insufficientCapacity }
+            throw FileCopyError.unsafeFile
+        }
+        let output = FileHandle(fileDescriptor: outputFD, closeOnDealloc: true)
+        var committed = false
+        defer {
+            if !committed { removeOwnedFile(parent: parent, name: temporary.name, descriptor: outputFD) }
+            try? output.close()
+            try? input.close()
+        }
+
+        var sourceDigest = SHA256()
+        var copied: UInt64 = 0
+        while true {
+            try checkCancellation()
+            guard let data = try input.read(upToCount: bufferSize), !data.isEmpty else { break }
+            guard UInt64(data.count) <= size - copied else { throw FileCopyError.changedDuringCopy }
+            try output.write(contentsOf: data)
+            sourceDigest.update(data: data)
+            copied += UInt64(data.count)
+            progress(copied, size)
+        }
+        guard copied == size else { throw FileCopyError.changedDuringCopy }
+        try output.synchronize()
+        try output.seek(toOffset: 0)
+        var copyDigest = SHA256()
+        var verified: UInt64 = 0
+        while true {
+            try checkCancellation()
+            guard let data = try output.read(upToCount: bufferSize), !data.isEmpty else { break }
+            guard UInt64(data.count) <= size - verified else { throw FileCopyError.verificationFailed }
+            verified += UInt64(data.count)
+            copyDigest.update(data: data)
+        }
+        let digest = sourceDigest.finalize()
+        try checkCancellation()
+        var current = stat()
+        guard fstat(inputFD, &current) == 0, unchanged(original, current) else {
+            throw FileCopyError.changedDuringCopy
+        }
+        guard verified == size, copyDigest.finalize() == digest,
+              let fingerprint = ExclusiveMove.indexIdentity(directory: parent, name: temporary.name),
+              sameFile(parent: parent, name: temporary.name, descriptor: outputFD) else {
+            throw FileCopyError.verificationFailed
+        }
+        committed = true
+        return VerifiedCopy(size: size, sha256: digest.map { String(format: "%02x", $0) }.joined(), fingerprint: fingerprint)
+    }
+
+    private static func isRegular(_ info: stat) -> Bool {
+        (Int32(info.st_mode) & Int32(S_IFMT)) == Int32(S_IFREG)
+    }
+
+    private static func unchanged(_ before: stat, _ after: stat) -> Bool {
+        before.st_dev == after.st_dev && before.st_ino == after.st_ino && before.st_size == after.st_size
+            && before.st_mtimespec.tv_sec == after.st_mtimespec.tv_sec
+            && before.st_mtimespec.tv_nsec == after.st_mtimespec.tv_nsec
+            && before.st_ctimespec.tv_sec == after.st_ctimespec.tv_sec
+            && before.st_ctimespec.tv_nsec == after.st_ctimespec.tv_nsec
+    }
+
+    private static func sameFile(parent: Int32, name: String, descriptor: Int32) -> Bool {
+        var openFile = stat()
+        var namedFile = stat()
+        return fstat(descriptor, &openFile) == 0
+            && fstatat(parent, name, &namedFile, AT_SYMLINK_NOFOLLOW) == 0
+            && isRegular(namedFile) && openFile.st_dev == namedFile.st_dev && openFile.st_ino == namedFile.st_ino
+    }
+
+    private static func removeOwnedFile(parent: Int32, name: String, descriptor: Int32) {
+        if sameFile(parent: parent, name: name, descriptor: descriptor) {
+            _ = unlinkat(parent, name, 0)
+        }
+    }
+}

@@ -1,0 +1,54 @@
+import { classifyMove, type FileObservation } from './moveRecovery.ts';
+
+type ImportAddress = {
+  staged: string;
+  destination: string;
+  fingerprint: string;
+};
+
+type ImportEvidence = 'published' | 'staged' | 'pending';
+
+export function classifyImport(
+  address: ImportAddress, staged: FileObservation, destination: FileObservation,
+): ImportEvidence {
+  if (!address.staged || !address.destination || address.staged === address.destination) return 'pending';
+  const evidence = classifyMove(address.fingerprint, staged, destination);
+  if (evidence === 'moved') return 'published';
+  if (evidence === 'unchanged') return 'staged';
+  return 'pending';
+}
+
+type ImportPorts = {
+  inspect: (path: string) => Promise<FileObservation>;
+  // Promote only the verified staging file, with an exclusive destination rename.
+  publish: (address: ImportAddress) => Promise<void>;
+  markPublishing: () => Promise<boolean>;
+  commit: () => Promise<boolean>;
+};
+
+/** The journal already holds the staging fingerprint from verification. Passing false
+ * is the restart path, which reconciles evidence without repeating a file operation.
+ */
+export async function publishImport(
+  ports: ImportPorts, address: ImportAddress, attempt: boolean,
+): Promise<'committed' | 'blocked' | 'pending'> {
+  async function evidence() {
+    try {
+      const [staged, destination] = await Promise.all([ports.inspect(address.staged), ports.inspect(address.destination)]);
+      return classifyImport(address, staged, destination);
+    } catch {
+      return 'pending';
+    }
+  }
+  if (attempt) {
+    const before = await evidence();
+    if (before !== 'staged' || !await ports.markPublishing()) return before === 'pending' ? 'pending' : 'blocked';
+    try {
+      await ports.publish(address);
+    } catch {
+      // Some providers commit the rename before returning an error.
+    }
+  }
+  if (await evidence() !== 'published') return 'pending';
+  return await ports.commit() ? 'committed' : 'pending';
+}
