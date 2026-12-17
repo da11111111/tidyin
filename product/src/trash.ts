@@ -6,7 +6,7 @@ import { indexListing } from './libraryIndex';
 import { executeMove, reconcileMove } from './moveRecovery';
 import { advanceJournalItem, type ItemState } from './operationJournal';
 import { moveExclusive, observeFile, purgeTrash, trashUptimeMs, verifyTrashContents } from './rootFiles';
-import { planRestoreName, planTrashSelection, retainedElapsed, trashRetentionMs } from './trashPlan';
+import { planRestoreName, planTrashSelection, processExpiredTrash, retainedElapsed, trashRetentionMs } from './trashPlan';
 
 export async function trashSelected(db: SQLiteDatabase, selection: Parameters<typeof planTrashSelection>[0]) {
   const plan = planTrashSelection(selection);
@@ -323,10 +323,5 @@ export async function purgeExpiredTrash(db: SQLiteDatabase, rootId: string, shou
        ((state = 'held' AND elapsed_ms >= ?) OR state = 'purge_pending') ORDER BY deleted_at, id;`,
     rootId, trashRetentionMs,
   );
-  let complete = true;
-  for (const entry of expired) {
-    if (!shouldContinue()) return false;
-    if (!await purgeTrashEntry(db, rootId, entry.id)) complete = false;
-  }
-  return complete;
+  return processExpiredTrash(expired, shouldContinue, (id) => purgeTrashEntry(db, rootId, id));
 }

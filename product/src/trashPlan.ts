@@ -55,3 +55,14 @@ export function retainedElapsed(since: TrashClock, now: TrashClock) {
       || Math.abs(wall - monotonic) > 60_000) return 0;
   return Math.min(wall, monotonic);
 }
+
+export async function processExpiredTrash(
+  entries: readonly { id: string }[], shouldContinue: () => boolean, purge: (id: string) => Promise<boolean>,
+) {
+  let complete = true;
+  for (const entry of entries) {
+    if (!shouldContinue()) return false;
+    if (!await purge(entry.id)) complete = false;
+  }
+  return complete;
+}
