@@ -28,7 +28,7 @@ import type { ScannedEntry } from '../src/scanPlan';
 import type { ZipSelection } from '../src/zipSelection';
 import type { LibraryMatch } from '../src/searchLibrary';
 import { isReservedTrashPath } from '../src/trashPaths';
-import { directorySwipeTarget, recordDirectoryVisit, sameDirectory, type DirectoryHistory } from '../src/directoryNavigation';
+import { currentDirectoryName, directorySwipeTarget, recordDirectoryVisit, sameDirectory, type DirectoryHistory } from '../src/directoryNavigation';
 import { useDirectorySwipes } from '../src/useDirectorySwipes';
 import { openLibraryMedia, type LibraryMediaSession } from '../src/openLibraryMedia';
 import { activeRootId, observeFile } from '../src/rootFiles';
@@ -333,7 +333,7 @@ export default function Library() {
               <Text numberOfLines={2} style={[styles.breadcrumbText, { color: colors.text }]}>{listing.label}</Text>
               <SymbolView name="chevron.right" size={13} tintColor={colors.text} />
             </Pressable> : <Text numberOfLines={2} style={[styles.breadcrumbText, { color: colors.text }]}>
-              {[listing.label, ...path].join(' / ')}
+              {currentDirectoryName(listing.label, path)}
             </Text>}
             {!moving && <><View style={styles.folderStats}>
               <SymbolView name="video" size={15} tintColor={colors.text} />

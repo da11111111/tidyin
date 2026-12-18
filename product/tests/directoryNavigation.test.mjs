@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { directorySwipeTarget, recordDirectoryVisit, sameDirectory } from '../src/directoryNavigation.ts';
+import { currentDirectoryName, directorySwipeTarget, recordDirectoryVisit, sameDirectory } from '../src/directoryNavigation.ts';
+
+test('the folder header displays only the current directory name', () => {
+  assert.equal(currentDirectoryName('Downloads', []), 'Downloads');
+  assert.equal(currentDirectoryName('Downloads', ['びあ', '1801178977']), '1801178977');
+});
 
 test('root has no parent and only returns to the last viewed media on a right swipe', () => {
   assert.equal(directorySwipeTarget([], 'right', [], false), null);

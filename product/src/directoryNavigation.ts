@@ -1,6 +1,10 @@
 export type DirectoryPath = readonly string[];
 export type DirectoryHistory = readonly DirectoryPath[];
 
+export function currentDirectoryName(rootLabel: string, path: DirectoryPath): string {
+  return path.at(-1) ?? rootLabel;
+}
+
 export function sameDirectory(a: DirectoryPath, b: DirectoryPath): boolean {
   return a.length === b.length && a.every((part, index) => part === b[index]);
 }
