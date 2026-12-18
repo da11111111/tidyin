@@ -12,14 +12,14 @@ function withFixture(callback) {
     writeFileSync(path.join(root, 'spec', 'DECISION_REGISTER.json'), JSON.stringify({ version: 1, decisions: [] }));
     writeFileSync(path.join(root, 'spec', 'INDEX.md'), '# Index\n');
     writeFileSync(path.join(root, 'spec', 'TRACEABILITY.json'), JSON.stringify({ version: 1, entries: [] }));
-    mkdirSync(path.join(root, '.codex', 'hooks'), { recursive: true });
+    mkdirSync(path.join(root, 'ai', 'hooks'), { recursive: true });
     mkdirSync(path.join(root, '.codex', 'rules'), { recursive: true });
-    mkdirSync(path.join(root, '.agents', 'skills', 'tidyin-development'), { recursive: true });
-    writeFileSync(path.join(root, '.codex', 'hooks.json'), JSON.stringify({ hooks: { SessionStart: [{}], PreToolUse: [{}] } }));
-    writeFileSync(path.join(root, '.codex', 'hooks', 'session-start.mjs'), '');
-    writeFileSync(path.join(root, '.codex', 'hooks', 'pre-tool-use.mjs'), '');
+    mkdirSync(path.join(root, 'ai', 'skills', 'tidyin-development'), { recursive: true });
+    writeFileSync(path.join(root, 'ai', 'hooks', 'hooks.json'), JSON.stringify({ hooks: { SessionStart: [{}], PreToolUse: [{}] } }));
+    writeFileSync(path.join(root, 'ai', 'hooks', 'session-start.mjs'), '');
+    writeFileSync(path.join(root, 'ai', 'hooks', 'pre-tool-use.mjs'), '');
     writeFileSync(path.join(root, '.codex', 'rules', 'tidyin.rules'), 'prefix_rule()');
-    writeFileSync(path.join(root, '.agents', 'skills', 'tidyin-development', 'SKILL.md'), '---\nname: tidyin-development\ndescription: Use for tidyin work.\n---\n');
+    writeFileSync(path.join(root, 'ai', 'skills', 'tidyin-development', 'SKILL.md'), '---\nname: tidyin-development\ndescription: Use for tidyin work.\n---\n');
     callback(root);
   } finally {
     rmSync(root, { recursive: true, force: true });

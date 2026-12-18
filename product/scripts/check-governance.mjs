@@ -201,31 +201,31 @@ export function checkGovernance(root = defaultRoot) {
     }
   }
 
-  const hooksConfigPath = path.join(absoluteRoot, '.codex', 'hooks.json');
+  const hooksConfigPath = path.join(absoluteRoot, 'ai', 'hooks', 'hooks.json');
   if (!existsSync(hooksConfigPath)) {
-    errors.push('.codex/hooks.json: Codex Hooksの設定がありません');
+    errors.push('ai/hooks/hooks.json: Codex Hooksの設定がありません');
   } else {
     try {
       const hooksConfig = JSON.parse(readFileSync(hooksConfigPath, 'utf8').replace(/^\uFEFF/, ''));
       for (const eventName of ['SessionStart', 'PreToolUse']) {
         if (!Array.isArray(hooksConfig.hooks?.[eventName]) || hooksConfig.hooks[eventName].length === 0) {
-          errors.push(`.codex/hooks.json: ${eventName} Hookがありません`);
+          errors.push(`ai/hooks/hooks.json: ${eventName} Hookがありません`);
         }
       }
     } catch (error) {
-      errors.push(`.codex/hooks.json: JSONが不正です (${error.message})`);
+      errors.push(`ai/hooks/hooks.json: JSONが不正です (${error.message})`);
     }
   }
-  for (const relative of ['.codex/hooks/session-start.mjs', '.codex/hooks/pre-tool-use.mjs', '.codex/rules/tidyin.rules']) {
+  for (const relative of ['ai/hooks/session-start.mjs', 'ai/hooks/pre-tool-use.mjs', '.codex/rules/tidyin.rules']) {
     if (!existsSync(path.join(absoluteRoot, relative))) errors.push(`${relative}: ファイルがありません`);
   }
-  const skillPath = path.join(absoluteRoot, '.agents', 'skills', 'tidyin-development', 'SKILL.md');
+  const skillPath = path.join(absoluteRoot, 'ai', 'skills', 'tidyin-development', 'SKILL.md');
   if (!existsSync(skillPath)) {
-    errors.push('.agents/skills/tidyin-development/SKILL.md: 開発Skillがありません');
+    errors.push('ai/skills/tidyin-development/SKILL.md: 開発Skillがありません');
   } else {
     const skill = readFileSync(skillPath, 'utf8');
     if (!/^name:\s*tidyin-development\s*$/m.test(skill) || !/^description:\s*\S.+$/m.test(skill)) {
-      errors.push('.agents/skills/tidyin-development/SKILL.md: nameとdescriptionが必要です');
+      errors.push('ai/skills/tidyin-development/SKILL.md: nameとdescriptionが必要です');
     }
   }
 
