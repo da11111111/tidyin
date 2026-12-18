@@ -39,3 +39,17 @@ test('正本との内容不一致と余分なファイルを検出し自動削�
     assert.equal(readFileSync(path.join(destination, 'old.md'), 'utf8'), 'keep');
   });
 });
+
+test('既存の異なる内容は既定で上書きせず、明示指定でのみ更新する', () => {
+  withDirectories(({ source, destination }) => {
+    writeFileSync(path.join(source, 'REQUIREMENTS.md'), 'canonical');
+    mkdirSync(destination);
+    writeFileSync(path.join(destination, 'REQUIREMENTS.md'), 'local content');
+    const safeResult = syncSpecMirror(source, destination);
+    assert.match(readFileSync(path.join(destination, 'REQUIREMENTS.md'), 'utf8'), /local content/);
+    assert.ok(safeResult.errors.some((error) => error.includes('内容が正本と異なります')));
+    const overwriteResult = syncSpecMirror(source, destination, false, true);
+    assert.deepEqual(overwriteResult.errors, []);
+    assert.match(readFileSync(path.join(destination, 'REQUIREMENTS.md'), 'utf8'), /canonical/);
+  });
+});

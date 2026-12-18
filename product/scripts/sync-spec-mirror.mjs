@@ -43,12 +43,14 @@ export function compareSpecMirror(source, destination) {
   return { checkedFiles: sourceFiles.length, errors };
 }
 
-export function syncSpecMirror(source, destination, checkOnly = false) {
+export function syncSpecMirror(source, destination, checkOnly = false, overwriteConflicts = false) {
   const paths = safePaths(source, destination);
   if (checkOnly) return compareSpecMirror(paths.absoluteSource, paths.absoluteDestination);
   const files = listFiles(paths.absoluteSource);
   for (const relative of files) {
     const destinationFile = path.join(paths.absoluteDestination, relative);
+    if (existsSync(destinationFile) && !overwriteConflicts
+      && !readFileSync(path.join(paths.absoluteSource, relative)).equals(readFileSync(destinationFile))) continue;
     mkdirSync(path.dirname(destinationFile), { recursive: true });
     copyFileSync(path.join(paths.absoluteSource, relative), destinationFile);
   }
@@ -58,13 +60,14 @@ export function syncSpecMirror(source, destination, checkOnly = false) {
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const args = process.argv.slice(2);
   const checkOnly = args.includes('--check');
+  const overwriteConflicts = args.includes('--overwrite-conflicts');
   const destinationIndex = args.indexOf('--destination');
   const destination = destinationIndex >= 0 ? args[destinationIndex + 1] : process.env.TIDYIN_SPEC_MIRROR;
   if (!destination) {
     console.error('使い方: node scripts/sync-spec-mirror.mjs --destination <path> [--check]');
     process.exitCode = 2;
   } else {
-    const result = syncSpecMirror(path.join(repositoryRoot, 'spec'), destination, checkOnly);
+    const result = syncSpecMirror(path.join(repositoryRoot, 'spec'), destination, checkOnly, overwriteConflicts);
     for (const error of result.errors) console.error(`[spec-mirror] ${error}`);
     if (result.errors.length) {
       console.error(`[spec-mirror] 不一致 ${result.errors.length} 件`);
