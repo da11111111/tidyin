@@ -18,13 +18,15 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+const cleanGitEnvironment = { ...process.env };
+for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) delete cleanGitEnvironment[name];
 test('real git checkout and hook subprocess',()=>{
  const dir=mkdtempSync(path.join(tmpdir(),'tidyin fixture '));
- const git=(...args)=>{const r=spawnSync('git',args,{cwd:dir,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout;};
+ const git=(...args)=>{const r=spawnSync('git',args,{cwd:dir,encoding:'utf8',env:cleanGitEnvironment});assert.equal(r.status,0,r.stderr);return r.stdout;};
  try {
   git('init');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','--allow-empty','-m','old');git('branch','old-branch');git('checkout','-b','current-branch');writeFileSync(path.join(dir,'current-hook.mjs'),'// fixture');git('add','current-hook.mjs');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-m','current');assert.ok(existsSync(path.join(dir,'current-hook.mjs')));git('checkout','old-branch');assert.equal(git('branch','--show-current').trim(),'old-branch');assert.equal(existsSync(path.join(dir,'current-hook.mjs')),false);
   git('remote','add','origin','https://github.com/da11111111/tidyin.git');
-  const hook=(command,eventName='pre-tool-use')=>spawnSync(process.execPath,[fileURLToPath(new URL('../hooks/router.mjs',import.meta.url)),eventName],{input:JSON.stringify({cwd:dir,tool_name:'exec_command',tool_input:{command}}),encoding:'utf8'});
+  const hook=(command,eventName='pre-tool-use')=>spawnSync(process.execPath,[fileURLToPath(new URL('../hooks/router.mjs',import.meta.url)),eventName],{input:JSON.stringify({cwd:dir,tool_name:'exec_command',tool_input:{command}}),encoding:'utf8',env:cleanGitEnvironment});
   let r=hook('', 'session-start');assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).hookSpecificOutput.hookEventName,'SessionStart');assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext,/spec\/INDEX\.md/);
   r=hook('git push --no-verify');assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision,'deny');
   r=hook('git status');assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),'');
@@ -39,9 +41,9 @@ test('real cross-repository workdir and missing directory',()=>{
  try {
   const target=path.join(base,'target'), other=path.join(base,'other');
   for(const [dir,origin] of [[target,'https://github.com/da11111111/tidyin.git'],[other,'https://github.com/other/repo.git']]){
-   for(const args of [['init',dir],['-C',dir,'remote','add','origin',origin]]){const r=spawnSync('git',args,{encoding:'utf8'});assert.equal(r.status,0,r.stderr);}
+   for(const args of [['init',dir],['-C',dir,'remote','add','origin',origin]]){const r=spawnSync('git',args,{encoding:'utf8',env:cleanGitEnvironment});assert.equal(r.status,0,r.stderr);}
   }
-  const invoke=(cwd,workdir)=>spawnSync(process.execPath,[fileURLToPath(new URL('../hooks/router.mjs',import.meta.url)),'pre-tool-use'],{input:JSON.stringify({cwd,tool_name:'exec_command',tool_input:{workdir,command:'git push --no-verify'}}),encoding:'utf8'});
+  const invoke=(cwd,workdir)=>spawnSync(process.execPath,[fileURLToPath(new URL('../hooks/router.mjs',import.meta.url)),'pre-tool-use'],{input:JSON.stringify({cwd,tool_name:'exec_command',tool_input:{workdir,command:'git push --no-verify'}}),encoding:'utf8',env:cleanGitEnvironment});
   let r=invoke(other,target);assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision,'deny');
   r=invoke(target,other);assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),'');
   r=invoke(other,'../target');assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision,'deny');
