@@ -224,9 +224,9 @@ export function checkGovernance(root = defaultRoot) {
         if (!Array.isArray(hooksConfig.hooks?.[eventName]) || hooksConfig.hooks[eventName].length === 0) {
           errors.push(`ai/hooks/hooks.json: ${eventName} Hookがありません`);
         } else {
-          const mode = eventName === 'SessionStart' ? 'session-start' : 'pre-tool-use';
-          const commands = hooksConfig.hooks[eventName].flatMap((group) => Array.isArray(group.hooks) ? group.hooks : []);
-          if (!commands.some((hook) => hook.type === 'command' && [hook.command, hook.commandWindows].every((command) => typeof command === 'string' && command.includes('hooks/router.mjs') && command.endsWith(mode + (command === hook.commandWindows ? '"' : ''))))) {
+          const expected = {"SessionStart":{"matcher":"*","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" session-start","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') session-start\""},"PreToolUse":{"matcher":"Bash|exec_command","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" pre-tool-use","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') pre-tool-use\""}}[eventName];
+          const groups = hooksConfig.hooks[eventName];
+          if (groups.length !== 1 || groups[0].matcher !== expected.matcher || !Array.isArray(groups[0].hooks) || groups[0].hooks.length !== 1 || !groups[0].hooks.every((hook) => hook.type === 'command' && hook.command === expected.command && hook.commandWindows === expected.commandWindows && Number.isFinite(hook.timeout) && hook.timeout > 0)) {
             errors.push(`ai/hooks/hooks.json: ${eventName} router設定が不整合です`);
           }
         }
