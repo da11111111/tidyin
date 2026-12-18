@@ -4,12 +4,14 @@
 
 作業ブランチは `develop` から目的別に作成します。仕様・指示書の変更は `phaseNN_<purpose>_docs`、コード・検査・CIの変更は `phaseNN_<purpose>_implementation` に分離します。統合時に両方を合わせて検証します。詳細は [`spec/BRANCH_STRATEGY.md`](spec/BRANCH_STRATEGY.md) を参照してください。
 
-PRを作成してCIを確認した後も、ユーザーが明示的にマージを許可するまではマージしません。ブランチ操作の手順は [tidyin-branch-strategy Skill](.agents/skills/tidyin-branch-strategy/SKILL.md) に従います。
+PRを作成してCIを確認した後も、ユーザーが明示的にマージを許可するまではマージしません。ブランチ操作は [tidyin-branch-strategy Skill](.agents/skills/tidyin-branch-strategy/SKILL.md)、PR作成は [tidyin-pr-creation Skill](.agents/skills/tidyin-pr-creation/SKILL.md)、GitHub Actionsの実行・公開範囲・監視は [tidyin-ci-operations Skill](.agents/skills/tidyin-ci-operations/SKILL.md)、工数見積もりと進捗報告は [tidyin-progress-reporting Skill](.agents/skills/tidyin-progress-reporting/SKILL.md) に従います。
 
 AndroidはiOSがApp Storeで一般公開された後に再開します。iOSのフェーズ最終確認はGitHub ActionsとSimulatorを用い、実機確認結果と分けて記録します。追加課金上限を変更しません。
 
 mainへの反映は、ユーザーがリリースを明示的に判定した場合だけ行います。developからmainへ直接反映せず、`main` 起点のバージョン付きreleaseブランチに対象コミットをチェリーピックします。
 
 実装作業では `product` の `npm run check:build` を実行します。設定済みpre-pushとGitHub Actionsの検査は省略しません。CIはフェーズ最終コミットで確認し、失敗時は原因を追って修正します。
+
+GitHub Actions実行時は、ユーザーから継続的に許可されている手順に従い、必要に応じてリポジトリを一時公開し、関連する全CIが終了した後に必ず非公開へ戻します。この手順の再承認は求めません。公開状態は実行前後にGitHubから確認し、Actionsの課金上限は変更しません。詳細は `tidyin-ci-operations` Skillを参照してください。
 
 実ファイルの安全、例外診断、SOLID、自動テストについては [`spec/AGENTS.md`](spec/AGENTS.md) と関連するSkillに従います。詳細手順は `.agents/skills/`、確定仕様は `spec/` に置きます。Codex HooksやRulesは検査補助であり、GitHubサーバー側保護の代替とは扱いません。
