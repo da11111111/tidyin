@@ -1,6 +1,6 @@
 # 仕様書索引
 
-このディレクトリが製品仕様の唯一の正本です。仕様書の写しは `outputs/tidyin/spec/` に配置できますが、生成物であり編集対象ではありません。更新は `npm run specs:sync -- --destination <path>` で正本から同期します。`TIDYIN_SPEC_MIRROR` を設定した環境では `check:governance` が内容一致を確認します。同期は既存の余分なファイルを自動削除しません。古い写しを根拠として仕様を変更してはいけません。
+このディレクトリが製品仕様の唯一の正本です。仕様書の写しは `outputs/tidyin/spec/` に配置できますが、生成物であり編集対象ではありません。更新は `npm run specs:sync -- --destination <path>` で正本から同期します。既存の内容が異なるファイルは既定で上書きせず、上書きには `--overwrite-conflicts` を明示します。既存の余分なファイルも自動削除しません。`TIDYIN_SPEC_MIRROR` を設定した環境では `check:governance` が内容一致を確認します。古い写しを根拠として仕様を変更してはいけません。
 
 優先順位は次のとおりです。
 
