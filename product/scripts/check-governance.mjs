@@ -226,7 +226,7 @@ export function checkGovernance(root = defaultRoot) {
         } else {
           const expected = {"SessionStart":{"matcher":"*","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" session-start","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') session-start\""},"PreToolUse":{"matcher":"Bash|exec_command","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" pre-tool-use","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') pre-tool-use\""}}[eventName];
           const groups = hooksConfig.hooks[eventName];
-          if (groups.length !== 1 || groups[0].matcher !== expected.matcher || !Array.isArray(groups[0].hooks) || groups[0].hooks.length !== 1 || !groups[0].hooks.every((hook) => hook.type === 'command' && hook.command === expected.command && hook.commandWindows === expected.commandWindows && Number.isFinite(hook.timeout) && hook.timeout > 0)) {
+          if (groups.length !== 1 || groups[0].matcher !== expected.matcher || !Array.isArray(groups[0].hooks) || groups[0].hooks.length !== 1 || !groups[0].hooks.every((hook) => hook.type === 'command' && hook.command === expected.command && hook.commandWindows === expected.commandWindows && (hook.async === undefined || hook.async === false) && hook.timeout === 5)) {
             errors.push(`ai/hooks/hooks.json: ${eventName} router設定が不整合です`);
           }
         }

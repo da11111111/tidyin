@@ -140,11 +140,13 @@ test('Plugin設定とHook経路の不整合を検出する', () => {
 
 test('Hook matcherと実行コマンドの個別破損を検出する', () => {
   for (const event of ['SessionStart', 'PreToolUse']) {
-    for (const field of ['matcher', 'command', 'commandWindows']) {
+    for (const field of ['matcher', 'command', 'commandWindows', 'async', 'timeout']) {
       withFixture((root) => {
         const config = {"description":"tidyin project guidance and common Git bypass protection","hooks":{"SessionStart":[{"matcher":"*","hooks":[{"type":"command","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" session-start","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') session-start\"","statusMessage":"仕様索引を確認しています","timeout":5}]}],"PreToolUse":[{"matcher":"Bash|exec_command","hooks":[{"type":"command","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" pre-tool-use","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') pre-tool-use\"","statusMessage":"Git回避オプションを確認しています","timeout":5}]}]}};
         const group = config.hooks[event][0];
         if (field === 'matcher') group.matcher = 'never-matches';
+        else if (field === 'async') group.hooks[0].async = true;
+        else if (field === 'timeout') group.hooks[0].timeout = 1;
         else group.hooks[0][field] = 'echo hooks/router.mjs ' + (event === 'SessionStart' ? 'session-start' : 'pre-tool-use');
         writeFileSync(path.join(root, 'ai/hooks/hooks.json'), JSON.stringify(config));
         assert.ok(checkGovernance(root).errors.some((error) => error.includes(event + ' router設定が不整合')));
