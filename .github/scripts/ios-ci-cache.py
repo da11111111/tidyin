@@ -136,7 +136,7 @@ def installed_pod_lock():
 
 
 def derived(base, lock, generated, destination):
-    return f"ios-{destination}-external-v3-" + digest(base, lock, generated, destination,
+    return f"ios-{destination}-external-v4-" + digest(base, lock, generated, destination,
                                                    "Debug" if destination == "device" else "Release")
 
 
@@ -160,6 +160,8 @@ def cache_paths(root, configuration):
     pods = root / "Build/Intermediates.noindex/Pods.build"
     products = root / "Build/Products" / configuration
     paths = [str(pods), str(root / "Build/Intermediates.noindex/XCBuildData"),
+             str(root / "Build/Intermediates.noindex/ExplicitPrecompiledModules"),
+             str(root / "Build/Intermediates.noindex/PrecompiledHeaders"),
              str(products), str(root / "ModuleCache.noindex"), str(root / "SDKStatCaches.noindex")]
     for parent, patterns in (
         (pods, ("Tidyin*", "tidyin*", "Pods*")),

@@ -104,6 +104,13 @@ class CacheKeysTest(unittest.TestCase):
             for pattern in ("Tidyin*", "tidyin*", "Pods*", "libPods*", "*.app", "*.appex", "*.xctest"):
                 self.assertTrue(any(path.startswith("!") and path.endswith("/" + pattern) for path in paths))
 
+    def test_explicit_modules_and_prefix_headers_follow_the_build_database(self):
+        for configuration in ("Debug-iphoneos", "Release-iphonesimulator"):
+            paths = cache.cache_paths(Path("derived"), configuration)
+            for directory in ("XCBuildData", "ExplicitPrecompiledModules", "PrecompiledHeaders"):
+                self.assertIn(str(Path("derived") / "Build/Intermediates.noindex" / directory), paths)
+        self.assertTrue(cache.derived("base", "lock", "generated", "device").startswith("ios-device-external-v4-"))
+
     def test_normalization_only_changes_explicit_roots_and_skips_links(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
