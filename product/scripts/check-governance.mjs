@@ -201,6 +201,19 @@ export function checkGovernance(root = defaultRoot) {
     }
   }
 
+  for (const [relative, validate] of [
+    ['ai/plugin.json', (value) => value.name === 'tidyin-development' && value.extensions?.['com.openai']?.hooks === './hooks/hooks.json'],
+    ['.agents/plugins/marketplace.json', (value) => value.name === 'tidyin-control' && Array.isArray(value.plugins) && value.plugins.some((plugin) => plugin.name === 'tidyin-development' && plugin.source?.source === 'local' && plugin.source?.path === './ai')],
+  ]) {
+    try {
+      const value = JSON.parse(readFileSync(path.join(absoluteRoot, relative), 'utf8').replace(/^\uFEFF/, ''));
+      if (!validate(value)) errors.push(`${relative}: Plugin設定が不整合です`);
+    } catch (error) {
+      errors.push(`${relative}: Plugin設定を読み込めません (${error.message})`);
+    }
+  }
+  if (!existsSync(path.join(absoluteRoot, 'ai/hooks/router.mjs'))) errors.push('ai/hooks/router.mjs: ファイルがありません');
+
   const hooksConfigPath = path.join(absoluteRoot, 'ai', 'hooks', 'hooks.json');
   if (!existsSync(hooksConfigPath)) {
     errors.push('ai/hooks/hooks.json: Codex Hooksの設定がありません');
@@ -210,6 +223,12 @@ export function checkGovernance(root = defaultRoot) {
       for (const eventName of ['SessionStart', 'PreToolUse']) {
         if (!Array.isArray(hooksConfig.hooks?.[eventName]) || hooksConfig.hooks[eventName].length === 0) {
           errors.push(`ai/hooks/hooks.json: ${eventName} Hookがありません`);
+        } else {
+          const mode = eventName === 'SessionStart' ? 'session-start' : 'pre-tool-use';
+          const commands = hooksConfig.hooks[eventName].flatMap((group) => Array.isArray(group.hooks) ? group.hooks : []);
+          if (!commands.some((hook) => hook.type === 'command' && [hook.command, hook.commandWindows].every((command) => typeof command === 'string' && command.includes('hooks/router.mjs') && command.endsWith(mode + (command === hook.commandWindows ? '"' : ''))))) {
+            errors.push(`ai/hooks/hooks.json: ${eventName} router設定が不整合です`);
+          }
         }
       }
     } catch (error) {

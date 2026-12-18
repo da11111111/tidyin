@@ -15,7 +15,11 @@ function withFixture(callback) {
     mkdirSync(path.join(root, 'ai', 'hooks'), { recursive: true });
     mkdirSync(path.join(root, '.codex', 'rules'), { recursive: true });
     mkdirSync(path.join(root, 'ai', 'skills', 'tidyin-development'), { recursive: true });
-    writeFileSync(path.join(root, 'ai', 'hooks', 'hooks.json'), JSON.stringify({ hooks: { SessionStart: [{}], PreToolUse: [{}] } }));
+    mkdirSync(path.join(root, '.agents', 'plugins'), { recursive: true });
+    writeFileSync(path.join(root, "ai", "plugin.json"), JSON.stringify({"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json","name":"tidyin-development","version":"0.1.0","description":"tidyin development workflows","extensions":{"com.openai":{"hooks":"./hooks/hooks.json"}}}));
+    writeFileSync(path.join(root, ".agents", "plugins", "marketplace.json"), JSON.stringify({"name":"tidyin-control","interface":{"displayName":"tidyin Control"},"plugins":[{"name":"tidyin-development","source":{"source":"local","path":"./ai"},"policy":{"installation":"AVAILABLE","authentication":"ON_INSTALL"},"category":"Productivity"}]}));
+    writeFileSync(path.join(root, "ai", "hooks", "hooks.json"), JSON.stringify({"description":"tidyin project guidance and common Git bypass protection","hooks":{"SessionStart":[{"matcher":"*","hooks":[{"type":"command","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" session-start","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') session-start\"","statusMessage":"仕様索引を確認しています","timeout":5}]}],"PreToolUse":[{"matcher":"Bash|exec_command","hooks":[{"type":"command","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" pre-tool-use","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') pre-tool-use\"","statusMessage":"Git回避オプションを確認しています","timeout":5}]}]}}));
+    writeFileSync(path.join(root, 'ai', 'hooks', 'router.mjs'), '');
     writeFileSync(path.join(root, 'ai', 'hooks', 'session-start.mjs'), '');
     writeFileSync(path.join(root, 'ai', 'hooks', 'pre-tool-use.mjs'), '');
     writeFileSync(path.join(root, '.codex', 'rules', 'tidyin.rules'), 'prefix_rule()');
@@ -114,5 +118,22 @@ test('未作成の正式反映先が残る場合は失敗させる', () => {
     }));
     const result = checkGovernance(root);
     assert.ok(result.errors.some((error) => error.includes('正式反映先が確認できません')));
+  });
+});
+
+test('Plugin設定とrouterの欠落を検出する', () => {
+  withFixture((root) => {
+    for (const relative of ['ai/plugin.json', '.agents/plugins/marketplace.json', 'ai/hooks/router.mjs']) {
+      rmSync(path.join(root, relative));
+      assert.ok(checkGovernance(root).errors.some((error) => error.startsWith(relative + ':')));
+    }
+  });
+});
+test('Plugin設定とHook経路の不整合を検出する', () => {
+  withFixture((root) => {
+    for (const relative of ['ai/plugin.json', '.agents/plugins/marketplace.json', 'ai/hooks/hooks.json']) {
+      writeFileSync(path.join(root, relative), '{}');
+      assert.ok(checkGovernance(root).errors.some((error) => error.startsWith(relative + ':')));
+    }
   });
 });
