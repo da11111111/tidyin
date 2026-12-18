@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "decisions": [
+    {
+      "id": "DEC-2026-12-18-RELEASE-BRANCH",
+      "decision": "リリース時は main からリリースブランチを作り、develop の対象コミットをチェリーピックする。main への反映はユーザー本人が明示的にリリース判定した場合に限る。",
+      "decision_date": "2026-12-18",
+      "grounds": "ユーザーがリリース方式を指定し、その後 main への反映は自身がリリース判定した場合に限定すると明示しました。",
+      "source": {
+        "system": "Codex local thread",
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "turn_ids": [
+          "01a2885c-e302-7b62-b6a6-562831bd743b",
+          "01a28850-5593-74f3-a64e-80f7f7f18078"
+        ],
+        "excerpts": [
+          "mainに変更をいれるときはリリースブランチを用意（mainからブランチ切る）\n対象になるコミットをdevelopからチェリーピックしブランチに反映\nチェリーピック後、mainにプッシュする。",
+          "俺がリリース判定するからその場合のみdevelop->mainをする。それ以外は絶対行わない。"
+        ]
+      },
+      "formal_targets": [
+        "AGENTS.md",
+        "spec/BRANCH_STRATEGY.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "not_run",
+      "git_status": "pending_commit_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-18-RELEASE-BRANCH-NAME",
+      "decision": "リリースブランチの命名形式は未確認です。会話履歴では release_ios-1.0.0 と release/ios-1.0.0 の選択が未回答でした。",
+      "decision_date": "2026-12-18",
+      "grounds": "履歴に残るユーザー発言は命名規則を相談したいという依頼までで、提示された二択への回答は見つかっていません。推測で選ばず未確認として扱います。",
+      "source": {
+        "system": "Codex local thread",
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "turn_ids": [
+          "01a2885c-e302-7b62-b6a6-562831bd743b"
+        ],
+        "user_excerpt": "ブランチ名 命名規則について詰めたい。協力して"
+      },
+      "formal_targets": [
+        "spec/BRANCH_STRATEGY.md",
+        "spec/TBD.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "source_checked_no_user_selection_found",
+      "git_status": "pending_commit_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-19-DECISION-MANAGEMENT",
+      "decision": "ユーザーが確定した仕様・開発方針・運用ルール・再発防止策を記録し、保存・検証・Git・正式ブランチ統合の状態まで追跡する。未反映事項は未反映のまま可視化し、確認できない過去の内容を推測で確定しない。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザーの今回の改善要求です。",
+      "source": {
+        "system": "Current Codex thread",
+        "thread_id": "01a289be-6c3d-7713-b575-d441b02a4c6e",
+        "turn_id": "current user message",
+        "excerpt": "ユーザー決定事項の管理と反映漏れ防止、参照整合性の自動検証、作業前ゲート、恒久的な再発防止を実装する。"
+      },
+      "formal_targets": [
+        "spec/AI_DEVELOPMENT_GOVERNANCE.md",
+        "spec/DECISION_REGISTER.json",
+        "product/scripts/check-governance.mjs",
+        ".github/workflows/quality-gate.yml"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "in_progress",
+      "git_status": "pending_commit_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-19-RELEASE-NAME",
+      "decision": "リリースブランチ名は release_<OS>-<version> とし、初回iOSは release_ios-1.0.0 とする。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザー提供の現行プロジェクト指示に命名規則と初回iOSバージョンが明記されています。",
+      "source": {
+        "document": "AGENTS.md",
+        "system": "User-provided project instructions",
+        "excerpt": "リリース時は main から release_<OS>-<version> を作成。初回iOS名は release_ios-1.0.0。"
+      },
+      "formal_targets": [
+        "spec/BRANCH_STRATEGY.md",
+        "spec/TBD.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "not_run",
+      "git_status": "pending_commit_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
+    }
+  ]
+}

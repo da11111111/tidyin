@@ -1,0 +1,1126 @@
+{
+  "generated_from": "F01-F19, V01-V18, U01-U16, T01-T30 definitions",
+  "entries": [
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F01",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F02",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F03",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F04",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F05",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F06",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F07",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F08",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F09",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F10",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F11",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F12",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F13",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F14",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F15",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F16",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F17",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F18",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F19",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V01",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V02",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V03",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V04",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V05",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V06",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V07",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V08",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V09",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V10",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V11",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V12",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V13",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V14",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V15",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V16",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V17",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [],
+      "source": "spec/TBD.md",
+      "id": "V18",
+      "code_paths": [],
+      "status": "pending_audit",
+      "evidence_paths": [
+        "spec/TBD.md"
+      ],
+      "type": "validation"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U01",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U02",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U03",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U04",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U05",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U06",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U07",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U08",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U09",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U10",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U11",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U12",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U13",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U14",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U15",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/UI_DESIGN.md",
+      "id": "U16",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "ui"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T01",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T02",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T03",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T04",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T05",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T06",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T07",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T08",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T09",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T10",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T11",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T12",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T13",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T14",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T15",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T16",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T17",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T18",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T19",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T20",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T21",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T22",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T23",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T24",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T25",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T26",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T27",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T28",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T29",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T30",
+      "code_paths": [
+        "product/app",
+        "product/src"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "id": "V19",
+      "type": "validation",
+      "source": "spec/TBD.md",
+      "code_paths": [],
+      "test_paths": [],
+      "evidence_paths": [
+        "spec/BRANCH_STRATEGY.md",
+        "spec/DECISION_REGISTER.json"
+      ],
+      "status": "resolved"
+    }
+  ],
+  "version": 1
+}
