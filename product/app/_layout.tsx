@@ -4,6 +4,7 @@ import { useTheme } from 'expo-router/react-navigation';
 import type { ColorValue } from 'react-native';
 import { SQLiteProvider } from 'expo-sqlite';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AppearanceProvider } from '../src/appearance';
 import { migrate } from '../src/database';
@@ -16,9 +17,11 @@ import { MonetizationProvider } from '../src/monetization';
 
 export default function RootLayout() {
   return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <SQLiteProvider databaseName="tidyin.db" onInit={migrate}>
       <LanguageProvider><AppearanceProvider><SecurityProvider><MonetizationProvider><StorageProvider><TabLayout /></StorageProvider></MonetizationProvider></SecurityProvider></AppearanceProvider></LanguageProvider>
     </SQLiteProvider>
+    </GestureHandlerRootView>
   );
 }
 
