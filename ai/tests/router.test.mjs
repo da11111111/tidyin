@@ -20,10 +20,11 @@ test('real git checkout and hook subprocess',()=>{
  const dir=mkdtempSync(path.join(tmpdir(),'tidyin fixture '));
  const git=(...args)=>{const r=spawnSync('git',args,{cwd:dir,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout;};
  try {
-  git('init');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','--allow-empty','-m','old');git('checkout','-b','old-branch');
+  git('init');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','--allow-empty','-m','old');git('branch','old-branch');git('checkout','-b','current-branch');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','--allow-empty','-m','current');git('checkout','old-branch');assert.equal(git('branch','--show-current').trim(),'old-branch');
   git('remote','add','origin','https://github.com/da11111111/tidyin.git');
-  const hook=(command)=>spawnSync(process.execPath,[fileURLToPath(new URL('../hooks/router.mjs',import.meta.url)),'pre-tool-use'],{input:JSON.stringify({cwd:dir,tool_name:'exec_command',tool_input:{command}}),encoding:'utf8'});
-  let r=hook('git push --no-verify');assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision,'deny');
+  const hook=(command,eventName='pre-tool-use')=>spawnSync(process.execPath,[fileURLToPath(new URL('../hooks/router.mjs',import.meta.url)),eventName],{input:JSON.stringify({cwd:dir,tool_name:'exec_command',tool_input:{command}}),encoding:'utf8'});
+  let r=hook('', 'session-start');assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).hookSpecificOutput.hookEventName,'SessionStart');assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext,/spec\/INDEX\.md/);
+  r=hook('git push --no-verify');assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision,'deny');
   r=hook('git status');assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),'');
   git('remote','set-url','origin','https://github.com/other/repo.git');r=hook('git push --no-verify');assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),'');
  } finally {rmSync(dir,{recursive:true,force:true});}

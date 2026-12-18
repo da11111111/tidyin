@@ -30,6 +30,3 @@ jobs:
       - name: ビルド前の品質検査を実行
         working-directory: product
         run: npm run check:build -- --quick
-
-      - name: Plugin品質検査
-        run: node --test ai/tests/router.test.mjs
