@@ -21,6 +21,18 @@ description: tidyinのGitHub Actionsを起動・監視し、リポジトリ公�
 4. CIを待つ間も進められる独立作業を続けます。必要がなければ短い間隔で状態を繰り返し取得しません。
 5. ユーザーの明示指示なしに、実行中CIをキャンセル・再起動しません。
 
+## iOS開発用IPAの取得
+
+1. iOS Buildの`Package the existing device build as an unsigned IPA`と`Upload unsigned device development IPA`が成功したことを確認します。Artifactはアップロード工程の完了直後から取得でき、後続のSimulatorビルドやUIテストの終了を待つ必要はありません。
+2. CI全体が実行中でも、対象runのArtifact一覧を取得します。`tidyin-ios-development-unsigned`が一覧に存在し、`expired`が`false`であることを確認します。Artifactがまだ現れない場合は、対象runのアップロード工程を確認してから取得を再試行します。
+3. run IDからGitHubの`run_number`、ブランチ、コミットSHAを確認します。開発用IPAは `Desktop/tidyin/ipa/development/ci-<run_number>/` に保存します。既存の同名フォルダーやファイルがある場合は上書きしません。
+4. Artifactは`gh run download <run-id> --repo da11111111/tidyin --name tidyin-ios-development-unsigned --dir <保存先>`でダウンロードします。取得したIPAは`tidyin-development.ipa`として整理します。
+5. 保存後にファイルの存在とサイズを確認し、`python -m zipfile -t <IPAのパス>`でZIP整合性を検査します。SHA-256を記録し、同じフォルダーに`SOURCE.txt`を置いてrun ID、ブランチ、コミットSHA、Artifact名、CI全体の状態を記録します。`Desktop/tidyin/ipa/README.md`の一覧も更新します。
+6. これは署名なし開発IPAです。Artifactの取得・検査と、iOS CI全体の合否を別々に報告します。Artifactが取得できても、後続のCIを成功扱いにしません。
+7. Artifactの保存期限はワークフローで指定された期間です。現行の`ios-build.yml`では3日です。GitHubから消える前に所定のローカルフォルダーへ保存します。
+
+このタイミングはrunごとに異なる工程状態を確認して判断します。現在のCodex HooksはGitコマンドの回避検知とセッション案内用であり、GitHub上のArtifactアップロード完了を確実に受け取るイベントではありません。そのためArtifact取得を自動起動するHookは設けず、このSkillの手順でrun状態とArtifactを確認します。
+
 ## 公開範囲の復帰
 
 1. 対象リポジトリで開始済みの関連CIがすべて`completed`になったことを確認します。`queued`または`in_progress`が残る間は公開状態を維持します。
