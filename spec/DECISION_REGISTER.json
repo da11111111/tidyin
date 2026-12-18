@@ -210,6 +210,88 @@
       "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-19-IOS-APP-ICON-APPROVED",
+      "decision": "添付された1024x1024のtidyin画像をiOSアプリアイコンとして採用する。表紙の段差、リング、文字、構図、白い余白、背景を変更しない。既存のアイコン案・参照画像は本番アイコンとして使用しない。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザーが実機でアイコン未設定を確認し、添付画像をデザイン変更なしで正式なアプリアイコンにするよう指示しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "excerpts": [
+          "添付画像をアイコンとして仕様書・決定事項に反映する。",
+          "添付画像のデザインは一切変更しない。表紙の段差やリング、文字、余白も維持する。",
+          "iOSのアプリアイコンとして正しく表示されるよう実装する。"
+        ],
+        "system": "Codex conversation"
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TBD.md",
+        "spec/PHASE8_DESIGN.md",
+        "spec/PHASE10_VALIDATION.md",
+        "spec/assets/icon-approved-2026-12-19.jpg",
+        "product/app.json"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_iOS_CI_and_iPhone_home_screen_check",
+      "git_status": "uncommitted_in_docs_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-19-IOS-QUICKLOOK-PHOTO-VIEWER",
+      "decision": "iOS写真表示にはOS標準Quick Lookプレビューを使う。OS標準の画像表示、前後移動、拡大縮小、終了操作を優先し、tidyin固有のお気に入り・表紙指定は競合しないアプリ操作として維持する。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザーが写真表示をiOSのOS標準メディア表示へ変更することを指示し、今回もスワイプ・写真表示を併せて修正するよう依頼しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "excerpts": [
+          "メディア表示時、OS純正のメディアにできないの？IOSの",
+          "はい。仕様書を変更してから作業を",
+          "じゃあ併せて直してPrまでよろしく"
+        ],
+        "system": "Codex conversation"
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TBD.md",
+        "spec/PHASE8_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_iOS_simulator_and_device_check",
+      "git_status": "uncommitted_in_docs_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-19-PERMANENT-DELETE-TOGGLE",
+      "decision": "削除確認モーダルに「完全削除」スイッチを設ける。初期値はOFFで、ユーザーが最後に設定したON/OFFを保存し、次回以降と再起動後に復元する。OFFでは7日間ごみ箱へ移動し、ONでは確認文で不可逆操作を明示して完全削除する。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザーが完全削除トグルを追加し、初期値OFFと状態保持を指定しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "excerpts": [
+          "確認モーダルには完全削除のトグルを追加して。デフォルトfalse 状態保持"
+        ],
+        "system": "Codex conversation"
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/useLibraryFileActions.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "uncommitted_in_docs_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
     }
   ]
 }
