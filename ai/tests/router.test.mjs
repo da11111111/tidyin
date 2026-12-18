@@ -10,4 +10,21 @@ test('tidyin including old branch routes without branch dependency',()=>{const c
 test('unrelated repo skipped',()=>{const calls=[];assert.equal(route({cwd},'pre-tool-use',fake('https://github.com/other/repo',calls)),0);assert.equal(calls.length,2);});
 test('invalid input and git failure diagnosed',()=>{assert.throws(()=>route({},'session-start'));assert.throws(()=>route({cwd},'session-start',()=>({error:new Error('git missing')})));});
 test('blocked and normal git operations',()=>{assert.ok(inspectToolCall({tool_name:'exec_command',tool_input:{command:'git push --no-verify'}}));assert.equal(inspectToolCall({tool_name:'exec_command',tool_input:{command:'git status'}}),null);});
-test('legacy skill content remains synchronized',()=>{const root=new URL('../../',import.meta.url);for(const name of readdirSync(new URL('.agents/skills/',root))){assert.equal(readFileSync(new URL('ai/skills/'+name+'/SKILL.md',root),'utf8'),readFileSync(new URL('.agents/skills/'+name+'/SKILL.md',root),'utf8'));}});
+test('legacy skill content remains synchronized',()=>{const root=new URL('../../',import.meta.url);const names=readdirSync(new URL('.agents/skills/',root)).sort();assert.deepEqual(readdirSync(new URL('ai/skills/',root)).sort(),names);for(const name of names){assert.equal(readFileSync(new URL('ai/skills/'+name+'/SKILL.md',root),'utf8'),readFileSync(new URL('.agents/skills/'+name+'/SKILL.md',root),'utf8').replace(/\n---\n/,'\n---\n\n'+"対象確認: 作業開始前に現在の作業ディレクトリで `git remote get-url origin` を実行し、GitHubの da11111111/tidyin リポジトリであることを確認する。一致しない、取得できない、または不明な場合はこのSkillを適用せず、変更・公開範囲操作・CI操作を行わない。これは指示による制約であり強制的なアクセス制御ではない。"+'\n'));}});
+
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+test('real git checkout and hook subprocess',()=>{
+ const dir=mkdtempSync(path.join(tmpdir(),'tidyin fixture '));
+ const git=(...args)=>{const r=spawnSync('git',args,{cwd:dir,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout;};
+ try {
+  git('init');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','--allow-empty','-m','old');git('checkout','-b','old-branch');
+  git('remote','add','origin','https://github.com/da11111111/tidyin.git');
+  const hook=(command)=>spawnSync(process.execPath,[fileURLToPath(new URL('../hooks/router.mjs',import.meta.url)),'pre-tool-use'],{input:JSON.stringify({cwd:dir,tool_name:'exec_command',tool_input:{command}}),encoding:'utf8'});
+  let r=hook('git push --no-verify');assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision,'deny');
+  r=hook('git status');assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),'');
+  git('remote','set-url','origin','https://github.com/other/repo.git');r=hook('git push --no-verify');assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),'');
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});

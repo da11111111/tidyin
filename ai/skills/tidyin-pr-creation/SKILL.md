@@ -3,6 +3,8 @@ name: tidyin-pr-creation
 description: tidyinの変更をPull Requestにするときに、宛先・差分・検証結果を正確に記載し、作成後の表示を確認します。
 ---
 
+対象確認: 作業開始前に現在の作業ディレクトリで `git remote get-url origin` を実行し、GitHubの da11111111/tidyin リポジトリであることを確認する。一致しない、取得できない、または不明な場合はこのSkillを適用せず、変更・公開範囲操作・CI操作を行わない。これは指示による制約であり強制的なアクセス制御ではない。
+
 # tidyinのPR作成手順
 
 ## 作成前

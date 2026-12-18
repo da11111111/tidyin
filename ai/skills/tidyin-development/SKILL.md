@@ -3,6 +3,8 @@ name: tidyin-development
 description: tidyinリポジトリで実装、リファクタリング、不具合修正、UI・仕様・依存関係・CIの変更、テスト、リリースを行うときに使用します。
 ---
 
+対象確認: 作業開始前に現在の作業ディレクトリで `git remote get-url origin` を実行し、GitHubの da11111111/tidyin リポジトリであることを確認する。一致しない、取得できない、または不明な場合はこのSkillを適用せず、変更・公開範囲操作・CI操作を行わない。これは指示による制約であり強制的なアクセス制御ではない。
+
 # tidyinの開発手順
 
 1. ルートの `AGENTS.md`、`spec/AGENTS.md`、`spec/INDEX.md`、対象仕様ID、`TBD.md`での分類、関連する`TEST_SPEC.md`の項目を読みます。

@@ -21,7 +21,7 @@
     "check": "npm run check:native:installed && npm run check:project && npm run check:governance && npm run check:app",
     "typecheck": "tsc --noEmit",
     "lint": "eslint app src tests scripts/*.mjs",
-    "test": "node scripts/generate-localization.cjs --check && node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/*.test.mjs",
+    "test": "node scripts/generate-localization.cjs --check && node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/*.test.mjs && node --test ../ai/tests/router.test.mjs",
     "benchmark": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types scripts/benchmark.mjs",
     "release:check": "node scripts/check-release.mjs"
   },

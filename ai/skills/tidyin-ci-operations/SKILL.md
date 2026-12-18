@@ -3,6 +3,8 @@ name: tidyin-ci-operations
 description: tidyinのGitHub Actionsを起動・監視し、リポジトリ公開範囲を扱い、CIの失敗や遅延を調査するときに使用します。
 ---
 
+対象確認: 作業開始前に現在の作業ディレクトリで `git remote get-url origin` を実行し、GitHubの da11111111/tidyin リポジトリであることを確認する。一致しない、取得できない、または不明な場合はこのSkillを適用せず、変更・公開範囲操作・CI操作を行わない。これは指示による制約であり強制的なアクセス制御ではない。
+
 # tidyinのCI運用手順
 
 ## 実行前
