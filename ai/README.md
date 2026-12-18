@@ -23,7 +23,13 @@ codex plugin marketplace list
 同梱の .agents/plugins/marketplace.json が ai/ を指す。デスクトップを再起動し、tidyin-control marketplaceから手動インストールし、Hookを /hooks または設定画面で確認し信頼する。管理cloneを作業用に使わない。既存の個人marketplaceを上書きしない。
 
 ## 更新・復旧
-管理cloneで新しい承認済みSHAへ切り替え、`codex plugin marketplace upgrade tidyin-control` を実行し、デスクトップでPluginを再インストール・再信頼して新規セッションを開始する。旧SHAを記録し、失敗時は旧SHAへ戻して同じ操作を行う。キャッシュの実際の更新・復旧は受入試験で確認する。GitHub上の承認とローカルcheckoutの一致を確認する。
+公式ガイド（上記URL）のローカルPlugin更新手順に従う。`marketplace upgrade` はGitソースの更新用であり、今回のローカルソースでは使用しない。
+1. Codexの作業を終了し、管理cloneの現在のSHAとgit statusを確認する。未コミット変更があれば中断する。
+2. `git fetch origin` 後、承認済みの新しい完全SHAへ切り替える。登録時と同じSHA検証を行い、管理cloneのパスは変更しない。
+3. Codexデスクトップを完全終了して再起動する。公式ガイドでは参照先のPluginファイル更新と再起動でローカルインストールが更新される。
+4. 下記のハッシュ照合を実施する。不一致なら対象PluginのみをUIから再インストールして再確認する。それでも不一致なら利用を中止する。Hookの信頼状態を確認し、必要な場合は内容を確認して再信頼する。新規セッションで受入試験を行う。
+5. 復旧時は記録した旧SHAへ戻し、同じ再起動・照合・信頼確認を行う。キャッシュを直接編集しない。
+Codex CLI 0.179.0のhelpと公式ガイドを照合済み。実際のWindowsクライアントで更新・復旧が成功することは未検証であり、受入試験で確認する。
 
 ## 受入試験
 - 旧ブランチで5 Skillが利用可能、SessionStartと禁止操作検知が機能する。
