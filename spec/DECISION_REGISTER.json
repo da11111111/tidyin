@@ -24,31 +24,28 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "not_run",
-      "git_status": "committed_in_work_branch",
-      "integration_status": "not_integrated_to_develop",
+      "git_status": "merged_to_develop",
+      "integration_status": "merged_to_develop:895f27a72824ceb82fc59d1687b7a13c0a894019",
       "last_updated": "2026-12-19"
     },
     {
       "id": "DEC-2026-12-18-RELEASE-BRANCH-NAME",
-      "decision": "リリースブランチの命名形式は未確認です。会話履歴では release_ios-1.0.0 と release/ios-1.0.0 の選択が未回答でした。",
+      "decision": "リリースブランチ名は release_<OS>-<version> とし、初回iOSは release_ios-1.0.0 とします。",
       "decision_date": "2026-12-18",
-      "grounds": "履歴に残るユーザー発言は命名規則を相談したいという依頼までで、提示された二択への回答は見つかっていません。推測で選ばず未確認として扱います。",
+      "grounds": "ユーザー提供のプロジェクト指示に命名形式と初回iOSリリース名が明記されています。",
       "source": {
-        "system": "Codex local thread",
-        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
-        "turn_ids": [
-          "01a2885c-e302-7b62-b6a6-562831bd743b"
-        ],
-        "user_excerpt": "ブランチ名 命名規則について詰めたい。協力して"
+        "system": "User-provided project instructions",
+        "document": "AGENTS.md instructions supplied in the current workspace",
+        "excerpt": "リリース時は main から release_<OS>-<version> を作成。初回iOS名は release_ios-1.0.0。"
       },
       "formal_targets": [
         "spec/BRANCH_STRATEGY.md",
         "spec/TBD.md"
       ],
       "reflection_status": "reflected_in_work_branch",
-      "verification_status": "source_checked_no_user_selection_found",
-      "git_status": "committed_in_work_branch",
-      "integration_status": "not_integrated_to_develop",
+      "verification_status": "confirmed_in_user_provided_project_instructions",
+      "git_status": "merged_to_develop",
+      "integration_status": "merged_to_develop:895f27a72824ceb82fc59d1687b7a13c0a894019",
       "last_updated": "2026-12-19"
     },
     {
@@ -70,8 +67,8 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "in_progress",
-      "git_status": "committed_in_work_branch",
-      "integration_status": "not_integrated_to_develop",
+      "git_status": "merged_to_develop",
+      "integration_status": "merged_to_develop:895f27a72824ceb82fc59d1687b7a13c0a894019",
       "last_updated": "2026-12-19"
     },
     {
@@ -90,8 +87,8 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "not_run",
-      "git_status": "committed_in_work_branch",
-      "integration_status": "not_integrated_to_develop",
+      "git_status": "merged_to_develop",
+      "integration_status": "merged_to_develop:895f27a72824ceb82fc59d1687b7a13c0a894019",
       "last_updated": "2026-12-19"
     },
     {
@@ -109,8 +106,8 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "local_checks_passed_GitHub_check_pending",
-      "git_status": "committed_in_work_branch",
-      "integration_status": "not_integrated_to_develop",
+      "git_status": "merged_to_develop",
+      "integration_status": "merged_to_develop:895f27a72824ceb82fc59d1687b7a13c0a894019",
       "last_updated": "2026-12-19"
     },
     {
@@ -128,6 +125,27 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "workflow_reviewed_GitHub_check_pending",
+      "git_status": "merged_to_develop",
+      "integration_status": "merged_to_develop:895f27a72824ceb82fc59d1687b7a13c0a894019",
+      "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-19-MERGE-REQUIRES-USER-PERMISSION",
+      "decision": "develop向けを含むすべてのPRは、ユーザー本人が明示的に許可するまでマージしません。PR作成やCI合格はマージ許可とみなしません。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザーが無断マージを明示的に禁止しました。",
+      "source": {
+        "system": "Codex conversation",
+        "turn_id": "current user instruction",
+        "excerpt": "勝手にマージするな。"
+      },
+      "formal_targets": [
+        "AGENTS.md",
+        "spec/BRANCH_STRATEGY.md",
+        ".agents/skills/tidyin-branch-strategy/SKILL.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_PR_quality_gate",
       "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-19"

@@ -4,6 +4,8 @@
 
 作業ブランチは `develop` から目的別に作成します。仕様・指示書の変更は `phaseNN_<purpose>_docs`、コード・検査・CIの変更は `phaseNN_<purpose>_implementation` に分離します。統合時に両方を合わせて検証します。詳細は [`spec/BRANCH_STRATEGY.md`](spec/BRANCH_STRATEGY.md) を参照してください。
 
+PRを作成してCIを確認した後も、ユーザーが明示的にマージを許可するまではマージしません。ブランチ操作の手順は [tidyin-branch-strategy Skill](.agents/skills/tidyin-branch-strategy/SKILL.md) に従います。
+
 AndroidはiOSがApp Storeで一般公開された後に再開します。iOSのフェーズ最終確認はGitHub ActionsとSimulatorを用い、実機確認結果と分けて記録します。追加課金上限を変更しません。
 
 mainへの反映は、ユーザーがリリースを明示的に判定した場合だけ行います。developからmainへ直接反映せず、`main` 起点のバージョン付きreleaseブランチに対象コミットをチェリーピックします。

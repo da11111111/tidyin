@@ -1,16 +1,16 @@
 ---
 name: tidyin-development
-description: Use for any implementation, refactor, bug fix, UI change, specification change, dependency or CI change, test, or release work in the tidyin repository.
+description: tidyinリポジトリで実装、リファクタリング、不具合修正、UI・仕様・依存関係・CIの変更、テスト、リリースを行うときに使用します。
 ---
 
-# tidyin development workflow
+# tidyinの開発手順
 
-1. Read root `AGENTS.md`, `spec/AGENTS.md`, `spec/INDEX.md`, the relevant specification IDs, their `TBD.md` classification, and related `TEST_SPEC.md` cases.
-2. Check `spec/DECISION_REGISTER.json` for decisions relevant to the change. Record newly confirmed user decisions and update their formal targets. Do not promote assumptions or technical findings into product decisions.
-3. Keep documentation-only work on a `_docs` branch and code, tests, CI, or scripts on an `_implementation` branch. Do not overwrite or discard unrelated worktree changes.
-4. Preserve confirmed behavior. For errors, return useful diagnostics and retain failure context. Add tests for normal behavior and relevant failure paths. Do not weaken an existing test to make a change pass.
-5. Run `npm run check:governance` and focused tests while iterating. Before pushing, run `npm run check:build`. Use CI only at the phase-final integrated state, and verify its results and artifacts.
-6. Record unresolved issues and unverified platform behavior as such. Do not report a test, build, Simulator run, or device run that was not performed.
-7. Never push directly to `main`. Follow `spec/BRANCH_STRATEGY.md`. The user makes the release decision for main integration.
+1. ルートの `AGENTS.md`、`spec/AGENTS.md`、`spec/INDEX.md`、対象仕様ID、`TBD.md`での分類、関連する`TEST_SPEC.md`の項目を読みます。
+2. `spec/DECISION_REGISTER.json`で変更に関係する決定を確認します。ユーザーが新たに確定した決定を記録し、正式な反映先を更新します。推測や技術検証結果を製品仕様として確定しません。
+3. ブランチの作成・push・PR・マージ・リリース操作では[tidyin-branch-strategy Skill](../tidyin-branch-strategy/SKILL.md)を使います。仕様書だけの作業は`_docs`ブランチ、コード・テスト・CI・スクリプトの作業は`_implementation`ブランチで行います。関係のない作業ツリーの変更を上書き・破棄しません。
+4. 確定済みの動作を維持します。エラーには原因を調べられる診断情報を返し、失敗時の情報を保持します。正常系と関連する異常系のテストを追加します。テストを通すために既存テストを弱めません。
+5. 作業中は`npm run check:governance`と対象を絞ったテストを実行します。プッシュ前に`npm run check:build`を実行します。CIはフェーズ最終状態で実行し、結果と成果物を確認します。
+6. 未解決事項と未検証のプラットフォーム動作をそのまま記録します。実施していないテスト、ビルド、Simulator試験、実機試験を実施済みと報告しません。
+7. `main`へ直接プッシュしません。`spec/BRANCH_STRATEGY.md`に従い、mainへの反映はユーザー本人のリリース判定後に行います。
 
-The governance checker verifies links, indexed documents, requirement-ID mapping structure, and decision-record completeness. It cannot determine whether a code/test mapping is semantically adequate. Inspect the mapping and test the affected behavior.
+管理検査ツールは文書リンク、索引収録、要件ID対応表の構造、決定記録の必須項目を検査します。コードとテストの対応が内容上妥当かどうかまでは判定しないため、対応表を確認し、影響する動作をテストします。
