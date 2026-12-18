@@ -201,31 +201,50 @@ export function checkGovernance(root = defaultRoot) {
     }
   }
 
-  const hooksConfigPath = path.join(absoluteRoot, '.codex', 'hooks.json');
+  for (const [relative, validate] of [
+    ['ai/plugin.json', (value) => value.name === 'tidyin-development' && value.extensions?.['com.openai']?.hooks === './hooks/hooks.json'],
+    ['.agents/plugins/marketplace.json', (value) => value.name === 'tidyin-control' && Array.isArray(value.plugins) && value.plugins.some((plugin) => plugin.name === 'tidyin-development' && plugin.source?.source === 'local' && plugin.source?.path === './ai')],
+  ]) {
+    try {
+      const value = JSON.parse(readFileSync(path.join(absoluteRoot, relative), 'utf8').replace(/^\uFEFF/, ''));
+      if (!validate(value)) errors.push(`${relative}: Plugin設定が不整合です`);
+    } catch (error) {
+      errors.push(`${relative}: Plugin設定を読み込めません (${error.message})`);
+    }
+  }
+  if (!existsSync(path.join(absoluteRoot, 'ai/hooks/router.mjs'))) errors.push('ai/hooks/router.mjs: ファイルがありません');
+
+  const hooksConfigPath = path.join(absoluteRoot, 'ai', 'hooks', 'hooks.json');
   if (!existsSync(hooksConfigPath)) {
-    errors.push('.codex/hooks.json: Codex Hooksの設定がありません');
+    errors.push('ai/hooks/hooks.json: Codex Hooksの設定がありません');
   } else {
     try {
       const hooksConfig = JSON.parse(readFileSync(hooksConfigPath, 'utf8').replace(/^\uFEFF/, ''));
       for (const eventName of ['SessionStart', 'PreToolUse']) {
         if (!Array.isArray(hooksConfig.hooks?.[eventName]) || hooksConfig.hooks[eventName].length === 0) {
-          errors.push(`.codex/hooks.json: ${eventName} Hookがありません`);
+          errors.push(`ai/hooks/hooks.json: ${eventName} Hookがありません`);
+        } else {
+          const expected = {"SessionStart":{"matcher":"*","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" session-start","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') session-start\""},"PreToolUse":{"matcher":"Bash|exec_command","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" pre-tool-use","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') pre-tool-use\""}}[eventName];
+          const groups = hooksConfig.hooks[eventName];
+          if (groups.length !== 1 || groups[0].matcher !== expected.matcher || !Array.isArray(groups[0].hooks) || groups[0].hooks.length !== 1 || !groups[0].hooks.every((hook) => hook.type === 'command' && hook.command === expected.command && hook.commandWindows === expected.commandWindows && (hook.async === undefined || hook.async === false) && hook.timeout === 5)) {
+            errors.push(`ai/hooks/hooks.json: ${eventName} router設定が不整合です`);
+          }
         }
       }
     } catch (error) {
-      errors.push(`.codex/hooks.json: JSONが不正です (${error.message})`);
+      errors.push(`ai/hooks/hooks.json: JSONが不正です (${error.message})`);
     }
   }
-  for (const relative of ['.codex/hooks/session-start.mjs', '.codex/hooks/pre-tool-use.mjs', '.codex/rules/tidyin.rules']) {
+  for (const relative of ['ai/hooks/session-start.mjs', 'ai/hooks/pre-tool-use.mjs', '.codex/rules/tidyin.rules']) {
     if (!existsSync(path.join(absoluteRoot, relative))) errors.push(`${relative}: ファイルがありません`);
   }
-  const skillPath = path.join(absoluteRoot, '.agents', 'skills', 'tidyin-development', 'SKILL.md');
+  const skillPath = path.join(absoluteRoot, 'ai', 'skills', 'tidyin-development', 'SKILL.md');
   if (!existsSync(skillPath)) {
-    errors.push('.agents/skills/tidyin-development/SKILL.md: 開発Skillがありません');
+    errors.push('ai/skills/tidyin-development/SKILL.md: 開発Skillがありません');
   } else {
     const skill = readFileSync(skillPath, 'utf8');
     if (!/^name:\s*tidyin-development\s*$/m.test(skill) || !/^description:\s*\S.+$/m.test(skill)) {
-      errors.push('.agents/skills/tidyin-development/SKILL.md: nameとdescriptionが必要です');
+      errors.push('ai/skills/tidyin-development/SKILL.md: nameとdescriptionが必要です');
     }
   }
 

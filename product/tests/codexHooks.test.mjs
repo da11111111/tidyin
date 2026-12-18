@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { inspectToolCall } from '../../.codex/hooks/pre-tool-use.mjs';
+import { inspectToolCall } from '../../ai/hooks/pre-tool-use.mjs';
 
 test('通常のfeatureブランチへのpushを許可する', () => {
   assert.equal(inspectToolCall({ tool_name: 'Bash', tool_input: { command: 'git push origin phase11_governance' } }), null);

@@ -2,7 +2,7 @@ name: 仕様書・開発管理の品質検査
 
 on:
   pull_request:
-    branches: [develop, main, 'release_*']
+    branches: [develop, main, 'release_*', 'phase*_docs']
 
 permissions:
   contents: read
