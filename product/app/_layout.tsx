@@ -3,6 +3,7 @@ import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useTheme } from 'expo-router/react-navigation';
 import type { ColorValue } from 'react-native';
 import { SQLiteProvider } from 'expo-sqlite';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppearanceProvider } from '../src/appearance';
 import { migrate } from '../src/database';
@@ -24,6 +25,7 @@ export default function RootLayout() {
 function TabLayout() {
   const text = useLabels();
   const { colors } = useTheme();
+  const { top } = useSafeAreaInsets();
   const icon = (name: SFSymbol) => function TabIcon({ color }: { color: ColorValue }) {
     return <SymbolView name={name} size={22} tintColor={color} />;
   };
@@ -31,7 +33,8 @@ function TabLayout() {
   return (
     <>
         <TrashMaintenance />
-        <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.primary,
+        <Tabs screenOptions={{ headerShown: false, sceneStyle: { paddingTop: top, backgroundColor: colors.background },
+          tabBarActiveTintColor: colors.primary,
           tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border } }}>
           <Tabs.Screen name="index" options={{ title: text.library, tabBarButtonTestID: 'tab.library', tabBarIcon: icon('photo.on.rectangle') }} />
           <Tabs.Screen name="favorites" options={{ title: text.favorites, tabBarButtonTestID: 'tab.favorites', tabBarIcon: icon('star') }} />
