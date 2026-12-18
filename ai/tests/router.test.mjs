@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { route } from '../hooks/router.mjs';
 import { inspectToolCall } from '../hooks/pre-tool-use.mjs';
-import { readFileSync,readdirSync } from 'node:fs';
+import { readFileSync,readdirSync,writeFileSync,existsSync } from 'node:fs';
 import path from 'node:path';
 const cwd=path.resolve('fixture with spaces');
 function fake(origin, calls) { return (cmd,args,opts)=>{calls.push({cmd,args,opts});return {status:0,stdout:args[0]==='config'?origin:cwd};}; }
@@ -20,7 +20,7 @@ test('real git checkout and hook subprocess',()=>{
  const dir=mkdtempSync(path.join(tmpdir(),'tidyin fixture '));
  const git=(...args)=>{const r=spawnSync('git',args,{cwd:dir,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout;};
  try {
-  git('init');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','--allow-empty','-m','old');git('branch','old-branch');git('checkout','-b','current-branch');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','--allow-empty','-m','current');git('checkout','old-branch');assert.equal(git('branch','--show-current').trim(),'old-branch');
+  git('init');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','--allow-empty','-m','old');git('branch','old-branch');git('checkout','-b','current-branch');writeFileSync(path.join(dir,'current-hook.mjs'),'// fixture');git('add','current-hook.mjs');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-m','current');assert.ok(existsSync(path.join(dir,'current-hook.mjs')));git('checkout','old-branch');assert.equal(git('branch','--show-current').trim(),'old-branch');assert.equal(existsSync(path.join(dir,'current-hook.mjs')),false);
   git('remote','add','origin','https://github.com/da11111111/tidyin.git');
   const hook=(command,eventName='pre-tool-use')=>spawnSync(process.execPath,[fileURLToPath(new URL('../hooks/router.mjs',import.meta.url)),eventName],{input:JSON.stringify({cwd:dir,tool_name:'exec_command',tool_input:{command}}),encoding:'utf8'});
   let r=hook('', 'session-start');assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).hookSpecificOutput.hookEventName,'SessionStart');assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext,/spec\/INDEX\.md/);
@@ -29,3 +29,5 @@ test('real git checkout and hook subprocess',()=>{
   git('remote','set-url','origin','https://github.com/other/repo.git');r=hook('git push --no-verify');assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),'');
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
+
+test('tool workdir overrides session cwd',()=>{const calls=[];const other=path.resolve('other workspace');assert.equal(route({cwd,tool_input:{workdir:other}},'pre-tool-use',fake('https://github.com/other/repo',calls)),0);assert.equal(calls[0].opts.cwd,other);const target=[];assert.equal(route({cwd:other,tool_input:{workdir:cwd}},'pre-tool-use',fake('https://github.com/da11111111/tidyin.git',target)),0);assert.equal(target[2].opts.cwd,cwd);});
