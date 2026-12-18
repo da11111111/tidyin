@@ -6,6 +6,7 @@ import { reportException } from './diagnostics';
 import { useLabels } from './labels';
 import { securityNative, type SecurityResult, type SecurityState } from './securityNative';
 import { validPin } from './pinPolicy';
+import { ui } from './ui';
 
 type Action = (native: NonNullable<typeof securityNative>) => Promise<SecurityResult>;
 type SecurityContextValue = { state: SecurityState; run: (action: Action) => Promise<SecurityResult>; busy: boolean };
@@ -112,7 +113,7 @@ function LockScreen() {
     setNotice(securityMessage(result, text));
   }
   return <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 12, backgroundColor: colors.background }}>
-    <Text accessibilityRole="header" style={{ fontSize: 24, color: colors.text }}>{text.security}</Text>
+    <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.security}</Text>
     {state.recoveryRequired ? <Button title={text.recoverLock} disabled={busy} onPress={() => {
       void run((native) => native.recoverSecurity(text.recoverReason)).then((result) => setNotice(securityMessage(result, text)));
     }} /> : <>

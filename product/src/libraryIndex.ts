@@ -6,6 +6,7 @@ import { buildMoveTargets, type MoveSelection } from './moveSelection';
 import { recordMovePlan } from './operationJournal';
 import { createFolder, moveExclusive, observeFile, trashUptimeMs, type DirectoryListing } from './rootFiles';
 import { runFileMove } from './runFileMove';
+import { isReservedTrashPath } from './trashPaths';
 
 type CompleteListing = Extract<DirectoryListing, { status: 'complete' }>;
 
@@ -20,7 +21,11 @@ export async function checkInterruptedMoves(db: SQLiteDatabase, rootId: string):
   );
   let clear = true;
   for (const entry of pending) {
-    if (await runFileMove(db, entry, { observeFile, moveExclusive, trashUptimeMs }) !== 'committed') clear = false;
+    const outcome = await runFileMove(db, entry, { observeFile, moveExclusive, trashUptimeMs });
+    if (outcome === 'pending') clear = false;
+    if (outcome === 'blocked' && !await db.getFirstAsync(
+      "SELECT id FROM operation_items WHERE id = ? AND operation_id = ? AND state = 'cancelled';", entry.item, entry.operation,
+    )) clear = false;
   }
   return clear;
 }
@@ -41,7 +46,7 @@ export async function createIndexedFolder(
   path: readonly string[],
   name: string,
 ): Promise<'committed' | 'blocked' | 'pending'> {
-  if (!validName(name)) return 'blocked';
+  if (!validName(name) || isReservedTrashPath([...path, name])) return 'blocked';
   const destination = [...path, name].join('/');
   if ((await observeFile(rootId, destination)).state !== 'absent') return 'blocked';
   const operation = await id(db);
@@ -110,6 +115,10 @@ export async function moveIndexedFiles(
 ): Promise<{ committed: number; blocked: number; pending: boolean }> {
   const targets = buildMoveTargets(selected, destinationPath, nextName);
   if (!targets) return { committed: 0, blocked: selected.length, pending: false };
+  if (targets.some(({ source, destination }) => isReservedTrashPath(source.split('/'))
+    || isReservedTrashPath(destination.split('/')))) {
+    return { committed: 0, blocked: selected.length, pending: false };
+  }
   const rootId = selected[0].rootId;
   if (destinationPath.length) {
     const parent = await db.getFirstAsync<{ id: string }>(

@@ -3,8 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { readSetting } from './database.ts';
 
 export const playbackDefaults = {
-  autoPlay: true, resumePlayback: true, continuousPlayback: false, shufflePlayback: false,
-  loopPlayback: false, recordHistory: true,
+  autoPlay: true, resumePlayback: true, continuousPlayback: false, recordHistory: true,
 };
 
 export const historyLimits = [50, 100, 500, 1000] as const;

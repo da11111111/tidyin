@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
+import { ScreenBackButton } from '../src/ScreenBackButton';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { FlatList, Text, View } from 'react-native';
@@ -15,7 +16,6 @@ import { largeFiles } from '../src/storageSettings';
 type Row = Awaited<ReturnType<typeof largeFiles>>[number];
 export default function LargeFiles() {
   const db = useSQLiteContext();
-  const router = useRouter();
   const { colors } = useTheme();
   const text = useLabels();
   const { language } = useLanguage();
@@ -52,8 +52,8 @@ export default function LargeFiles() {
       .finally(() => { if (current === generation.current) busy.current = false; });
   }
   return <View style={{ flex: 1, padding: 24, gap: 12, backgroundColor: colors.background }}>
-    <Button title={text.storage} onPress={() => router.back()} />
-    <Text accessibilityRole="header" style={[ui.title, { color: colors.text }]}>{text.largeFiles}</Text>
+    <ScreenBackButton destination="/storage" label={text.storage} testID="largeFiles.back" />
+    <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.largeFiles}</Text>
     {failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.storageError}</Text>}
     <FlatList data={rows} keyExtractor={(item) => item.id} renderItem={({ item }) =>
       <View style={{ paddingVertical: 8 }}><Text style={{ color: colors.text }}>{item.name}</Text>

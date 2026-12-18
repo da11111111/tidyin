@@ -1,4 +1,4 @@
-import { reportException } from './diagnostics.ts';
+import { reportDiagnostic, reportException } from './diagnostics.ts';
 export type FileObservation =
   | { state: 'present'; fingerprint: string | null }
   | { state: 'absent' }
@@ -30,6 +30,7 @@ type MovePorts = {
   // Revalidates the source under coordination and performs an exclusive, same-volume move.
   moveExclusive: (address: MoveAddress) => Promise<void>;
   advance: (from: JournalState, to: JournalState) => Promise<boolean>;
+  cancelUnchanged: (from: 'running' | 'needs_recovery') => Promise<boolean>;
   // Update the index and commit the journal item in a single SQLite transaction.
   commitIndex: (address: MoveAddress) => Promise<boolean>;
 };
@@ -65,8 +66,13 @@ export async function reconcileMove(
   ports: MovePorts,
   address: MoveAddress,
   from: Exclude<JournalState, 'planned'>,
-): Promise<'committed' | 'pending'> {
-  if (await verify(ports, address) !== 'moved') {
+): Promise<'committed' | 'blocked' | 'pending'> {
+  const evidence = await verify(ports, address);
+  if (evidence === 'unchanged' && (from === 'running' || from === 'needs_recovery')) {
+    return await ports.cancelUnchanged(from) ? 'blocked' : 'pending';
+  }
+  if (evidence !== 'moved') {
+    reportDiagnostic('moveRecovery', 'ambiguous');
     if (from !== 'needs_recovery') await ports.advance(from, 'needs_recovery');
     return 'pending';
   }

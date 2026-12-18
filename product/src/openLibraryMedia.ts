@@ -5,40 +5,37 @@ import { limitHistory, readPlaybackSettings } from './playbackSettings';
 import { getCoverImage, openScopedMedia } from './rootFiles';
 
 export type LibraryMedia = { path: string; identity: string | null; kind: 'photo' | 'video' };
+export type LibraryMediaSource = LibraryMedia & {
+  rootId: string; dismissTitle: string; speedTitle?: string; cancelTitle?: string;
+  coverTitle?: string; favoriteTitle?: string; onCoverSaved?: () => void;
+  onViewed?: (media: LibraryMedia) => void;
+};
+export type LibraryMediaSession = { source: LibraryMediaSource; entries: readonly LibraryMedia[] };
 
 export async function openLibraryMedia(
   db: SQLiteDatabase,
-  source: LibraryMedia & { rootId: string; dismissTitle: string; speedTitle?: string; cancelTitle?: string;
-    coverTitle?: string; favoriteTitle?: string; onCoverSaved?: () => void },
+  source: LibraryMediaSource,
   entries: readonly LibraryMedia[] = [source],
 ): Promise<boolean> {
   const settings = await readPlaybackSettings(db);
   const playlist = entries.some((entry) => entry.path === source.path) ? entries : [source];
   let index = playlist.findIndex((entry) => entry.path === source.path);
   const videoOrder = playlist.flatMap(({ kind }, index) => kind === 'video' ? [index] : []);
-  if (settings.shufflePlayback) {
-    for (let index = videoOrder.length - 1; index > 0; index--) {
-      const random = Math.floor(Math.random() * (index + 1));
-      [videoOrder[index], videoOrder[random]] = [videoOrder[random], videoOrder[index]];
-    }
-  }
-  const playedVideos = new Set<number>();
   let continuing = false;
+  let fullscreen = false;
   for (;;) {
     const current = playlist[index];
-    if (current.kind === 'video') playedVideos.add(index);
-    const advance = settings.continuousPlayback && current.kind === 'video' && !settings.loopPlayback
-      ? (settings.shufflePlayback
-        ? videoOrder.find((candidate) => !playedVideos.has(candidate))
-        : videoOrder.find((candidate) => candidate > index))
+    const advance = settings.continuousPlayback && current.kind === 'video'
+      ? videoOrder.find((candidate) => candidate > index)
       : undefined;
     const result = await openOne(db, source.rootId, current, settings, {
       dismissTitle: source.dismissTitle,
       speedTitle: source.speedTitle ?? '',
       cancelTitle: source.cancelTitle ?? source.dismissTitle,
       autoPlay: String(settings.autoPlay),
-      loop: String(settings.loopPlayback),
+      loop: 'false',
       continuing: String(continuing),
+      fullscreen: String(fullscreen),
       advance: String(advance !== undefined),
       previous: String(index > 0),
       next: String(index < playlist.length - 1),
@@ -46,6 +43,8 @@ export async function openLibraryMedia(
       ...(source.favoriteTitle && current.identity ? { favoriteTitle: source.favoriteTitle } : {}),
     });
     if (result.status !== 'closed') return false;
+    source.onViewed?.(current);
+    fullscreen = result.fullscreen ?? false;
     continuing = result.action === 'advance';
     if (result.action === 'advance' && advance !== undefined) index = advance;
     else if (result.action === 'previous' && index > 0) index--;

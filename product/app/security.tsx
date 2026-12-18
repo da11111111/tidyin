@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useRouter } from 'expo-router';
+import { ScreenBackButton } from '../src/ScreenBackButton';
 import { useTheme } from 'expo-router/react-navigation';
 import { ActionSheetIOS, ScrollView, Switch, Text, View } from 'react-native';
 import { ActionButton as Button, ui } from '../src/ui';
@@ -10,7 +10,6 @@ import { type SecurityResult } from '../src/securityNative';
 import { validPin } from '../src/pinPolicy';
 
 export default function SecuritySettings() {
-  const router = useRouter();
   const { colors } = useTheme();
   const text = useLabels();
   const { state, busy, run } = useSecurity();
@@ -30,8 +29,8 @@ export default function SecuritySettings() {
     setNotice(result === 'ok' ? text.securitySaved : securityMessage(result, text));
   }
   return <ScrollView contentContainerStyle={{ padding: 24, gap: 12 }} style={{ backgroundColor: colors.background }}>
-    <Button title={text.settings} onPress={() => router.back()} />
-    <Text accessibilityRole="header" style={[ui.title, { color: colors.text }]}>{text.security}</Text>
+    <ScreenBackButton destination="/settings" label={text.settings} testID="security.back" />
+    <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.security}</Text>
     <Text style={{ color: colors.text }}>{text.pinHint}</Text>
     {state.enabled && <PinInput label={text.currentPin} value={current} onChange={setCurrent} />}
     <PinInput label={text.newPin} value={next} onChange={setNext} />

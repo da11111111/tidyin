@@ -53,7 +53,7 @@ type RootFilesModule = {
 
 type MediaResult =
   | { status: 'unavailable' }
-  | { status: 'closed'; positionMs?: number; durationMs?: number; completed?: boolean;
+  | { status: 'closed'; positionMs?: number; durationMs?: number; completed?: boolean; fullscreen?: boolean;
       action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover' };
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');

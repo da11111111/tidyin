@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { executeMove, reconcileMove, type FileObservation } from './moveRecovery.ts';
-import { advanceJournalItem, type ItemState } from './operationJournal.ts';
+import { advanceJournalItem, cancelJournalMove, updateMoveOperationState, type ItemState } from './operationJournal.ts';
 import { trashRetentionMs } from './trashPlan.ts';
 
 type SavedMove = {
@@ -12,7 +12,7 @@ type SavedMove = {
   source: string;
   destination: string;
   fingerprint: string | null;
-  state: 'planned' | 'running' | 'destination_verified' | 'source_removed' | 'needs_recovery' | 'committed';
+  state: 'planned' | 'running' | 'destination_verified' | 'source_removed' | 'needs_recovery' | 'committed' | 'cancelled';
 };
 
 type FilePort = {
@@ -38,12 +38,14 @@ export async function runFileMove(
   if (!saved?.fingerprint) return 'blocked';
   if (saved.operationKind === 'archive_retire' && saved.kind !== 'archive') return 'blocked';
   if (saved.state === 'committed') return 'committed';
+  if (saved.state === 'cancelled') return 'blocked';
   const address = { source: saved.source, destination: saved.destination, fingerprint: saved.fingerprint };
   if (address.destination.startsWith(address.source + '/')) return 'blocked';
   const ports = {
     inspect: (path: string) => files.observeFile(saved.rootId, path),
     moveExclusive: () => files.moveExclusive(saved.rootId, address),
     advance: (from: ItemState, to: ItemState) => advanceJournalItem(db, ids, from, to),
+    cancelUnchanged: (from: 'running' | 'needs_recovery') => cancelJournalMove(db, ids, from),
     async commitIndex() {
       let committed = false;
       await db.withExclusiveTransactionAsync(async (tx) => {
@@ -131,19 +133,14 @@ export async function runFileMove(
           "UPDATE operation_items SET state = 'committed' WHERE operation_id = ? AND id = ?;",
           ids.operation, ids.item,
         );
-        await tx.runAsync(
-          `UPDATE operations SET updated_at = ?, state =
-             CASE WHEN EXISTS (SELECT 1 FROM operation_items WHERE operation_id = ? AND state <> 'committed')
-             THEN 'running' ELSE 'committed' END
-           WHERE id = ?;`,
-          now, ids.operation, ids.operation,
-        );
+        await updateMoveOperationState(tx, ids.operation);
         committed = true;
       });
       return committed;
     },
   };
-  return saved.state === 'planned'
-    ? executeMove(ports, address)
-    : reconcileMove(ports, address, saved.state);
+  if (saved.state !== 'planned') return reconcileMove(ports, address, saved.state);
+  const result = await executeMove(ports, address);
+  if (result === 'blocked') await cancelJournalMove(db, ids, 'planned');
+  return result;
 }

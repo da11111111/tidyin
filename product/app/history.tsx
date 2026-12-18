@@ -64,7 +64,7 @@ export default function History() {
 
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
-      <Text accessibilityRole="header" testID="screen.history" style={[ui.title, { color: colors.text }]}>
+      <Text accessibilityRole="header" testID="screen.history" style={[ui.heading, { color: colors.text }]}>
         {text.history}
       </Text>
       {!!notice && <Text accessibilityRole="alert" style={{ color: colors.text }}>{notice}</Text>}

@@ -239,8 +239,10 @@ export function useLibraryFileActions(context: FileActionContext) {
       { text: text.cancel, style: 'cancel' },
       { text: text.archiveToTrash, style: 'destructive', onPress: () => {
         runOperation(async () => {
-          if (!await retireArchives(db, eligible.rootId, eligible.sources)) return 'pending';
+          const result = await retireArchives(db, eligible.rootId, eligible.sources);
+          if (result === 'blocked' || result === 'pending') return result;
           setArchiveDisposition(undefined);
+          if (result === 'partial') return 'partial';
           setNotice(text.archiveTrashed);
           return 'handled';
         });
@@ -252,7 +254,7 @@ export function useLibraryFileActions(context: FileActionContext) {
     if (!entries.length || inFlight.current) return;
     Alert.alert(text.moveToTrash, text.moveToTrashExplanation, [
       { text: text.cancel, style: 'cancel' },
-      { text: text.moveToTrash, style: 'destructive', onPress: () => runOperation(() => trashSelected(db, entries)) },
+      { text: text.moveToTrash, style: 'destructive', onPress: () => runOperation(() => trashSelected(db, entries), text.trashBlocked) },
     ]);
   }
 
@@ -337,7 +339,10 @@ export function useLibraryFileActions(context: FileActionContext) {
     });
   }
 
-  function runOperation(perform: () => Promise<'committed' | 'blocked' | 'pending' | 'handled'>) {
+  function runOperation(
+    perform: () => Promise<'committed' | 'partial' | 'blocked' | 'pending' | 'handled'>,
+    blockedNotice = text.renameBlocked,
+  ) {
     if (inFlight.current) return;
     inFlight.current = true;
     setLoading(true);
@@ -345,13 +350,14 @@ export function useLibraryFileActions(context: FileActionContext) {
     void (async () => {
       try {
         const result = await perform();
-        if (result === 'blocked') setNotice(text.renameBlocked);
+        if (result === 'blocked') setNotice(blockedNotice);
         if (result === 'pending') {
           setNotice(text.renamePending);
           setMoving(null);
           setIndexed(false);
         }
-        if (result === 'committed') {
+        if (result === 'partial') setNotice(text.skippedMove);
+        if (result === 'committed' || result === 'partial') {
           setMoving(null);
           setSelected(null);
           const refreshed = await readAndIndex(db, path);

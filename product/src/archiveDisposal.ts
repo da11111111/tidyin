@@ -2,10 +2,12 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { importedArchiveCopies, type ArchiveSource } from './archiveRetention';
 import { readSetting, saveSetting } from './database';
+import { reportException } from './diagnostics';
 import type { MoveSelection } from './moveSelection';
-import { recordMovePlan } from './operationJournal';
+import { cancelJournalMove, recordMovePlan } from './operationJournal';
 import { createFolder, moveExclusive, observeFile, readDirectory, trashUptimeMs } from './rootFiles';
 import { runFileMove } from './runFileMove';
+import { isReservedTrashPath } from './trashPaths';
 
 type IndexedArchive = { id: string; source: ArchiveSource; selection: MoveSelection };
 
@@ -55,33 +57,36 @@ export async function verifiedTrashOwner(db: SQLiteDatabase, rootId: string, loc
 }
 
 export async function readPublicDirectory(db: SQLiteDatabase, path: readonly string[]) {
+  if (isReservedTrashPath(path)) return { status: 'unavailable' as const };
   const listing = await readDirectory(path);
   if (listing.status !== 'complete' || path.length) return listing;
   const folder = await ownedFolder(db, listing.rootId);
-  if (!folder) return listing;
   return { ...listing, entries: listing.entries.filter((entry) =>
-    entry.name !== folder.name || entry.stableIdentity !== folder.identity) };
+    !isReservedTrashPath([entry.name]) && (!folder || entry.name !== folder.name)) };
 }
 
 export async function retireArchives(db: SQLiteDatabase, rootId: string, sources: readonly ArchiveSource[]) {
   const copies = await activeImportedArchives(db, rootId, sources);
-  if (!copies.length || copies.length !== sources.length) return false;
+  if (!copies.length || copies.length !== sources.length) return 'blocked' as const;
   return moveToOwnedTrash(db, rootId, copies, 'archive_retire');
 }
 
 export async function moveToOwnedTrash(
   db: SQLiteDatabase, rootId: string, copies: readonly IndexedArchive[], kind: 'archive_retire' | 'trash',
-) {
-  if (!copies.length) return false;
+): Promise<'committed' | 'partial' | 'blocked' | 'pending'> {
+  if (!copies.length) return 'blocked';
+  const reservedSource = copies.some(({ source }) => isReservedTrashPath(source.path.split('/')));
+  if (reservedSource) return 'blocked';
   let folder = await ownedFolder(db, rootId);
   if (folder) {
     const current = await observeFile(rootId, folder.name);
-    if (current.state !== 'present' || current.fingerprint !== folder.identity) return false;
+    if (current.state !== 'present' || current.fingerprint !== folder.identity) return 'blocked';
   } else {
     const name = '.tidyin-trash-' + await newTrashOperationID(db);
-    await createFolder(rootId, name);
+    try { await createFolder(rootId, name); }
+    catch (error) { reportException('trash', 'createFolder', error); return 'blocked'; }
     const current = await observeFile(rootId, name);
-    if (current.state !== 'present' || !current.fingerprint?.startsWith('folder:')) return false;
+    if (current.state !== 'present' || !current.fingerprint?.startsWith('folder:')) return 'blocked';
     folder = { name, identity: current.fingerprint };
     await saveSetting(db, trashKey(rootId), name + '|' + current.fingerprint);
   }
@@ -95,10 +100,21 @@ export async function moveToOwnedTrash(
     };
   }));
   await recordMovePlan(db, { id: operation, rootId, items, now: Date.now(), kind });
-  for (const item of items) {
+  let committed = 0;
+  let blocked = 0;
+  for (const [index, item] of items.entries()) {
     const evidence = await observeFile(rootId, owned.name);
-    if (evidence.state !== 'present' || evidence.fingerprint !== owned.identity) return false;
-    if (await runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive, trashUptimeMs }) !== 'committed') return false;
+    if (evidence.state !== 'present' || evidence.fingerprint !== owned.identity) {
+      for (const unused of items.slice(index)) await cancelJournalMove(db, { operation, item: unused.id }, 'planned');
+      return committed ? 'partial' : 'blocked';
+    }
+    const outcome = await runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive, trashUptimeMs });
+    if (outcome === 'committed') committed++;
+    else if (outcome === 'blocked') blocked++;
+    else {
+      for (const unused of items.slice(index + 1)) await cancelJournalMove(db, { operation, item: unused.id }, 'planned');
+      return 'pending';
+    }
   }
-  return true;
+  return blocked ? (committed ? 'partial' : 'blocked') : 'committed';
 }

@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { newTrashOperationID, readPublicDirectory, verifiedTrashOwner } from './archiveDisposal';
 import { executeMove, reconcileMove } from './moveRecovery';
-import { advanceJournalItem, type ItemState } from './operationJournal';
+import { advanceJournalItem, cancelJournalMove, type ItemState } from './operationJournal';
 import { moveExclusive, observeFile, verifyTrashContents } from './rootFiles';
 import { planRestoreName } from './trashPlan';
 import { readTrashManifest } from './trashManifest';
@@ -80,6 +80,7 @@ async function settleRestore(db: SQLiteDatabase, rootId: string, task: SavedRest
     inspect: (path: string) => observeFile(rootId, path),
     moveExclusive: () => moveExclusive(rootId, task),
     advance: (from: ItemState, to: ItemState) => advanceJournalItem(db, ids, from, to),
+    cancelUnchanged: (from: 'running' | 'needs_recovery') => cancelJournalMove(db, ids, from),
     async commitIndex() {
       let committed = false;
       await db.withExclusiveTransactionAsync(async (tx) => {
@@ -142,7 +143,7 @@ export async function reconcileTrashRestores(db: SQLiteDatabase, rootId: string)
   for (const task of tasks) {
     if (restoring.has(task.operation)) { settled = false; continue; }
     if (task.state === 'planned') await releaseUnusedRestore(db, task);
-    else if (await settleRestore(db, rootId, task) !== 'committed') settled = false;
+    else if (await settleRestore(db, rootId, task) === 'pending') settled = false;
   }
   return settled;
 }

@@ -198,6 +198,28 @@ test('a confirmed file move commits the index and journal together while keeping
   assert.equal(sqlite.prepare("SELECT state FROM operations WHERE id = 'op';").get().state, 'committed');
 });
 
+test('a failed move with verified unchanged paths cancels the journal without changing the index', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);
+    INSERT INTO items (id, root_id, kind, name, relative_path, added_at, state, scan_generation)
+    VALUES ('file', 'root', 'photo', 'a.jpg', 'a.jpg', 1, 'active', 1);
+  `);
+  await recordMovePlan(db, { id: 'op', rootId: 'root', now: 1,
+    items: [{ id: 'step', itemId: 'file', source: 'a.jpg', destination: 'trash/b.jpg', fingerprint: 'identity' }] });
+  const files = {
+    observeFile: async (_root, path) => path === 'a.jpg'
+      ? { state: 'present', fingerprint: 'identity' } : { state: 'absent' },
+    moveExclusive: async () => { throw new Error('provider refused'); },
+  };
+  assert.equal(await runFileMove(db, { operation: 'op', item: 'step' }, files), 'blocked');
+  assert.equal(sqlite.prepare("SELECT state FROM operation_items WHERE id = 'step';").get().state, 'cancelled');
+  assert.equal(sqlite.prepare("SELECT state FROM operations WHERE id = 'op';").get().state, 'cancelled');
+  assert.equal(sqlite.prepare("SELECT state FROM items WHERE id = 'file';").get().state, 'active');
+});
+
 test('moving a folder updates child paths while retaining their IDs and parent relationships', async (t) => {
   const { db, sqlite } = openFixture(t);
   await migrate(db);

@@ -1,20 +1,19 @@
 import { reportException } from '../src/diagnostics.ts';
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
-import { useSQLiteContext } from 'expo-sqlite';
-import { ActionSheetIOS, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, ScrollView, StyleSheet, Text } from 'react-native';
 
 import { useAppearance } from '../src/appearance';
-import { saveSetting, themePreferences } from '../src/database';
+import { themePreferences } from '../src/database';
 import { useLanguage } from '../src/language';
 import { useMonetization } from '../src/monetization';
 import { useLabels } from '../src/labels';
 import { languages } from '../src/localization';
-import { historyLimits, limitHistory, playbackSwitches, readPlaybackSettings } from '../src/playbackSettings';
-import { clearDiagnostics, exportDiagnostics } from '../src/rootFiles';
+import { clearDiagnostics, exportDiagnostics, selectRoot } from '../src/rootFiles';
 import { ActionButton as Button, SettingsGroup, SettingsRow, ui } from '../src/ui';
 import { checkBackup, type BackupCheck } from '../src/backupCheck';
+import { useSQLiteContext } from 'expo-sqlite';
 
 export default function Screen() {
   const text = useLabels();
@@ -23,10 +22,10 @@ export default function Screen() {
   const { preference, pending, failed, update } = useAppearance();
   const db = useSQLiteContext();
   const router = useRouter();
-  const [settings, setSettings] = useState<Awaited<ReturnType<typeof readPlaybackSettings>>>();
-  const [playbackError, setPlaybackError] = useState(false);
   const [logError, setLogError] = useState(false);
   const [logEmpty, setLogEmpty] = useState(false);
+  const [folderError, setFolderError] = useState(false);
+  const selectingFolder = useRef(false);
   const [backupResult, setBackupResult] = useState<BackupCheck | 'failed'>();
   const [checkingBackup, setCheckingBackup] = useState(false);
   const monetization = useMonetization();
@@ -47,25 +46,29 @@ export default function Screen() {
       });
     });
   }
-  useEffect(() => {
-    let active = true;
-    void readPlaybackSettings(db).then((next) => { if (active) setSettings(next); })
-      .catch((error) => { reportException('settings', 'load', error); if (active) setPlaybackError(true); });
-    return () => { active = false; };
-  }, [db]);
-
-  function setHistoryLimit() {
+  function choose<T>(choices: readonly T[], current: T, label: (choice: T) => string, select: (choice: T) => Promise<void>) {
     ActionSheetIOS.showActionSheetWithOptions({
-      options: [...historyLimits.map(String), text.cancel], cancelButtonIndex: historyLimits.length,
-    }, (choice) => {
-      const limit = historyLimits[choice];
-      if (!limit) return;
-      void db.withExclusiveTransactionAsync(async (tx) => {
-        await saveSetting(tx, 'historyLimit', limit);
-        await limitHistory(tx, limit);
-      }).then(() => setSettings((previous) => previous && { ...previous, historyLimit: limit }))
-        .catch((error) => { reportException('settings', 'historyLimit', error); return setPlaybackError(true); });
+      options: [...choices.map(label), text.cancel],
+      cancelButtonIndex: choices.length,
+    }, (index) => {
+      const choice = choices[index];
+      if (choice !== undefined && choice !== current) void select(choice);
     });
+  }
+  const languageLabel = (choice: typeof languages[number]) => choice === 'ja' ? text.japanese : text.english;
+
+  async function chooseFolder() {
+    if (selectingFolder.current) return;
+    selectingFolder.current = true;
+    setFolderError(false);
+    try {
+      if (await selectRoot()) router.navigate({ pathname: '/', params: { rootChanged: '1' } });
+    } catch (error) {
+      reportException('settings', 'selectRoot', error);
+      setFolderError(true);
+    } finally {
+      selectingFolder.current = false;
+    }
   }
 
   return (
@@ -73,60 +76,26 @@ export default function Screen() {
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={styles.content}
     >
-      <Text accessibilityRole="header" testID="screen.settings" style={[styles.heading, { color: colors.text }]}>
+      <Text accessibilityRole="header" testID="screen.settings" style={[ui.heading, { color: colors.text }]}>
         {text.settings}
       </Text>
-      <Text style={[ui.section, { color: colors.text }]}>{text.appearance}</Text>
-      <View style={styles.options}>{themePreferences.map((choice) => {
-        const selected = preference === choice;
-        return (
-          <Pressable
-            key={choice}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: selected, disabled: pending }}
-            testID={`theme.option.${choice}${selected ? '.selected' : ''}`}
-            disabled={pending}
-            onPress={() => { void update(choice); }}
-            style={[styles.option, { borderColor: selected ? colors.primary : colors.border }]}
-          >
-            <Text style={{ color: colors.text }}>{text[choice]}</Text>
-            {selected && <Text style={{ color: colors.primary }}>✓</Text>}
-          </Pressable>
-        );
-      })}</View>
-      {failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
-      <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>{text.language}</Text>
-      <View style={styles.options}>{languages.map((choice) => (
-        <Pressable key={choice} accessibilityRole="radio"
-          accessibilityState={{ checked: language === choice, disabled: languagePending }}
-          testID={`language.option.${choice}${language === choice ? '.selected' : ''}`}
-          disabled={languagePending} onPress={() => { void updateLanguage(choice); }}
-          style={[styles.option, { borderColor: language === choice ? colors.primary : colors.border }]}>
-          <Text style={{ color: colors.text }}>{choice === 'ja' ? text.japanese : text.english}</Text>
-          {language === choice && <Text style={{ color: colors.primary }}>✓</Text>}
-        </Pressable>
-      ))}</View>
-      {languageFailed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
-      <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>{text.playbackSettings}</Text>
-      {settings && playbackSwitches.map((key) => (
-        <View key={key} style={styles.switchRow}>
-          <Text style={{ color: colors.text }}>{text[key]}</Text>
-          <Switch accessibilityLabel={text[key]} value={settings[key]} onValueChange={(value) => {
-            void saveSetting(db, key, value)
-              .then(() => setSettings((previous) => previous && { ...previous, [key]: value }))
-              .catch((error) => { reportException('settings', 'playback', error); return setPlaybackError(true); });
-          }} />
-        </View>
-      ))}
-      {settings && <Button title={`${text.historyLimit} ${settings.historyLimit}`} onPress={setHistoryLimit} />}
-      {playbackError && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
       <SettingsGroup>
-        <SettingsRow symbol="folder" title={text.chooseFolder} onPress={() => router.navigate({ pathname: '/', params: { chooseRoot: '1' } })} />
+        <SettingsRow symbol="paintbrush" title={text.appearance} detail={text[preference]} testID="settings.appearance"
+          onPress={() => { if (!pending) choose(themePreferences, preference, (choice) => text[choice], update); }} />
+        <SettingsRow symbol="globe" title={text.language} detail={languageLabel(language)} testID="settings.language"
+          onPress={() => { if (!languagePending) choose(languages, language, languageLabel, updateLanguage); }} />
+      </SettingsGroup>
+      {failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
+      {languageFailed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
+      <SettingsGroup>
+        <SettingsRow symbol="folder" title={text.chooseFolder} onPress={() => { void chooseFolder(); }} />
         <SettingsRow symbol="lock" title={text.security} testID="settings.security" onPress={() => router.push('/security')} />
+        <SettingsRow symbol="play.rectangle" title={text.playbackSettings} testID="settings.playback" onPress={() => router.push('/playback')} />
         <SettingsRow symbol="internaldrive" title={text.storage} testID="settings.storage" onPress={() => router.push('/storage')} />
         <SettingsRow symbol="trash" title={text.trash} testID="settings.trash" onPress={() => router.push('/trash')} />
       </SettingsGroup>
-      <Text style={[ui.section, { color: colors.text }]}>{text.removeAds}</Text>
+      {folderError && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.folderUnavailable}</Text>}
+      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.removeAds}</Text>
       <SettingsGroup>
         {monetization.state.paid ? <Text style={{ padding: 14, color: colors.text }}>{text.adsRemoved}</Text> :
           <SettingsRow symbol="shield" title={text.removeAds} detail={monetization.state.price || undefined}
@@ -138,7 +107,7 @@ export default function Screen() {
         {monetization.state.canReport && <SettingsRow symbol="exclamationmark.bubble" title={text.reportAd} onPress={reportAd} />}
       </SettingsGroup>
       {!!purchaseNotice && <Text accessibilityRole="alert" style={{ color: colors.text }}>{purchaseNotice}</Text>}
-      <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>{text.log}</Text>
+      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.log}</Text>
       <Button title={text.exportLog} onPress={() => {
         setLogError(false); setLogEmpty(false);
         void exportDiagnostics().then((status) => {
@@ -172,11 +141,4 @@ export default function Screen() {
 
 const styles = StyleSheet.create({
   content: { padding: 24, gap: 12 },
-  heading: { fontSize: 24, fontWeight: '600' },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  option: {
-    minHeight: 44, padding: 10, borderWidth: 1, borderRadius: 12,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-  },
 });

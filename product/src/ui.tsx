@@ -48,6 +48,7 @@ export function SettingsRow({ symbol, title, detail, onPress, testID }: {
 }) {
   const { colors } = useTheme();
   return <Pressable accessibilityRole="button" accessibilityLabel={title} testID={testID} onPress={onPress}
+    accessibilityValue={detail ? { text: detail } : undefined}
     style={({ pressed }) => [styles.setting, { borderBottomColor: colors.border, opacity: pressed ? 0.65 : 1 }]}>
     <SymbolView name={symbol} size={21} tintColor={colors.text} />
     <Text style={[styles.settingTitle, { color: colors.text }]}>{title}</Text>
@@ -58,8 +59,7 @@ export function SettingsRow({ symbol, title, detail, onPress, testID }: {
 
 export const ui = StyleSheet.create({
   page: { flex: 1, padding: 16, gap: 12 },
-  title: { fontSize: 30, fontWeight: '700', letterSpacing: -0.7 },
-  section: { fontSize: 20, fontWeight: '600' },
+  heading: { fontSize: 18, fontWeight: '600' },
   muted: { fontSize: 13 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   surface: { borderRadius: 14, padding: 12 },

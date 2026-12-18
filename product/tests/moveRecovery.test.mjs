@@ -19,12 +19,18 @@ function fixture(entries, options = {}) {
       state = to;
       return true;
     },
+    cancelUnchanged: async (from) => {
+      if (state !== from) return false;
+      calls.push('cancelled');
+      state = 'cancelled';
+      return true;
+    },
     moveExclusive: async ({ source, destination }) => {
       assert.equal(state, 'running');
       calls.push('move');
       if (options.failBeforeMove) throw new Error('not moved');
       evidence.delete(source);
-      evidence.set(destination, present);
+      evidence.set(destination, options.ambiguousAfterMove ? unknown : present);
       if (options.failAfterMove) throw new Error('provider did not acknowledge the move');
     },
     commitIndex: async () => {
@@ -57,10 +63,22 @@ test('settles a confirmed move on restart without replaying the native operation
   assert.deepEqual(calls, ['destination_verified', 'source_removed', 'commit']);
 });
 
-test('keeps the record pending when inspection is ambiguous or a move did not happen', async () => {
+test('cancels a failed move when the original is verified unchanged and the destination absent', async () => {
+  const { ports, calls } = fixture({ 'a.jpg': present }, { failBeforeMove: true });
+  assert.equal(await executeMove(ports, address), 'blocked');
+  assert.deepEqual(calls, ['running', 'move', 'cancelled']);
+});
+
+test('keeps the record pending when inspection is ambiguous', async () => {
   assert.equal(classifyMove(address.fingerprint, present, present), 'pending');
   assert.equal(classifyMove(address.fingerprint, absent, unknown), 'pending');
-  const { ports, calls } = fixture({ 'a.jpg': present }, { failBeforeMove: true });
+  const { ports, calls } = fixture({ 'a.jpg': present }, { ambiguousAfterMove: true });
   assert.equal(await executeMove(ports, address), 'pending');
   assert.deepEqual(calls, ['running', 'move', 'needs_recovery']);
+});
+
+test('settles a previous failed move only when the original is still verified', async () => {
+  const { ports, calls } = fixture({ 'a.jpg': present }, { state: 'needs_recovery' });
+  assert.equal(await reconcileMove(ports, address, 'needs_recovery'), 'blocked');
+  assert.deepEqual(calls, ['cancelled']);
 });

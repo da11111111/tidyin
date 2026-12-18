@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { useTheme } from 'expo-router/react-navigation';
 import { SymbolView } from 'expo-symbols';
-import { ActionSheetIOS, Alert, Button, Pressable, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, Pressable, Text, View } from 'react-native';
 
 import { LibraryPreview } from './LibraryPreview';
 import { reportException } from './diagnostics';
@@ -9,7 +9,7 @@ import type { useLabels } from './labels';
 import { libraryStyles as styles } from './libraryStyles';
 import { favoriteIndexedEntry, resetAlbumCover, saveAlbumCover } from './mediaIndex';
 import { selectionPath, type MoveSelection } from './moveSelection';
-import { openLibraryMedia, type LibraryMedia } from './openLibraryMedia';
+import { openLibraryMedia, type LibraryMedia, type LibraryMediaSession, type LibraryMediaSource } from './openLibraryMedia';
 import { getCoverImage, type DirectoryListing } from './rootFiles';
 import type { ScannedEntry } from './scanPlan';
 import type { LibraryMatch } from './searchLibrary';
@@ -44,13 +44,14 @@ type LibraryEntryContext = {
   toggleSelection: (item: Entry) => void;
   inFlight: { current: boolean };
   setLoading: (value: boolean) => void;
+  rememberMedia: (session: LibraryMediaSession) => void;
   load: (path: readonly string[], selecting?: boolean) => Promise<void>;
 };
 
 export function renderLibraryEntry(item: ScannedEntry | LibraryMatch, ctx: LibraryEntryContext) {
   const { db, path, expand, moving, selected, loading, listing, files, currentColumns, colors, dark,
     width, text, coverRevision, selection, setFilter, setMoving, setNotice, setCoverRevision,
-    requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, setLoading, load } = ctx;
+    requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, setLoading, load, rememberMedia } = ctx;
   const folder = item.kind === 'folder';
   const parent = 'parentPath' in item ? item.parentPath : path;
   const address = [...parent, item.name].join('/');
@@ -156,7 +157,7 @@ export function renderLibraryEntry(item: ScannedEntry | LibraryMatch, ctx: Libra
         const parent = 'parentPath' in entry ? entry.parentPath : path;
         return [{ path: [...parent, entry.name].join('/'), identity: entry.stableIdentity, kind: entry.kind }];
       });
-      void openLibraryMedia(db, {
+      const source: LibraryMediaSource = {
         rootId, path: address, identity: item.stableIdentity,
         kind: mediaKind, dismissTitle: text.closeViewer, speedTitle: text.speed,
         favoriteTitle: text.addFavorite, coverTitle: text.setCover, cancelTitle: text.cancel,
@@ -164,7 +165,10 @@ export function renderLibraryEntry(item: ScannedEntry | LibraryMatch, ctx: Libra
           setCoverRevision((revision) => revision + 1);
           setNotice(text.coverSaved);
         },
-      }, playlist).then((opened) => {
+      };
+      void openLibraryMedia(db, { ...source, onViewed: (current) => {
+        rememberMedia({ source: { ...source, ...current }, entries: playlist });
+      } }, playlist).then((opened) => {
         if (!opened) setNotice(text.mediaUnavailable);
       }).catch((error) => { reportException('index', 'playback', error); return setNotice(text.mediaUnavailable); }).finally(() => {
         inFlight.current = false;
@@ -182,27 +186,14 @@ export function renderLibraryEntry(item: ScannedEntry | LibraryMatch, ctx: Libra
       width: (width - 32) / currentColumns, padding: 4, position: 'relative',
     }}>
       {entry}
-      {canEdit && selected && !moving && currentColumns === 1 && (
-        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!marked }}
-          onPress={() => toggleSelection(item)} style={styles.selectBox}>
-          <Text style={{ color: colors.text }}>{marked ? '✓' : text.selectItem}</Text>
-        </Pressable>
-      )}
-      {canEdit && selected && !moving && currentColumns !== 1 && <View pointerEvents="none" style={styles.mark}>
+      {canEdit && selected && !moving && <View pointerEvents="none" style={styles.mark}>
         <SymbolView name={marked ? 'checkmark.circle.fill' : 'circle'} size={24} tintColor={marked ? colors.primary : '#FFFFFF'} />
       </View>}
-      {canEdit && !selected && !moving && (currentColumns === 1 ? (
-        <>
-          <Button title={text.rename} testID={`library.rename.${item.name}`} disabled={loading} onPress={() => requestRename(item)} />
-          <Button title={text.move} testID={`library.move.${item.name}`} disabled={loading} onPress={beginMove} />
-          <Button title="…" accessibilityLabel={text.itemActions}
-            testID={`library.actions.${item.name}`} disabled={loading} onPress={options} />
-        </>
-      ) : <Pressable accessibilityRole="button" accessibilityLabel={text.itemActions}
+      {canEdit && !selected && !moving && <Pressable accessibilityRole="button" accessibilityLabel={text.itemActions}
         testID={`library.actions.${item.name}`} disabled={loading} onPress={options} hitSlop={6}
         style={[styles.cardAction, { backgroundColor: colors.background }]}>
         <SymbolView name="ellipsis" size={16} tintColor={colors.text} />
-      </Pressable>)}
+      </Pressable>}
     </View>
   );
 }

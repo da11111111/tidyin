@@ -4,6 +4,7 @@ import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { ActionSheetIOS, Alert, ScrollView, StyleSheet, Text } from 'react-native';
 import { ActionButton as Button, ui } from '../src/ui';
+import { ScreenBackButton } from '../src/ScreenBackButton';
 
 import { reportException } from '../src/diagnostics';
 import { useLabels } from '../src/labels';
@@ -48,8 +49,8 @@ export default function Storage() {
     }, (index) => { const quality = cacheQualities[index]; if (quality) void update({ ...preference, quality }).then(refresh); });
   }
   return <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.page}>
-    <Button title={text.settings} onPress={() => router.back()} />
-    <Text accessibilityRole="header" style={[ui.title, { color: colors.text }]}>{text.storage}</Text>
+    <ScreenBackButton destination="/settings" label={text.settings} testID="storage.back" />
+    <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.storage}</Text>
     {usage && !loadFailed && <>
       <Text style={{ color: colors.text }}>{text.deviceStorage}: {formatBytes(usage.total, language)}</Text>
       <Text style={{ color: colors.text }}>{text.availableSpace}: {formatBytes(usage.free, language)}</Text>
@@ -68,7 +69,7 @@ export default function Storage() {
       { text: text.clearCache, style: 'destructive', onPress: () => { void clear().then(refresh); } },
     ])} />
     {failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.storageError}</Text>}
-    <Button title={text.largeFiles} onPress={() => router.push('/large-files')} />
+    <Button title={text.largeFiles} testID="storage.large-files" onPress={() => router.push('/large-files')} />
   </ScrollView>;
 }
 const styles = StyleSheet.create({ page: { padding: 16, gap: 12 } });

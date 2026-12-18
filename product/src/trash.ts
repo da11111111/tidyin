@@ -3,6 +3,7 @@ import { moveToOwnedTrash, readPublicDirectory } from './archiveDisposal';
 import { indexListing } from './libraryIndex';
 import { planTrashSelection } from './trashPlan';
 import type { TrashRow } from './trashTypes';
+import { isReservedTrashPath } from './trashPaths';
 export type { TrashRow } from './trashTypes';
 export { refreshRetentionClock } from './trashRetention';
 export { restoreTrash, reconcileTrashRestores } from './trashRestore';
@@ -11,6 +12,7 @@ export { purgeTrashEntry, purgeExpiredTrash } from './trashPurge';
 export async function trashSelected(db: SQLiteDatabase, selection: Parameters<typeof planTrashSelection>[0]) {
   const plan = planTrashSelection(selection);
   if (!plan) return 'blocked';
+  if (plan.items.some((item) => isReservedTrashPath([...item.path, item.name]))) return 'blocked';
   const candidates = [];
   for (const selected of plan.items) {
     const row = await db.getFirstAsync<{ id: string }>(
@@ -25,7 +27,7 @@ export async function trashSelected(db: SQLiteDatabase, selection: Parameters<ty
       source: { path: selected.originalPath, fingerprint: selected.expectedIdentity },
     });
   }
-  return await moveToOwnedTrash(db, plan.rootId, candidates, 'trash') ? 'committed' : 'pending';
+  return moveToOwnedTrash(db, plan.rootId, candidates, 'trash');
 }
 
 async function indexTrashFolder(db: SQLiteDatabase, rootId: string, folder: string[]) {

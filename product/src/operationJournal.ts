@@ -70,3 +70,36 @@ export async function advanceJournalItem(
   );
   return update.changes === 1;
 }
+
+/** Cancel only an unstarted move or a move whose original and destination were verified unchanged. */
+export async function cancelJournalMove(
+  db: JournalDatabase, ids: { operation: string; item: string }, from: 'planned' | 'running' | 'needs_recovery',
+): Promise<boolean> {
+  let cancelled = false;
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    const updated = await tx.runAsync(
+      `UPDATE operation_items SET state = 'cancelled', error_code = 'unchanged'
+       WHERE id = ? AND operation_id = ? AND state = ? AND verified = 0;`, ids.item, ids.operation, from,
+    );
+    if (updated.changes !== 1) return;
+    await tx.runAsync(
+      `UPDATE trash SET state = 'held' WHERE state = 'restoring' AND id = (
+         SELECT task.temporary_locator FROM operation_items task JOIN operations op ON op.id = task.operation_id
+         WHERE task.id = ? AND op.id = ? AND op.kind = 'trash_restore'
+       );`, ids.item, ids.operation,
+    );
+    await updateMoveOperationState(tx, ids.operation);
+    cancelled = true;
+  });
+  return cancelled;
+}
+
+export async function updateMoveOperationState(db: Pick<SQLiteDatabase, 'runAsync'>, operation: string) {
+  await db.runAsync(
+    `UPDATE operations SET updated_at = ?, state = CASE
+       WHEN EXISTS (SELECT 1 FROM operation_items WHERE operation_id = ? AND state NOT IN ('committed', 'cancelled')) THEN 'running'
+       WHEN NOT EXISTS (SELECT 1 FROM operation_items WHERE operation_id = ? AND state <> 'committed') THEN 'committed'
+       WHEN EXISTS (SELECT 1 FROM operation_items WHERE operation_id = ? AND state = 'committed') THEN 'partial'
+       ELSE 'cancelled' END WHERE id = ?;`, Date.now(), operation, operation, operation, operation,
+  );
+}

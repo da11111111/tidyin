@@ -1,15 +1,58 @@
 import XCTest
 
 final class ProductLibraryUITests: ProductUITestCase {
+    func testFolderBackAppearsOnlyBelowRootAndReturnsToRoot() {
+        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
+        app.launch()
+        waitFor("library.folder.tidyin-gallery", in: app)
+        XCTAssertFalse(element("library.back", in: app).exists)
+        tap("library.folder.tidyin-gallery", in: app)
+        waitFor("library.back", in: app)
+        tap("library.back", in: app)
+        waitFor("library.folder.tidyin-gallery", in: app)
+        XCTAssertFalse(element("library.back", in: app).exists)
+    }
+
+    func testPhotoFullscreenCanBeExitedWithVerticalSwipes() {
+        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
+        app.launch()
+        tap("library.folder.tidyin-gallery", in: app)
+        tap("library.media.tidyin-photo.png", in: app)
+        waitFor("viewer.close", in: app)
+        app.swipeUp()
+        let close = element("viewer.close", in: app)
+        let hidden = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in !close.isHittable }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 10), .completed)
+        app.swipeDown()
+        waitFor("viewer.close", in: app)
+        let shown = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in close.isHittable }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 10), .completed)
+        tap("viewer.close", in: app)
+    }
+
+    private func setLayout(_ columns: Int, in app: XCUIApplication) {
+        tap("library.layout", in: app)
+        tap("library.grid.\(columns)", in: app)
+        waitFor("library.layout.\(columns)", in: app)
+    }
+
+    private func chooseItemAction(_ name: String, index: Int, in app: XCUIApplication) {
+        tap("library.actions.\(name)", in: app)
+        let action = app.sheets.buttons.element(boundBy: index)
+        XCTAssertTrue(action.waitForExistence(timeout: 10))
+        action.tap()
+    }
+
     func testRenamesAndMovesAGeneratedFileInTheSimulator() {
         let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         waitFor("library.item.tidyin-fixture.txt", in: app)
-        tap("library.layout", in: app)
-        let list = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "List", "リスト")).firstMatch
-        XCTAssertTrue(list.waitForExistence(timeout: 10))
-        list.tap()
+        setLayout(3, in: app)
         waitFor("library.item.tidyin-existing.txt", in: app)
         renameFixture(in: app, to: "tidyin-existing.txt")
         waitFor("library.notice", in: app)
@@ -19,7 +62,7 @@ final class ProductLibraryUITests: ProductUITestCase {
         waitFor("library.item.renamed.txt", in: app)
         XCTAssertFalse(element("library.item.tidyin-fixture.txt", in: app).exists)
 
-        tap("library.move.renamed.txt", in: app)
+        chooseItemAction("renamed.txt", index: 1, in: app)
         tap("library.folder.tidyin-target", in: app)
         tap("library.move-here", in: app)
         waitFor("library.item.renamed.txt", in: app)
@@ -57,12 +100,7 @@ final class ProductLibraryUITests: ProductUITestCase {
         app.launch()
         tap("library.folder.tidyin-gallery", in: app)
         for columns in [2, 4, 3] {
-            tap("library.layout", in: app)
-            let choice = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@",
-                                                          "\(columns) columns", "\(columns)列")).firstMatch
-            XCTAssertTrue(choice.waitForExistence(timeout: 10))
-            choice.tap()
-            waitFor("library.layout.\(columns)", in: app)
+            setLayout(columns, in: app)
         }
         tap("library.media.tidyin-photo.png", in: app)
         waitFor("viewer.close", in: app)
@@ -81,6 +119,22 @@ final class ProductLibraryUITests: ProductUITestCase {
         add(evidence)
     }
 
+    func testSortPopoverSelectsFieldAndDirection() {
+        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
+        app.launch()
+        waitFor("library.folder.tidyin-gallery", in: app)
+        let sort = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Sort", "並び替え")).firstMatch
+        XCTAssertTrue(sort.waitForExistence(timeout: 20))
+        sort.tap()
+        tap("library.sort.option.name", in: app)
+        tap("library.sort.option.false", in: app)
+        XCTAssertTrue(element("library.sort.option.name", in: app).isSelected)
+        XCTAssertTrue(element("library.sort.option.false", in: app).isSelected)
+        tap("library.sort.close", in: app)
+        XCTAssertFalse(element("library.sort.close", in: app).exists)
+    }
+
     func testVideoRecordsPlaybackPosition() {
         let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
@@ -96,7 +150,7 @@ final class ProductLibraryUITests: ProductUITestCase {
     }
 
     private func renameFixture(in app: XCUIApplication, to newName: String) {
-        tap("library.rename.tidyin-fixture.txt", in: app)
+        chooseItemAction("tidyin-fixture.txt", index: 0, in: app)
         let prompt = app.alerts.firstMatch
         let input = prompt.textFields.firstMatch
         XCTAssertTrue(input.waitForExistence(timeout: 10))

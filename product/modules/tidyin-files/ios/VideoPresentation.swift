@@ -15,6 +15,8 @@ extension MediaPresentation: UIGestureRecognizerDelegate {
     let controller = AVPlayerViewController()
     controller.player = currentPlayer
     controller.allowsPictureInPicturePlayback = false
+    controller.entersFullScreenWhenPlaybackBegins = false
+    controller.exitsFullScreenWhenPlaybackEnds = false
     player = currentPlayer
     controller.loadViewIfNeeded()
     let seek = UITapGestureRecognizer(target: self, action: #selector(skipByTenSeconds(_:)))
@@ -22,6 +24,12 @@ extension MediaPresentation: UIGestureRecognizerDelegate {
     seek.cancelsTouchesInView = false
     seek.delegate = self
     controller.view.addGestureRecognizer(seek)
+    for direction: UISwipeGestureRecognizer.Direction in [.left, .right, .up, .down] {
+        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swipedVideo(_:)))
+        swipe.direction = direction
+        swipe.delegate = self
+        controller.view.addGestureRecognizer(swipe)
+    }
     didEnd = NotificationCenter.default.addObserver(
         forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
     ) { [weak self] _ in
@@ -70,6 +78,10 @@ extension MediaPresentation: UIGestureRecognizerDelegate {
         guard position.isFinite, duration.isFinite else { return }
         let offset: Double = gesture.location(in: view).x < view.bounds.midX ? -10 : 10
         player.seek(to: CMTime(seconds: max(0, min(duration, position + offset)), preferredTimescale: 600))
+    }
+
+    @objc private func swipedVideo(_ gesture: UISwipeGestureRecognizer) {
+        handleSwipe(gesture.direction)
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {

@@ -109,7 +109,7 @@ export default function Favorites() {
 
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
-      <Text accessibilityRole="header" testID="screen.favorites" style={[ui.title, { color: colors.text }]}>
+      <Text accessibilityRole="header" testID="screen.favorites" style={[ui.heading, { color: colors.text }]}>
         {text.favorites}
       </Text>
       {error && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.readError}</Text>}
