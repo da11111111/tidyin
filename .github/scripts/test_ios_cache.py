@@ -12,6 +12,24 @@ spec.loader.exec_module(cache)
 
 
 class CacheKeysTest(unittest.TestCase):
+    def test_reporting_changes_do_not_invalidate_but_build_changes_do(self):
+        workflow = (Path(__file__).resolve().parents[1] / "workflows/ios-build.yml").read_text(encoding="utf-8")
+        original = cache.build_settings_fingerprint(workflow)
+        report = workflow.replace("python3 .github/scripts/ios-build-metrics.py", "python3 changed-report.py")
+        self.assertEqual(original, cache.build_settings_fingerprint(report))
+        self.assertNotEqual(original, cache.build_settings_fingerprint(workflow.replace("-configuration Release", "-configuration Debug")))
+        self.assertNotEqual(original, cache.build_settings_fingerprint(workflow.replace('EXPO_NO_TELEMETRY: "1"', 'EXPO_NO_TELEMETRY: "0"')))
+
+    def test_budget_reserves_headroom_and_fails_closed(self):
+        with patch.object(cache, "measure_paths", return_value={"a": 2 * 1024**3}), \
+             patch.object(cache, "command", return_value='{"active_caches_size_in_bytes": 4427198841}'), \
+             patch.object(cache, "output") as output, patch.dict(os.environ, {"GITHUB_REPOSITORY": "a/b"}, clear=True):
+            cache.budget(3072, ["a"])
+            output.assert_called_with("allowed", "true")
+        with patch.object(cache, "measure_paths", side_effect=OSError()), patch.object(cache, "output") as output:
+            cache.budget(3072, ["a"])
+            output.assert_called_with("allowed", "false")
+
     def test_destination_and_source_change_keys(self):
         device = cache.derived("source-a", "locked", "generated", "device")
         simulator = cache.derived("source-a", "locked", "generated", "simulator")

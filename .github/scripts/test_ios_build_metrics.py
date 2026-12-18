@@ -12,6 +12,12 @@ spec.loader.exec_module(metrics)
 
 
 class BuildMetricsTests(unittest.TestCase):
+    def test_compile_activity_counts_unique_commands_by_target(self):
+        line = "SwiftCompile normal arm64 A.swift (in target 'Library' from project 'Pods')"
+        other = "CompileC file.o file.m (in target 'Other' from project 'Pods')"
+        self.assertEqual(metrics.compile_activity("\n".join((line, line, other))),
+                         {"Pods/Library": 1, "Pods/Other": 1})
+
     def test_parses_parallel_task_totals_separately_from_elapsed_time(self):
         log = """Build Timing Summary
 CompileC (12 tasks) | 43.5 seconds

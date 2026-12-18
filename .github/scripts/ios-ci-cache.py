@@ -1,8 +1,10 @@
 """Create exact cache keys and enforce a conservative repository storage budget."""
 import hashlib
+import inspect
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -32,6 +34,33 @@ def file_fingerprint(paths):
         result.update(path.as_posix().encode() + b"\0")
         result.update(hashlib.sha256(path.read_bytes()).digest())
     return result.hexdigest()
+
+
+NON_BUILD_STEPS = {
+    "Record runner resources and bounded disk probe", "Test iOS build diagnostics",
+    "Calculate exact cache keys", "Restore npm download cache", "Restore CocoaPods download cache",
+    "Check npm cache storage budget", "Save npm download cache",
+    "Check CocoaPods cache storage budget", "Save CocoaPods download cache",
+    "Verify installed pods and calculate native cache keys",
+    "Restore device native dependencies", "Check device native cache storage budget",
+    "Save device native dependencies", "Restore simulator native dependencies",
+    "Check simulator native cache storage budget", "Save simulator native dependencies",
+    "Summarize build timings", "Summarize tests", "Upload simulator screenshot and test evidence",
+    "Upload the compile log",
+}
+
+
+def build_settings_fingerprint(workflow):
+    """Keep build steps and global settings, excluding explicitly listed reporting/cache steps."""
+    parts = re.split(r"(?m)^      - name: ([^\r\n]+)\r?\n", workflow)
+    retained = [parts[0]]
+    for name, body in zip(parts[1::2], parts[2::2]):
+        if name not in NON_BUILD_STEPS:
+            retained.extend((name, body))
+    # Include key-generation code, so changes to the cache contract invalidate old entries.
+    contract = (digest, file_fingerprint, pod_definitions, generated_inputs_digest,
+                keys, installed_pod_lock, derived, cache_paths, normalize_dependency_times)
+    return digest(*retained, *(inspect.getsource(function) for function in contract))
 
 
 def pod_definitions(root):
@@ -91,7 +120,7 @@ def keys():
     )
     definitions = pod_definitions(Path("product"))
     # Build settings and cache implementation are part of the native cache contract.
-    settings = file_fingerprint([Path(".github/workflows/ios-build.yml"), Path(__file__)])
+    settings = build_settings_fingerprint(Path(".github/workflows/ios-build.yml").read_text(encoding="utf-8"))
     output("npm", "ios-npm-v1-" + digest(sys.platform, command("uname", "-m"),
                                          command("node", "--version"), lock))
     output("pods", "ios-pods-v3-" + digest(toolchain, definitions))
@@ -217,7 +246,7 @@ def budget(limit_mib, paths, label=None):
         usage = json.loads(command("gh", "api",
             f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/cache/usage"))
         used = int(usage["active_caches_size_in_bytes"])
-        allowed = 0 < size <= limit_mib * 1024**2 and used + size <= 6 * 1024**3
+        allowed = 0 < size <= limit_mib * 1024**2 and used + size <= 8 * 1024**3
         print(f"Cache size estimate {size} bytes, repository usage {used} bytes, save {allowed}")
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         print(f"Cache usage unavailable, skipping save ({type(error).__name__})")

@@ -126,7 +126,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Check npm cache storage budget
-        if: ${{ success() && inputs.target == 'product' && steps.npm_cache.outputs.cache-hit != 'true' }}
+        if: ${{ success() && github.ref == 'refs/heads/develop' && inputs.target == 'product' && steps.npm_cache.outputs.cache-hit != 'true' }}
         id: npm_budget
         env:
           GH_TOKEN: ${{ github.token }}
@@ -155,7 +155,7 @@ jobs:
           pod install
 
       - name: Check CocoaPods cache storage budget
-        if: ${{ success() && inputs.target == 'product' && steps.pods_cache.outputs.cache-hit != 'true' }}
+        if: ${{ success() && github.ref == 'refs/heads/develop' && inputs.target == 'product' && steps.pods_cache.outputs.cache-hit != 'true' }}
         id: pods_budget
         env:
           GH_TOKEN: ${{ github.token }}
@@ -207,7 +207,7 @@ jobs:
             -showBuildTimingSummary build CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/tidyin-build/product-debug.log"
 
       - name: Check device native cache storage budget
-        if: ${{ success() && inputs.target == 'product' && steps.device_cache.outputs.cache-hit != 'true' }}
+        if: ${{ success() && github.ref == 'refs/heads/develop' && inputs.target == 'product' && steps.device_cache.outputs.cache-hit != 'true' }}
         id: device_budget
         env:
           GH_TOKEN: ${{ github.token }}
@@ -312,7 +312,7 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/tidyin-results/product-simulator.log"
 
       - name: Check simulator native cache storage budget
-        if: ${{ success() && inputs.target == 'product' && inputs.simulator_tests && steps.derived_cache.outputs.cache-hit != 'true' }}
+        if: ${{ success() && github.ref == 'refs/heads/develop' && inputs.target == 'product' && inputs.simulator_tests && steps.derived_cache.outputs.cache-hit != 'true' }}
         id: simulator_budget
         env:
           GH_TOKEN: ${{ github.token }}

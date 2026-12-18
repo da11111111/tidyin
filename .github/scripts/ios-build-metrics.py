@@ -30,9 +30,25 @@ def parse_process_resources(text):
     return resources
 
 
+def compile_activity(text):
+    """Count distinct logged compile commands by project and target."""
+    commands = set()
+    for line in text.splitlines():
+        match = re.match(r"^\s*(CompileC|SwiftCompile|SwiftEmitModule|CompileSwift)\s+.*?"
+                         r"\(in target '([^']+)' from project '([^']+)'\)", line)
+        if match:
+            commands.add((match[1], match[2], match[3], line.strip()))
+    counts = {}
+    for _, target, project, _ in commands:
+        key = project + "/" + target
+        counts[key] = counts.get(key, 0) + 1
+    return dict(sorted(counts.items()))
+
+
 def summarize(path):
     text = path.read_text(encoding="utf-8", errors="replace")
     return {"xcode_task_totals": parse_xcode_tasks(text),
+            "compile_commands_by_target": compile_activity(text),
             "metro_bundle_seconds": [int(value) / 1000 for value in re.findall(r"iOS Bundled (\d+)ms", text)],
             "process_resources": parse_process_resources(text),
             "timing_summary_present": "Build Timing Summary" in text}
