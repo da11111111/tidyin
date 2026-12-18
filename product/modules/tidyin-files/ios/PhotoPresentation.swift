@@ -1,23 +1,51 @@
-import AVFoundation
-import ImageIO
+import QuickLook
 import UIKit
 
-final class PhotoPresentation: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate {
-    private let imageView: UIImageView
-    private let scroll = UIScrollView()
-    private let options: [String: String]
-    private let swipe: (UISwipeGestureRecognizer.Direction) -> Void
-    private let tap: (Bool) -> Void
-    private let finish: (String?) -> Void
+struct PhotoPreviewDescriptor: Decodable {
+    let path: String
+    let identity: String?
+}
 
-    init(image: UIImage, options: [String: String], swipe: @escaping (UISwipeGestureRecognizer.Direction) -> Void,
-         tap: @escaping (Bool) -> Void, finish: @escaping (String?) -> Void) {
-        imageView = UIImageView(image: image)
+final class PhotoPreviewItem: NSObject, QLPreviewItem {
+    let previewItemURL: URL?
+    let previewItemTitle: String?
+    private let lease: MediaLease?
+
+    init(url: URL, lease: MediaLease?) {
+        previewItemURL = url
+        previewItemTitle = url.lastPathComponent
+        self.lease = lease
+    }
+}
+
+final class PhotoPresentation: QLPreviewController, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
+    private let initialLease: MediaLease
+    private let photoItems: [PhotoPreviewDescriptor]
+    private let initialIndex: Int
+    private let leaseFor: (String, String?) -> MediaLease?
+    private let options: [String: String]
+    private let finish: (String?) -> Void
+    private var retainedItems: [Int: PhotoPreviewItem] = [:]
+    private var retentionOrder: [Int] = []
+    var selectedPhotoIndex: Int {
+        photoItems.indices.contains(currentPreviewItemIndex) ? currentPreviewItemIndex : initialIndex
+    }
+
+    init(lease: MediaLease, path: String, identity: String?, descriptors: [PhotoPreviewDescriptor],
+         selectedIndex: Int, leaseFor: @escaping (String, String?) -> MediaLease?,
+         options: [String: String], finish: @escaping (String?) -> Void) {
+        let safeDescriptors = descriptors.isEmpty ? [PhotoPreviewDescriptor(path: path, identity: identity)] : descriptors
+        initialLease = lease
+        photoItems = safeDescriptors
+        initialIndex = safeDescriptors.indices.contains(selectedIndex)
+            ? selectedIndex
+            : (safeDescriptors.firstIndex(where: { $0.path == path }) ?? 0)
+        self.leaseFor = leaseFor
         self.options = options
-        self.swipe = swipe
-        self.tap = tap
         self.finish = finish
         super.init(nibName: nil, bundle: nil)
+        dataSource = self
+        delegate = self
     }
 
     @available(*, unavailable)
@@ -25,82 +53,42 @@ final class PhotoPresentation: UIViewController, UIScrollViewDelegate, UIGesture
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        scroll.delegate = self
-        scroll.maximumZoomScale = 4
-        scroll.backgroundColor = .black
-        imageView.contentMode = .scaleAspectFit
-        view.addSubview(scroll)
-        scroll.addSubview(imageView)
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: view.topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            imageView.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
-            imageView.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
-            imageView.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
-            imageView.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
-            imageView.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
-            imageView.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor),
-        ])
-        for direction: UISwipeGestureRecognizer.Direction in [.left, .right, .up, .down] {
-            let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped(_:)))
-            swipe.direction = direction
-            swipe.delegate = self
-            scroll.panGestureRecognizer.require(toFail: swipe)
-            view.addGestureRecognizer(swipe)
+        currentPreviewItemIndex = initialIndex
+        let actions = [
+            options["favoriteTitle"].map { title in UIAction(title: title) { [weak self] _ in self?.finish("favorite") } },
+            options["coverTitle"].map { title in UIAction(title: title) { [weak self] _ in self?.finish("cover") } },
+        ].compactMap { $0 }
+        if !actions.isEmpty {
+            navigationItem.rightBarButtonItem = UIBarButtonItem(
+                title: nil, image: UIImage(systemName: "ellipsis.circle"), primaryAction: nil,
+                menu: UIMenu(children: actions)
+            )
         }
-        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
-        for recognizer in view.gestureRecognizers ?? [] where recognizer is UISwipeGestureRecognizer {
-            tap.require(toFail: recognizer)
-        }
-        view.addGestureRecognizer(tap)
-        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
-        view.addGestureRecognizer(longPress)
     }
 
-    func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+    func numberOfPreviewItems(in controller: QLPreviewController) -> Int { photoItems.count }
 
-    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        scroll.zoomScale <= 1.01
-    }
-
-    @objc private func swiped(_ gesture: UISwipeGestureRecognizer) {
-        guard scroll.zoomScale <= 1.01 else { return }
-        swipe(gesture.direction)
-    }
-
-    @objc private func tapped(_ gesture: UITapGestureRecognizer) {
-        guard scroll.zoomScale <= 1.01, let image = imageView.image else { return }
-        let frame = AVMakeRect(aspectRatio: image.size, insideRect: imageView.bounds)
-        tap(!frame.contains(gesture.location(in: imageView)))
-    }
-
-    @objc private func held(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began, presentedViewController == nil else { return }
-        let menu = UIAlertController(title: title, message: nil, preferredStyle: .alert)
-        if let title = options["favoriteTitle"] {
-            menu.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in self?.finish("favorite") })
+    func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem {
+        guard photoItems.indices.contains(index) else {
+            return PhotoPreviewItem(url: URL(fileURLWithPath: "/__tidyin_unavailable_photo__"), lease: nil)
         }
-        if let title = options["coverTitle"] {
-            menu.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in self?.finish("cover") })
+        if let cached = retainedItems[index] { return cached }
+        let descriptor = photoItems[index]
+        let lease = index == initialIndex
+            ? initialLease
+            : leaseFor(descriptor.path, descriptor.identity)
+        let url = lease?.url ?? URL(fileURLWithPath: "/__tidyin_unavailable_photo__")
+        let item = PhotoPreviewItem(url: url, lease: lease)
+        retainedItems[index] = item
+        retentionOrder.removeAll(where: { $0 == index })
+        retentionOrder.append(index)
+        while retentionOrder.count > 5 {
+            retainedItems.removeValue(forKey: retentionOrder.removeFirst())
         }
-        menu.addAction(UIAlertAction(title: options["cancelTitle"], style: .cancel))
-        present(menu, animated: true)
+        return item
     }
-    nonisolated static func decode(_ url: URL) -> CGImage? {
-        var image: CGImage?
-        var error: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &error) { coordinated in
-            guard let source = CGImageSourceCreateWithURL(coordinated as CFURL, nil) else { return }
-            image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 4096,
-            ] as CFDictionary)
-        }
-        return error == nil ? image : nil
+
+    func previewControllerDidDismiss(_ controller: QLPreviewController) {
+        finish(nil)
     }
 }

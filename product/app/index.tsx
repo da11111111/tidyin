@@ -17,6 +17,7 @@ import { readAndIndex } from '../src/libraryRefresh';
 import { readSetting, saveSetting } from '../src/database';
 import { useLabels } from '../src/labels';
 import { IconButton, ui } from '../src/ui';
+import { DeleteConfirmationModal } from '../src/DeleteConfirmationModal';
 import { useLanguage } from '../src/language';
 import { buildMoveTargets, type MoveSelection } from '../src/moveSelection';
 import {
@@ -75,6 +76,8 @@ export default function Library() {
   const currentColumns = moving ? 1 : columns;
   const { importFiles, requestSourceDeletion, requestZip, requestExtract, requestArchiveTrash, requestTrash,
     restoreHere, loadMoreMissing, runChange, toggleSelection, requestFolder, requestRename,
+    trashConfirmationEntries, permanentDelete, deletePreferenceReady, deletePreferenceSaving,
+    updatePermanentDelete, cancelTrashConfirmation, confirmTrashConfirmation,
     importJob, importProgress, zipProgress, archiveJob, missingNames, moreMissing, archiveDisposition,
     retryImport, setRetryImport, keepSource, setKeepSource } = useLibraryFileActions({
       db, text, path, listing, indexed, restoringTrash, clearRestoringTrash: () => router.setParams({ restoreTrash: undefined }),
@@ -279,6 +282,7 @@ export default function Library() {
   }
 
   return (
+    <>
     <View style={[styles.page, { backgroundColor: colors.background }]}>
       <View style={styles.header}>
         <Text accessibilityRole="header" testID="screen.library" style={[ui.heading, moving ? styles.movingTitle : styles.brand, { color: colors.text }]}>
@@ -432,5 +436,21 @@ export default function Library() {
         </Text>
       )}
     </View>
+    <DeleteConfirmationModal
+      visible={trashConfirmationEntries !== null}
+      permanent={permanentDelete}
+      ready={deletePreferenceReady}
+      saving={deletePreferenceSaving}
+      title={text.moveToTrash}
+      trashExplanation={text.moveToTrashExplanation}
+      permanentExplanation={text.confirmPurge}
+      cancelTitle={text.cancel}
+      trashTitle={text.moveToTrash}
+      permanentTitle={text.purge}
+      onToggle={(value) => { void updatePermanentDelete(value); }}
+      onCancel={cancelTrashConfirmation}
+      onConfirm={() => { void confirmTrashConfirmation(); }}
+    />
+    </>
   );
 }

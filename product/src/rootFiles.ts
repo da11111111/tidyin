@@ -54,7 +54,7 @@ type RootFilesModule = {
 type MediaResult =
   | { status: 'unavailable' }
   | { status: 'closed'; positionMs?: number; durationMs?: number; completed?: boolean; fullscreen?: boolean;
-      action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover' };
+        photoIndex?: number; action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover' };
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
 setDiagnosticSink((operation, stage, category, nativeCode) => rootFiles?.recordDiagnostic?.(operation, stage, category, nativeCode));

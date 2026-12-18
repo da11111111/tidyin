@@ -92,6 +92,7 @@
     }
   ],
   "systemModules": [
+    "QuickLook",
     "AVFoundation",
     "AVKit",
     "BackgroundTasks",

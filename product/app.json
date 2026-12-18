@@ -21,7 +21,8 @@
       },
       "infoPlist": { "NSFaceIDUsageDescription": "Use Face ID to unlock tidyin.", "CFBundleAllowMixedLocalizations": true,
         "BGTaskSchedulerPermittedIdentifiers": ["local.tidyin.app.processing.*"], "UIBackgroundModes": ["processing"] },
-      "supportsTablet": true
+      "supportsTablet": true,
+      "icon": "./assets/icon.png"
     },
     "plugins": [
       "expo-dev-client",

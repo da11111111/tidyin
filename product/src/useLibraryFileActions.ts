@@ -1,6 +1,7 @@
-import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Alert } from 'react-native';
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { readSetting, saveSetting } from './database';
 import { reportException } from './diagnostics';
 import { readAndIndex } from './libraryRefresh';
 import { beginWork, endWork, updateWork } from './backgroundWork';
@@ -19,7 +20,10 @@ import type { ScannedEntry } from './scanPlan';
 import type { LibraryMatch } from './searchLibrary';
 import { planZipSelection, type ZipSelection } from './zipSelection';
 import { planRarGroup } from './rarVolumes';
-import { listTrash, restoreTrash, trashSelected } from './trash';
+import { listTrash, purgeTrashEntry, restoreTrash, trashSelected } from './trash';
+import { planTrashSelection } from './trashPlan';
+
+const permanentDeleteSetting = 'permanentDeleteOnDelete';
 
 type FileActionContext = {
   db: SQLiteDatabase;
@@ -53,8 +57,39 @@ export function useLibraryFileActions(context: FileActionContext) {
   const [missingNames, setMissingNames] = useState<string[]>([]);
   const [moreMissing, setMoreMissing] = useState(false);
   const [archiveDisposition, setArchiveDisposition] = useState<{ rootId: string; sources: ArchiveSource[] }>();
+  const [trashConfirmationEntries, setTrashConfirmationEntries] = useState<readonly ZipSelection[] | null>(null);
+  const [permanentDelete, setPermanentDelete] = useState(false);
+  const [deletePreferenceReady, setDeletePreferenceReady] = useState(false);
+  const [deletePreferenceSaving, setDeletePreferenceSaving] = useState(false);
   const [retryImport, setRetryImport] = useState<Awaited<ReturnType<typeof pickImportFiles>>>([]);
   const [keepSource, setKeepSource] = useState<readonly ImportedCopy[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void readSetting(db, permanentDeleteSetting).then((value) => {
+      if (active) setPermanentDelete(value === true);
+    }).catch((error) => {
+      reportException('index', 'readPermanentDeleteSetting', error);
+      if (active) setNotice(text.trashBlocked);
+    }).finally(() => {
+      if (active) setDeletePreferenceReady(true);
+    });
+    return () => { active = false; };
+  }, [db, setNotice, text.trashBlocked]);
+
+  async function updatePermanentDelete(value: boolean) {
+    if (deletePreferenceSaving || !deletePreferenceReady) return;
+    setDeletePreferenceSaving(true);
+    try {
+      await saveSetting(db, permanentDeleteSetting, value);
+      setPermanentDelete(value);
+    } catch (error) {
+      reportException('index', 'savePermanentDeleteSetting', error);
+      setNotice(text.trashBlocked);
+    } finally {
+      setDeletePreferenceSaving(false);
+    }
+  }
   async function importFiles(pick: typeof pickImportFiles, retrying = false, fromFiles = false) {
     if (listing.status !== 'complete' || inFlight.current) return;
     const rootId = listing.rootId;
@@ -252,10 +287,60 @@ export function useLibraryFileActions(context: FileActionContext) {
 
   function requestTrash(entries: readonly ZipSelection[]) {
     if (!entries.length || inFlight.current) return;
-    Alert.alert(text.moveToTrash, text.moveToTrashExplanation, [
-      { text: text.cancel, style: 'cancel' },
-      { text: text.moveToTrash, style: 'destructive', onPress: () => runOperation(() => trashSelected(db, entries), text.trashBlocked) },
-    ]);
+    if (!deletePreferenceReady) { setNotice(text.trashBlocked); return; }
+    setTrashConfirmationEntries(entries);
+  }
+
+  function cancelTrashConfirmation() {
+    setTrashConfirmationEntries(null);
+  }
+
+  async function confirmTrashConfirmation() {
+    const entries = trashConfirmationEntries;
+    const plan = entries && planTrashSelection(entries);
+    if (!entries || !plan || inFlight.current) return;
+    setTrashConfirmationEntries(null);
+    inFlight.current = true;
+    setLoading(true);
+    setNotice('');
+    try {
+      const itemIDs: string[] = [];
+      for (const item of plan.items) {
+        const row = await db.getFirstAsync<{ id: string }>(
+          `SELECT id FROM items WHERE root_id = ? AND relative_path = ?
+           AND provider_id = ? AND kind = ? AND state = 'active';`,
+          plan.rootId, item.originalPath, item.expectedIdentity, item.kind,
+        );
+        if (!row) { setNotice(text.trashBlocked); return; }
+        itemIDs.push(row.id);
+      }
+      const moved = await trashSelected(db, entries);
+      if (moved === 'blocked' || moved === 'pending') { setNotice(text.trashBlocked); return; }
+
+      let complete = moved === 'committed';
+      if (permanentDelete) {
+        for (const itemID of itemIDs) {
+          const row = await db.getFirstAsync<{ id: string }>(
+            'SELECT id FROM trash WHERE root_id = ? AND item_id = ? AND state IN (\'held\', \'purge_pending\');',
+            plan.rootId, itemID,
+          );
+          if (!row || !await purgeTrashEntry(db, plan.rootId, row.id, true)) complete = false;
+        }
+      }
+      const refreshed = await readAndIndex(db, path, plan.rootId);
+      setListing(refreshed.listing);
+      setIndexed(refreshed.indexed);
+      setRecoveryPending(refreshed.recoveryPending);
+      if (complete) setSelected(null);
+      else setNotice(permanentDelete ? text.purgeFailed : text.trashBlocked);
+    } catch (error) {
+      reportException('index', 'confirmDelete', error);
+      setNotice(permanentDelete ? text.purgeFailed : text.trashBlocked);
+      setIndexed(false);
+    } finally {
+      inFlight.current = false;
+      setLoading(false);
+    }
   }
 
   function restoreHere() {
@@ -420,6 +505,8 @@ export function useLibraryFileActions(context: FileActionContext) {
   }
 
   return { importFiles, requestSourceDeletion, requestZip, requestExtract, requestArchiveTrash, requestTrash,
+    trashConfirmationEntries, permanentDelete, deletePreferenceReady, deletePreferenceSaving,
+    updatePermanentDelete, cancelTrashConfirmation, confirmTrashConfirmation,
     restoreHere, loadMoreMissing, runChange, toggleSelection, requestFolder, requestRename,
     importJob, importProgress, zipProgress, archiveJob, missingNames, moreMissing, archiveDisposition,
     retryImport, setRetryImport, keepSource, setKeepSource };
