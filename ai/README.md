@@ -1,6 +1,6 @@
 # 公式Pluginへの段階移行
 
-製品仕様・実装・CI・既存Rulesは維持する。ai/ に検証用Pluginを配置し、PR #5/#6 は保留する。正式移行は受入試験合格後の別PRで行う。
+製品仕様・実装・CI・既存Rulesは維持する。ai/ に検証用Pluginを配置し、PR #5/#6 は保留する。旧構成削除PRは受入試験合格およびRules同等性確認後にのみ統合する。
 
 公式仕様: https://developers.openai.com/plugins/build/plugins
 

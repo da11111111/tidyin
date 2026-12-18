@@ -142,7 +142,7 @@
       "formal_targets": [
         "AGENTS.md",
         "spec/BRANCH_STRATEGY.md",
-        ".agents/skills/tidyin-branch-strategy/SKILL.md"
+        "ai/skills/tidyin-branch-strategy/SKILL.md"
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_PR_quality_gate",
@@ -163,7 +163,7 @@
       "formal_targets": [
         "AGENTS.md",
         "spec/AI_DEVELOPMENT_GOVERNANCE.md",
-        ".agents/skills/tidyin-ci-operations/SKILL.md"
+        "ai/skills/tidyin-ci-operations/SKILL.md"
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "repository_visibility_checked_PUBLIC_with_iOS_run_50312422953_in_progress",
@@ -183,7 +183,7 @@
       },
       "formal_targets": [
         "AGENTS.md",
-        ".agents/skills/tidyin-progress-reporting/SKILL.md"
+        "ai/skills/tidyin-progress-reporting/SKILL.md"
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_PR_quality_gate",
