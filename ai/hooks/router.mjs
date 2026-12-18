@@ -13,9 +13,9 @@ export function route(event, name, run = spawnSync) {
     if (/not a git repository/i.test(root.stderr ?? '')) return 0;
     throw new Error('git root lookup failed');
   }
-  const remote = run('git',['config','--get','remote.origin.url'],{cwd,encoding:'utf8'});
+  const remote = run('git',['remote','get-url','origin'],{cwd,encoding:'utf8'});
   if (remote.error) throw remote.error;
-  if (remote.status === 1) return 0;
+  if (remote.status === 2 || (remote.status !== 0 && /No such remote/i.test(remote.stderr ?? ''))) return 0;
   if (remote.status !== 0) throw new Error('git origin lookup failed');
   if (!/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)da11111111\/tidyin(?:\.git)?\/?$/i.test(remote.stdout.trim())) return 0;
   const result = run(process.execPath,[fileURLToPath(new URL('./'+name+'.mjs',import.meta.url))],{cwd,input:JSON.stringify(event),stdio:['pipe','inherit','inherit']});
