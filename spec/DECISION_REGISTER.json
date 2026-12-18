@@ -142,7 +142,7 @@
       "formal_targets": [
         "AGENTS.md",
         "spec/BRANCH_STRATEGY.md",
-        ".agents/skills/tidyin-branch-strategy/SKILL.md"
+        "ai/skills/tidyin-branch-strategy/SKILL.md"
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_PR_quality_gate",
@@ -163,7 +163,7 @@
       "formal_targets": [
         "AGENTS.md",
         "spec/AI_DEVELOPMENT_GOVERNANCE.md",
-        ".agents/skills/tidyin-ci-operations/SKILL.md"
+        "ai/skills/tidyin-ci-operations/SKILL.md"
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "repository_visibility_checked_PUBLIC_with_iOS_run_50312422953_in_progress",
@@ -183,7 +183,27 @@
       },
       "formal_targets": [
         "AGENTS.md",
-        ".agents/skills/tidyin-progress-reporting/SKILL.md"
+        "ai/skills/tidyin-progress-reporting/SKILL.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_PR_quality_gate",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-19-PLUGIN-PROTECTION-EQUIVALENCE",
+      "decision": "Skill・HookをPluginへ集約し、既存Rulesを維持する。独自復元・ユーザー全体へのRules導入は行わず、Git Hook・CI・GitHubブランチ保護を含む開発管理・品質保護の同等性を正式移行条件とする。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザーが再考後の方針を了承し、main保護設定を追加してgh API出力を提示した。",
+      "source": {
+        "system": "ChatGPT conversation",
+        "turn_id": "current user instruction",
+        "excerpt": "おｋ"
+      },
+      "formal_targets": [
+        "ai/README.md",
+        "spec/AI_DEVELOPMENT_GOVERNANCE.md"
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_PR_quality_gate",

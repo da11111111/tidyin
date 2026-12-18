@@ -10,4 +10,4 @@
 - mainへの反映はユーザーの明示的リリース判定が必要です。リリース手順は [BRANCH_STRATEGY.md](BRANCH_STRATEGY.md) に従います。
 - テスト範囲、検証記録、残存リスクを含む完了報告を行います。未実施を合格と記載しません。
 
-機械検査・Codex Hooks・Rules・Gitフックの責務と限界は [AI_DEVELOPMENT_GOVERNANCE.md](AI_DEVELOPMENT_GOVERNANCE.md) を参照します。再利用可能な作業手順はリポジトリ直下の `.agents/skills/` に置きます。
+機械検査・Codex Hooks・Rules・Gitフックの責務と限界は [AI_DEVELOPMENT_GOVERNANCE.md](AI_DEVELOPMENT_GOVERNANCE.md) を参照します。再利用可能な作業手順はリポジトリ直下の `ai/skills/` に置きます。

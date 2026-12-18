@@ -1,6 +1,6 @@
 # 公式Pluginへの段階移行
 
-製品仕様・実装・CI・既存Rulesは維持する。ai/ に検証用Pluginを配置し、PR #5/#6 は保留する。正式移行は受入試験合格後の別PRで行う。
+製品仕様・実装・CI・既存Rulesは維持する。ai/ に検証用Pluginを配置し、PR #5/#6 は保留する。旧構成削除PRは受入試験合格および開発管理・品質保護の同等性確認後にのみ統合する。
 
 公式仕様: https://developers.openai.com/plugins/build/plugins
 
@@ -31,16 +31,35 @@ codex plugin marketplace list
 5. 復旧時は記録した旧SHAへ戻し、同じ再起動・照合・信頼確認を行う。キャッシュを直接編集しない。
 Codex CLI 0.179.0のhelpと公式ガイドを照合済み。実際のWindowsクライアントで更新・復旧が成功することは未検証であり、受入試験で確認する。
 
-## 受入試験
+## 削除前の受入試験
 - 旧ブランチで5 Skillが利用可能、SessionStartと禁止操作検知が機能する。
-- developで既存Skill/Hookとの重複を確認する。両方有効な場合は並行実行されるため、専用の検証cloneで既存 .codex/hooks.json を一時的にclone外へ退避し、新規セッションでPluginのみを検証する。退避先はGUID付きの新規一時ディレクトリとし、既存ファイルを上書きしない。検証はtry/finallyで囲み、失敗時もfinallyで元のファイルを復元し、git statusで差分がないことを確認してPluginを無効化する。通常作業cloneでは変更しない。正式移行はPluginを正本とし、旧Hookの削除と品質検査の変更を別PRで行う。
+- developで既存Skill/Hookとの重複を確認する。両方有効な場合は並行実行されるため、専用の検証cloneで既存 `.codex/hooks.json` と `.agents/skills/` を一時的にclone外へ退避し、新規セッションでPluginのみを検証する。5 Skillそれぞれの表示元がインストール済みPluginであることを確認し、各Skillを実際に呼び出して結果を記録する。表示元を確認できない場合は不合格とする。退避先はGUID付きの新規一時ディレクトリとし、既存ファイルを上書きしない。検証はtry/finallyで囲み、失敗時もfinallyで元のファイルを復元し、git statusで差分がないことを確認して検証用Pluginを無効化する。正式移行時は承認済みSHAのPluginを再有効化し、ハッシュ・信頼状態・5 Skill・両Hookを再確認する。通常作業cloneでは変更しない。正式移行はPluginを正本とし、旧Hookの削除と品質検査の変更を別PRで行う。
 - 無関係repoではrouterが起動しても対象処理をスキップする。Skillはユーザー単位で見える可能性があるため対象repo確認を必須とする。
 - 更新・復旧、Windowsパス、既存品質ゲートを確認する。
 - node --test ai/tests/*.test.mjs と product の npm run check:build の結果、Codexバージョン、SHA、実機結果を記録する。
 
-RulesのPlugin自動登録は未確認のため .codex/rules を維持する。旧ブランチにRulesが存在しない場合は今回のPluginでは復元されない。旧ブランチのRules同等性は正式移行の必須条件とし、ユーザーレベルRulesの適用範囲・重複・復旧を別途設計し承認を得るまで移行完了としない。既存PR #5/#6 の終了判断は上記合格後。
+RulesのPlugin自動登録は未確認のため .codex/rules を維持する。旧ブランチにRulesが存在しない場合は今回のPluginでは復元されない。Rulesの独自復元やユーザー全体への導入は行わない。正式移行の条件はRules単体の同等性ではなく、PluginのSkill・Hook、既存Rules、Git Hook、CI、GitHubブランチ保護を組み合わせた開発管理・品質保護の同等性確認とする。既存PR #5/#6 の終了判断は上記合格後。
+
+## 開発管理・品質保護の合格判定
+
+以下を個別に検証し、対象SHA、環境、実行結果、証跡、合否を記録する。未実施・不明は合格にしない。
+
+| 対象 | 合格条件 |
+|---|---|
+| Skill | 専用検証cloneの旧ブランチとdevelopでPlugin由来の5件を個別に呼び出せる。旧構成との重複がなく、無関係repoでは対象確認により適用しない |
+| Hook | 新規CodexセッションでSessionStartの案内を確認し、PreToolUseがno-verify、force、force-with-lease、-f、一時hooksPath変更を伴うpushを拒否する。通常のgit statusは許可し、無関係repoでは対象処理をスキップする |
+| Rules | 統合対象で既存Rulesの内容が維持され、既存の禁止パターンをexecpolicy checkで確認する。Rulesがない旧ブランチへの復元は合格条件に含めない |
+| Git Hook | core.hooksPathが.githooksであり、専用検証環境で通常のpre-pushが品質検査を実行し、検査失敗時に非ゼロ終了する |
+| CI | 両PRの最新差分を統合した状態でcheck:build、関連テスト、governanceチェックが合格する。対象SHAとrun URLを記録する |
+| GitHub保護 | develop・mainのPR必須、governance必須、strict、管理者適用、force push禁止、削除禁止をAPI出力で再確認する。mainのチェック提供元も記録する |
+| 更新・復旧 | 承認済みSHAへの更新と旧SHAへの復旧の双方でキャッシュ照合、信頼状態、5 Skill、両Hookを確認する |
+
+禁止操作の検証は外部への実pushを伴わないテスト、または外部書込み不能な専用環境で行う。保護設定確認のためにdevelop・mainへの直接pushや削除を試みない。サーバー保護の設定確認と実際の拒否試験は区別して記録する。旧ブランチのRules欠落、Hookのfail-open、保護対象外のブランチ、CI合格後の無断マージは残存リスクであり、全操作の同等性を保証しない。全項目の合格とユーザーの明示的なマージ承認まで正式移行しない。
+
+## 削除後の運用
+旧Hook退避は削除前の専用検証cloneでのみ実施する。削除後は退避不要。新規環境では上記登録・信頼手順を実施し、更新・復旧時はハッシュ照合と新規セッションでの確認を行う。旧ブランチに旧Skill・Hookが残る場合は専用cloneで上記の退避・復元手順を適用する。通常作業cloneの追跡ファイルを削除しない。退避・復元は検証専用であり、通常開発の重複対策には使用しない。旧構成が残るブランチは通常のPlugin運用対象外とし、必要な作業は旧構成が除去された承認済みブランチで行う。旧ブランチでの作業が不可避なら、個別Hookの無効化とSkillの重複解消を別途検証・承認するまで作業を保留する。
 
 ## インストール内容の照合
 公式仕様ではローカルPluginはキャッシュからロードされる。checkout SHAだけでは不十分なため、管理cloneの ai/ と `~/.codex/plugins/cache/tidyin-control/tidyin-development/local/`（CODEX_HOMEを変更した場合は実際の配置を確認）の plugin.json、skills/、hooks/ の相対パス一覧とSHA-256を比較する。PowerShellの Get-FileHash -Algorithm SHA256 を使用し、欠落・余分なファイル・不一致があれば不合格。更新後と旧SHAへの復旧後にも比較し、新規セッションでHookを確認する。キャッシュを直接書き換えない。Skillの対象確認は指示であり強制的なアクセス制御ではない。
 
-PreToolUseはtool_input.workdirを優先する。シェル内のcd、git -C、API操作は完全には追跡できない。Hookは補助であり既存CIとGit品質ゲートを維持する。Rulesのユーザー全体への導入は他repoにも影響するため無断で行わない。旧ブランチでのRules同等性は未達であり、正式移行を禁止する。
+PreToolUseはtool_input.workdirを優先する。シェル内のcd、git -C、API操作は完全には追跡できない。Hookは補助であり既存CIとGit品質ゲートを維持する。Rulesのユーザー全体への導入は他repoにも影響するため無断で行わない。develop・mainの保護設定は2026-12-19にユーザーのgh API出力で確認済み。保護対象外のブランチ、Hook障害時、無断マージには残存リスクがある。保護設定の確認だけで同等性合格とせず、実機受入試験と統合CI、明示的なマージ承認を必須とする。

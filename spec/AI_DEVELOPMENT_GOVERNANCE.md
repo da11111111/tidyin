@@ -9,8 +9,8 @@
 | 仕様AGENTS・索引 | 仕様の優先順位、対象資料の選択 | `spec/AGENTS.md`、`spec/INDEX.md` |
 | 製品仕様 | 確定要件・未決定事項・設計・操作・テスト | `spec/` のみ。詳細はINDEX.md |
 | ユーザー決定事項 | 内容、日時、根拠、正式反映先、反映・検証・Git・統合状態 | `spec/DECISION_REGISTER.json` |
-| Skills | 繰り返し使う具体的な作業手順 | `.agents/skills/` |
-| Codex Hooks | セッションの簡潔な案内、特定ツール呼出しの事前検査 | `.codex/hooks.json` と `.codex/hooks/` |
+| Skills | 繰り返し使う具体的な作業手順 | `ai/skills/` |
+| Codex Hooks | セッションの簡潔な案内、特定ツール呼出しの事前検査 | `ai/hooks/hooks.json` と `ai/hooks/` |
 | Codex Rules | 対象コマンドの禁止・確認要求 | `.codex/rules/`。Codexの実験的コマンドポリシー |
 | Codex Sandbox | ローカルコマンドのファイル・ネットワーク権限 | Codexユーザー設定・ホスト実行環境。プロジェクトは危険な権限拡大を宣言しない |
 | Git Hooks | 通常のpush前に品質事前検査 | `.githooks/` と `product/scripts/` |
@@ -24,15 +24,15 @@
 
 同じルールを複数の場所に全文複製しません。AGENTSは要約とリンクに留め、決定事項は仕様、決定的な検査はコード、再利用手順はSkillで管理します。
 
-ブランチ操作は `.agents/skills/tidyin-branch-strategy/SKILL.md`、PR作成と本文確認は `.agents/skills/tidyin-pr-creation/SKILL.md`、GitHub Actionsの起動・公開範囲切り替え・監視・遅延調査は `.agents/skills/tidyin-ci-operations/SKILL.md`、工数見積もりと進捗報告は `.agents/skills/tidyin-progress-reporting/SKILL.md` に手順を集約します。
+ブランチ操作は `ai/skills/tidyin-branch-strategy/SKILL.md`、PR作成と本文確認は `ai/skills/tidyin-pr-creation/SKILL.md`、GitHub Actionsの起動・公開範囲切り替え・監視・遅延調査は `ai/skills/tidyin-ci-operations/SKILL.md`、工数見積もりと進捗報告は `ai/skills/tidyin-progress-reporting/SKILL.md` に手順を集約します。
 
 ## ディレクトリ
 
 ```text
 AGENTS.md
-.agents/skills/<workflow>/SKILL.md
-.codex/hooks.json
-.codex/hooks/*.mjs
+ai/skills/<workflow>/SKILL.md
+ai/hooks/hooks.json
+ai/hooks/*.mjs
 .codex/rules/*.rules
 .github/workflows/quality-gate.yml
 .github/workflows/ios-build.yml
@@ -130,13 +130,13 @@ Hooksはツールの拒否と短い追加案内に限定します。Hook出力�
 
 作業開始前にルート `AGENTS.md`、`spec/AGENTS.md`、`spec/INDEX.md`、関連する決定事項とTBDを読みます。`DECISION_REGISTER.json` に対象の確定決定が存在しない、正式反映先が存在しない、反映状況が未反映・未確認、または関連仕様が食い違う場合は、該当範囲の実装・モック・統合を推測で進めません。独立した作業は継続し、保留事項を台帳へ記録します。
 
-`check-governance.mjs` はMarkdownの参照、索引の収録、定義されたF/V/U/T IDと追跡台帳の一致、追跡先・正式反映先の存在、決定事項の必須メタデータ、Hook/Skill設定ファイルの存在を検査します。`TIDYIN_SPEC_MIRROR` が設定された場合は仕様写しとの一致も検査します。検査は `check:build`、通常のpre-push、PR品質ゲートへ接続します。PR必須化などGitHub側のサーバー保護設定は未完了で、正式ブランチ統合前に状態を実確認します。
+`check-governance.mjs` はMarkdownの参照、索引の収録、定義されたF/V/U/T IDと追跡台帳の一致、追跡先・正式反映先の存在、決定事項の必須メタデータ、Hook/Skill設定ファイルの存在を検査します。`TIDYIN_SPEC_MIRROR` が設定された場合は仕様写しとの一致も検査します。検査は `check:build`、通常のpre-push、PR品質ゲートへ接続します。develop・mainのサーバー保護設定は確認済みです。正式ブランチ統合前に現在の状態を再確認します。
 
 ## 新規環境への導入
 
 1. `work/tidyin-github` を通常のGit checkoutとして取得し、`product` で `npm ci` を実行します。これにより既存 `prepare` が `.githooks/pre-push` を設定します。
 2. `git config --get core.hooksPath` が `.githooks` であることを確認します。
-3. CodexでGitリポジトリを信頼済みプロジェクトとして開き、`.codex` のHook/Rule設定を確認・信頼し、Codexを再起動します。プロジェクトローカルHooks/Rulesは信頼がないと読み込まれません。
+3. [Plugin登録・更新・復旧手順](../ai/README.md) に従いPluginを導入する。CodexでGitリポジトリを信頼済みプロジェクトとして開き、PluginのHookと `.codex/rules/` を確認・信頼し、Codexを再起動します。PluginのHookとプロジェクトRulesの信頼状態を確認します。
 4. `codex execpolicy check --rules .codex/rules/tidyin.rules -- <command>` でRulesを確認します。
 5. `cd product; npm run check:build` を実行し、環境の静的検査結果を記録します。
 6. GitHub側でPR向けワークフローのstatus checkを確認し、保護設定を適用します。ローカルだけではサーバー設定を復元できないため、設定状態を確認してから運用します。
@@ -150,9 +150,11 @@ Hooksはツールの拒否と短い追加案内に限定します。Hook出力�
 | ブランチ | 設定 | 状態 |
 |---|---|---|
 | `develop` | PR必須、必須チェック `governance`、最新の基準ブランチを必須、管理者にも適用、承認者0人、force pushと削除を禁止 | 設定済み。人間レビューは要求しない |
-| `main` | ブランチ保護 | 未設定。ユーザーのリリース判定後にmainへ反映するルールは文書化済みだが、GitHub側で直接pushを技術的に制限していない。AGENTS/Skillと通常の運用指示に依存し、サーバー強制力は残課題 |
+| `main` | PR必須、必須チェック `governance`（app_id 15368）、最新の基準ブランチを必須、管理者にも適用、承認者0人、force pushと削除を禁止 | 設定済み。2026-12-19のユーザー提供gh API出力で確認 |
 
-`quality-gate.yml` は `develop`、`main`、`release_*` を対象にPR時だけ実行します。pushのたびにActionsを起動しません。必須チェックはPRの更新時に再実行され、developへの直接pushはブランチ保護が拒否します。
+developの設定も同日のユーザー提供gh API出力で再確認済みです（必須チェックのapp_idはnull）。保護対象外のブランチやCI合格後の無断マージを防ぐ設定ではありません。Rulesは既存のものを維持し、独自復元・ユーザー全体への導入は行いません。正式移行ではRules単体ではなく、開発管理・品質保護全体の同等性を実機受入試験と統合CIで確認します。
+
+`quality-gate.yml` は `develop`、`main`、`release_*`、`phase*_docs` を対象にPR時だけ実行する構成へ変更します。pushのたびにActionsを起動しません。必須チェックはPRの更新時に再実行され、developへの直接pushはブランチ保護が拒否します。
 
 ## 適用上の制約
 
