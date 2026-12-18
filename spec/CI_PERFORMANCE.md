@@ -47,3 +47,5 @@ npm と CocoaPods はダウンロードキャッシュを使用し、依存関�
 ## シミュレーターの Keychain 検証
 
 CI #25 では画面テスト11件が失敗し、診断ログに起動時の Keychain エラー `-34018` が記録された。シミュレーター向け製品ビルドが `CODE_SIGNING_ALLOWED=NO` だったため、ローカル署名を使う設定に変更した。実機向けIPAの署名なし設定は変更しない。修正後の起動と画面テストは CI で確認する。Apple の [Keychain エラー説明](https://developer.apple.com/documentation/security/errsecmissingentitlement) を参照。
+
+CI #27 の2回目では画面テスト10件が合格した。残る1件は、ごみ箱画面で復元後に設定画面へ戻らず、非表示のライブラリタブを探して失敗した。テストで設定画面に戻ってからライブラリタブを開くよう修正した。再実行結果は未確認。

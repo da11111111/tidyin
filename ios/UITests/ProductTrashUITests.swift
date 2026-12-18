@@ -11,9 +11,7 @@ final class ProductTrashUITests: ProductUITestCase {
         tap("settings.trash", in: app)
         waitFor("trash.item.tidyin-fixture.txt", in: app)
         tap("trash.restore.tidyin-fixture.txt", in: app)
-        let back = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Settings", "設定")).firstMatch
-        XCTAssertTrue(back.waitForExistence(timeout: 15))
-        back.tap()
+        returnToSettings(in: app)
         tap("tab.library", in: app)
         waitFor("library.item.tidyin-fixture.txt", in: app)
         moveFixtureToTrash(in: app)
@@ -44,6 +42,12 @@ final class ProductTrashUITests: ProductUITestCase {
         confirm.tap()
     }
 
+    private func returnToSettings(in app: XCUIApplication) {
+        let back = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Settings", "設定")).firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 15))
+        back.tap()
+    }
+
     func testTrashAndRestoreGeneratedFile() {
         let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
@@ -71,6 +75,7 @@ final class ProductTrashUITests: ProductUITestCase {
             object: element("trash.item.tidyin-fixture.txt", in: app)
         )
         XCTAssertEqual(XCTWaiter.wait(for: [noLongerHeld], timeout: 20), .completed)
+        returnToSettings(in: app)
         tap("tab.library", in: app)
         let refresh = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Refresh", "更新")).firstMatch
         XCTAssertTrue(refresh.waitForExistence(timeout: 10))
