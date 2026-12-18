@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { route } from '../hooks/router.mjs';
+import { inspectToolCall } from '../hooks/pre-tool-use.mjs';
+import { readFileSync,readdirSync,writeFileSync,existsSync } from 'node:fs';
+import path from 'node:path';
+const cwd=path.resolve('fixture with spaces');
+function fake(origin, calls) { return (cmd,args,opts)=>{calls.push({cmd,args,opts});return {status:0,stdout:args[0]==='remote'?origin:cwd};}; }
+test('tidyin including old branch routes without branch dependency',()=>{const calls=[];assert.equal(route({cwd},'session-start',fake('git@github.com:da11111111/tidyin.git',calls)),0);assert.equal(calls.length,3);assert.equal(calls[2].opts.cwd,cwd);});
+test('unrelated repo skipped',()=>{const calls=[];assert.equal(route({cwd},'pre-tool-use',fake('https://github.com/other/repo',calls)),0);assert.equal(calls.length,2);});
+test('invalid input and git failure diagnosed',()=>{assert.throws(()=>route({},'session-start'));assert.throws(()=>route({cwd},'session-start',()=>({error:new Error('git missing')})));});
+test('blocked and normal git operations',()=>{assert.ok(inspectToolCall({tool_name:'exec_command',tool_input:{command:'git push --no-verify'}}));assert.equal(inspectToolCall({tool_name:'exec_command',tool_input:{command:'git status'}}),null);});
+test('legacy skill content remains synchronized',()=>{const root=new URL('../../',import.meta.url);const names=readdirSync(new URL('.agents/skills/',root)).sort();assert.deepEqual(readdirSync(new URL('ai/skills/',root)).sort(),names);for(const name of names){assert.equal(readFileSync(new URL('ai/skills/'+name+'/SKILL.md',root),'utf8').replace(/\r\n/g,'\n'),readFileSync(new URL('.agents/skills/'+name+'/SKILL.md',root),'utf8').replace(/\r\n/g,'\n').replace(/\n---\n/,'\n---\n\n'+"対象確認: 作業開始前に現在の作業ディレクトリで `git remote get-url origin` を実行し、GitHubの da11111111/tidyin リポジトリであることを確認する。一致しない、取得できない、または不明な場合はこのSkillを適用せず、変更・公開範囲操作・CI操作を行わない。これは指示による制約であり強制的なアクセス制御ではない。"+'\n'));}});
+
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+test('real git checkout and hook subprocess',()=>{
+ const dir=mkdtempSync(path.join(tmpdir(),'tidyin fixture '));
+ const git=(...args)=>{const r=spawnSync('git',args,{cwd:dir,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout;};
+ try {
+  git('init');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','--allow-empty','-m','old');git('branch','old-branch');git('checkout','-b','current-branch');writeFileSync(path.join(dir,'current-hook.mjs'),'// fixture');git('add','current-hook.mjs');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-m','current');assert.ok(existsSync(path.join(dir,'current-hook.mjs')));git('checkout','old-branch');assert.equal(git('branch','--show-current').trim(),'old-branch');assert.equal(existsSync(path.join(dir,'current-hook.mjs')),false);
+  git('remote','add','origin','https://github.com/da11111111/tidyin.git');
+  const hook=(command,eventName='pre-tool-use')=>spawnSync(process.execPath,[fileURLToPath(new URL('../hooks/router.mjs',import.meta.url)),eventName],{input:JSON.stringify({cwd:dir,tool_name:'exec_command',tool_input:{command}}),encoding:'utf8'});
+  let r=hook('', 'session-start');assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).hookSpecificOutput.hookEventName,'SessionStart');assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext,/spec\/INDEX\.md/);
+  r=hook('git push --no-verify');assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision,'deny');
+  r=hook('git status');assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),'');
+  git('remote','set-url','origin','https://github.com/other/repo.git');r=hook('git push --no-verify');assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),'');
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+test('tool workdir overrides session cwd',()=>{const calls=[];const other=path.resolve('other workspace');assert.equal(route({cwd,tool_input:{workdir:other}},'pre-tool-use',fake('https://github.com/other/repo',calls)),0);assert.equal(calls[0].opts.cwd,other);const target=[];assert.equal(route({cwd:other,tool_input:{workdir:cwd}},'pre-tool-use',fake('https://github.com/da11111111/tidyin.git',target)),0);assert.equal(target[2].opts.cwd,cwd);});
+
+test('real cross-repository workdir and missing directory',()=>{
+ const base=mkdtempSync(path.join(tmpdir(),'tidyin cross '));
+ try {
+  const target=path.join(base,'target'), other=path.join(base,'other');
+  for(const [dir,origin] of [[target,'https://github.com/da11111111/tidyin.git'],[other,'https://github.com/other/repo.git']]){
+   for(const args of [['init',dir],['-C',dir,'remote','add','origin',origin]]){const r=spawnSync('git',args,{encoding:'utf8'});assert.equal(r.status,0,r.stderr);}
+  }
+  const invoke=(cwd,workdir)=>spawnSync(process.execPath,[fileURLToPath(new URL('../hooks/router.mjs',import.meta.url)),'pre-tool-use'],{input:JSON.stringify({cwd,tool_name:'exec_command',tool_input:{workdir,command:'git push --no-verify'}}),encoding:'utf8'});
+  let r=invoke(other,target);assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision,'deny');
+  r=invoke(target,other);assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.trim(),'');
+  r=invoke(other,'../target');assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision,'deny');
+  r=invoke(other,'../missing');assert.notEqual(r.status,0);assert.match(r.stderr,/tidyin-plugin/);
+ } finally {rmSync(base,{recursive:true,force:true});}
+});
