@@ -1,6 +1,6 @@
 # 公式Pluginへの段階移行
 
-製品仕様・実装・CI・既存Rulesは維持する。ai/ に検証用Pluginを配置し、PR #5/#6 は保留する。旧構成削除PRは受入試験合格およびRules同等性確認後にのみ統合する。
+製品仕様・実装・CI・既存Rulesは維持する。ai/ に検証用Pluginを配置し、PR #5/#6 は保留する。旧構成削除PRは受入試験合格および開発管理・品質保護の同等性確認後にのみ統合する。
 
 公式仕様: https://developers.openai.com/plugins/build/plugins
 
@@ -38,7 +38,7 @@ Codex CLI 0.179.0のhelpと公式ガイドを照合済み。実際のWindowsク�
 - 更新・復旧、Windowsパス、既存品質ゲートを確認する。
 - node --test ai/tests/*.test.mjs と product の npm run check:build の結果、Codexバージョン、SHA、実機結果を記録する。
 
-RulesのPlugin自動登録は未確認のため .codex/rules を維持する。旧ブランチにRulesが存在しない場合は今回のPluginでは復元されない。旧ブランチのRules同等性は正式移行の必須条件とし、ユーザーレベルRulesの適用範囲・重複・復旧を別途設計し承認を得るまで移行完了としない。既存PR #5/#6 の終了判断は上記合格後。
+RulesのPlugin自動登録は未確認のため .codex/rules を維持する。旧ブランチにRulesが存在しない場合は今回のPluginでは復元されない。Rulesの独自復元やユーザー全体への導入は行わない。正式移行の条件はRules単体の同等性ではなく、PluginのSkill・Hook、既存Rules、Git Hook、CI、GitHubブランチ保護を組み合わせた開発管理・品質保護の同等性確認とする。既存PR #5/#6 の終了判断は上記合格後。
 
 ## 削除後の運用
 旧Hook退避は削除前の専用検証cloneでのみ実施する。削除後は退避不要。新規環境では上記登録・信頼手順を実施し、更新・復旧時はハッシュ照合と新規セッションでの確認を行う。旧ブランチに旧Skill・Hookが残る場合は専用cloneで上記の退避・復元手順を適用する。通常作業cloneの追跡ファイルを削除しない。退避・復元は検証専用であり、通常開発の重複対策には使用しない。旧構成が残るブランチは通常のPlugin運用対象外とし、必要な作業は旧構成が除去された承認済みブランチで行う。旧ブランチでの作業が不可避なら、個別Hookの無効化とSkillの重複解消を別途検証・承認するまで作業を保留する。
@@ -46,4 +46,4 @@ RulesのPlugin自動登録は未確認のため .codex/rules を維持する。�
 ## インストール内容の照合
 公式仕様ではローカルPluginはキャッシュからロードされる。checkout SHAだけでは不十分なため、管理cloneの ai/ と `~/.codex/plugins/cache/tidyin-control/tidyin-development/local/`（CODEX_HOMEを変更した場合は実際の配置を確認）の plugin.json、skills/、hooks/ の相対パス一覧とSHA-256を比較する。PowerShellの Get-FileHash -Algorithm SHA256 を使用し、欠落・余分なファイル・不一致があれば不合格。更新後と旧SHAへの復旧後にも比較し、新規セッションでHookを確認する。キャッシュを直接書き換えない。Skillの対象確認は指示であり強制的なアクセス制御ではない。
 
-PreToolUseはtool_input.workdirを優先する。シェル内のcd、git -C、API操作は完全には追跡できない。Hookは補助であり既存CIとGit品質ゲートを維持する。Rulesのユーザー全体への導入は他repoにも影響するため無断で行わない。旧ブランチでのRules同等性は未達であり、正式移行を禁止する。
+PreToolUseはtool_input.workdirを優先する。シェル内のcd、git -C、API操作は完全には追跡できない。Hookは補助であり既存CIとGit品質ゲートを維持する。Rulesのユーザー全体への導入は他repoにも影響するため無断で行わない。develop・mainの保護設定は2026-12-19にユーザーのgh API出力で確認済み。保護対象外のブランチ、Hook障害時、無断マージには残存リスクがある。保護設定の確認だけで同等性合格とせず、実機受入試験と統合CI、明示的なマージ承認を必須とする。
