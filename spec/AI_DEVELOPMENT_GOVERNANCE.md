@@ -24,6 +24,8 @@
 
 同じルールを複数の場所に全文複製しません。AGENTSは要約とリンクに留め、決定事項は仕様、決定的な検査はコード、再利用手順はSkillで管理します。
 
+ブランチ操作は `.agents/skills/tidyin-branch-strategy/SKILL.md`、PR作成と本文確認は `.agents/skills/tidyin-pr-creation/SKILL.md`、GitHub Actionsの起動・公開範囲切り替え・監視・遅延調査は `.agents/skills/tidyin-ci-operations/SKILL.md`、工数見積もりと進捗報告は `.agents/skills/tidyin-progress-reporting/SKILL.md` に手順を集約します。
+
 ## ディレクトリ
 
 ```text
@@ -141,7 +143,9 @@ Hooksはツールの拒否と短い追加案内に限定します。Hook出力�
 
 ## GitHubサーバー設定の確認記録
 
-2026-12-19時点の `da11111111/tidyin` は公開リポジトリで、GitHub Actionsが有効です。公開状態はこの作業中に変更していません。
+2026-12-19時点の `da11111111/tidyin` は公開リポジトリで、GitHub Actionsが有効です。CIのための一時的な公開と、関連する全実行終了後の非公開化はユーザーから継続許可されています。現在の公開状態はGitHubから都度取得し、この記録の状態を現在値として扱いません。
+
+非公開リポジトリでCIを実行する場合は、一時公開してから開始し、関連する全runが終了した後、成功・失敗を問わず非公開へ戻します。`queued`または`in_progress`のCIが残っている間は公開状態を維持します。この操作の再承認は求めず、Actionsの課金上限・支払い設定・`main`は変更しません。実行手順と状態確認方法は `tidyin-ci-operations` Skillに従います。
 
 | ブランチ | 設定 | 状態 |
 |---|---|---|

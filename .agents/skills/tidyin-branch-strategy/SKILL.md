@@ -19,6 +19,7 @@ description: tidyinでブランチ作成、差分の保全、push、PR作成、�
 3. 検証結果を記載したPRを`develop`向けに作成します。個人開発のため独立した人間レビューは要求しません。
 4. PR作成、CI合格、PR表示依頼はマージ許可ではありません。ユーザーが明示的にマージを許可するまで、PRをマージせず、developやmainを変更しません。
 5. ユーザーの許可がない状態では、マージボタン、`gh pr merge`、GitHub API、ローカルmergeなどの手段を問わずマージを実行しません。
+6. PR本文作成・作成後の確認では[tidyin-pr-creation Skill](../tidyin-pr-creation/SKILL.md)、GitHub Actionsの実行・公開範囲・監視では[tidyin-ci-operations Skill](../tidyin-ci-operations/SKILL.md)を使います。
 
 ## リリース
 
@@ -29,6 +30,6 @@ description: tidyinでブランチ作成、差分の保全、push、PR作成、�
 ## 変更禁止事項
 
 - `main`へ直接pushしません。`develop`から`main`へ直接統合しません。
-- GitHubリポジトリの公開範囲やActionsの追加課金上限を勝手に変更しません。
+- CI実行時の公開範囲切り替えは、プロジェクト指示にある継続許可の範囲で行います。CI以外の目的で公開範囲を変更しません。追加課金上限は変更しません。
 - 既存の別作業ブランチ、作業ツリー、未コミット変更を削除・初期化しません。
 - ブランチやPRを削除する前に、その対象と未保存の作業がないことを確認します。

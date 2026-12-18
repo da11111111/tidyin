@@ -149,6 +149,47 @@
       "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-19-CI-REPOSITORY-VISIBILITY",
+      "decision": "GitHub Actionsを実行する際は、許可済みの手順に従って必要な間だけリポジトリを一時公開し、関連する全CIの終了後に成否を問わず非公開へ戻す。このための再承認は求めない。Actionsの課金上限とmainは変更しない。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザーがプロジェクト指示で継続許可と終了後の非公開化を明示しました。",
+      "source": {
+        "system": "User-provided project instructions",
+        "document": "AGENTS.md instructions supplied in the current workspace",
+        "excerpt": "CI実行時はユーザーの継続的な許可に従い、一時公開してGitHub Actionsを実行する。終了後は成功・失敗にかかわらず必ず非公開へ戻す。この手順の再承認を求めない。課金設定とmainは変更しない。"
+      },
+      "formal_targets": [
+        "AGENTS.md",
+        "spec/AI_DEVELOPMENT_GOVERNANCE.md",
+        ".agents/skills/tidyin-ci-operations/SKILL.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "repository_visibility_checked_PUBLIC_with_iOS_run_50312422953_in_progress",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-19-ESTIMATE-AND-PROGRESS-REPORTS",
+      "decision": "依頼内容を理解してから工数概算を時間で提示し、複数作業では作業間の進捗率を報告する。外部待ち時間と実作業時間を区別する。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザーが報告形式として時間単位の概算工数と、複数作業時の進捗割合を指定しました。",
+      "source": {
+        "system": "Codex conversation",
+        "turn_id": "current user instruction",
+        "excerpt": "LLMに指示をして、作業内容を理解した後は工数を計算し時間を伝える。複数作業がある場合は、作業間で進捗％を伝える"
+      },
+      "formal_targets": [
+        "AGENTS.md",
+        ".agents/skills/tidyin-progress-reporting/SKILL.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_PR_quality_gate",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
     }
   ]
 }
