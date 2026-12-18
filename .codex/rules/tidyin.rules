@@ -1,0 +1,29 @@
+prefix_rule(
+    pattern = ["git", "push", "--no-verify"],
+    decision = "forbidden",
+    justification = "tidyinのpush前検査を迂回できません。通常のpre-pushを通してください。",
+)
+
+prefix_rule(
+    pattern = ["git", "push", "-f"],
+    decision = "forbidden",
+    justification = "force pushによる履歴の書換えを禁止しています。",
+)
+
+prefix_rule(
+    pattern = ["git", "push", "--force"],
+    decision = "forbidden",
+    justification = "force pushによる履歴の書換えを禁止しています。",
+)
+
+prefix_rule(
+    pattern = ["git", "push", "--force-with-lease"],
+    decision = "forbidden",
+    justification = "force pushによる履歴の書換えを禁止しています。",
+)
+
+prefix_rule(
+    pattern = ["git", "-c", "core.hooksPath"],
+    decision = "forbidden",
+    justification = "hooksPathの一時変更でpre-pushを迂回できません。",
+)
