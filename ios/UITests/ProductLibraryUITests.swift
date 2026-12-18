@@ -31,9 +31,11 @@ final class ProductLibraryUITests: ProductUITestCase {
         app.launch()
         tap("library.folder.tidyin-gallery", in: app)
         waitFor("library.folder.tidyin-subfolder", in: app)
-        app.swipeRight()
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.46))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.46))
+        start.press(forDuration: 0.05, thenDragTo: end)
         waitFor("library.folder.tidyin-gallery", in: app)
-        app.swipeLeft()
+        end.press(forDuration: 0.05, thenDragTo: start)
         waitFor("library.folder.tidyin-subfolder", in: app)
     }
 
