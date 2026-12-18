@@ -93,6 +93,45 @@
       "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-19-PR-NO-HUMAN-REVIEW",
+      "decision": "個人開発のため独立した人間レビューを必須にせず、developはPRと自動品質チェックを必須にする。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザーが「レビューはいらない。個人開発」と明示し、自動化ゲートの導入を依頼しました。",
+      "source": {
+        "excerpt": "レビューはいらない。個人開発",
+        "system": "Codex conversation"
+      },
+      "formal_targets": [
+        "spec/AI_DEVELOPMENT_GOVERNANCE.md",
+        ".github/workflows/quality-gate.yml",
+        "GitHub develop branch protection"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_GitHub_check_pending",
+      "git_status": "pending_commit_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-19-CI-PR-ONLY",
+      "decision": "pushごとのGitHub Actions実行は行わず、PR品質ゲートとフェーズ最終CIで検証する。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザーがプッシュごとのCI確認は不要で、フェーズ完了時に最終プッシュのCIを確認するよう指定しました。",
+      "source": {
+        "excerpt": "プッシュごとにCIチェックは不要です。フェーズが完了したら最終プッシュのCIを見るべき。",
+        "system": "Codex conversation"
+      },
+      "formal_targets": [
+        ".github/workflows/quality-gate.yml",
+        "spec/AI_DEVELOPMENT_GOVERNANCE.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "workflow_reviewed_GitHub_check_pending",
+      "git_status": "pending_commit_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
     }
   ]
 }
