@@ -136,7 +136,7 @@ Hooksはツールの拒否と短い追加案内に限定します。Hook出力�
 
 1. `work/tidyin-github` を通常のGit checkoutとして取得し、`product` で `npm ci` を実行します。これにより既存 `prepare` が `.githooks/pre-push` を設定します。
 2. `git config --get core.hooksPath` が `.githooks` であることを確認します。
-3. CodexでGitリポジトリを信頼済みプロジェクトとして開き、PluginのHookと `.codex/rules/` を確認・信頼し、Codexを再起動します。PluginのHookとプロジェクトRulesの信頼状態を確認します。
+3. [Plugin登録・更新・復旧手順](../ai/README.md) に従いPluginを導入する。CodexでGitリポジトリを信頼済みプロジェクトとして開き、PluginのHookと `.codex/rules/` を確認・信頼し、Codexを再起動します。PluginのHookとプロジェクトRulesの信頼状態を確認します。
 4. `codex execpolicy check --rules .codex/rules/tidyin.rules -- <command>` でRulesを確認します。
 5. `cd product; npm run check:build` を実行し、環境の静的検査結果を記録します。
 6. GitHub側でPR向けワークフローのstatus checkを確認し、保護設定を適用します。ローカルだけではサーバー設定を復元できないため、設定状態を確認してから運用します。
