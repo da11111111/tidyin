@@ -20,7 +20,7 @@ REQUIREMENTS.md → TBD.md → DESIGN.md → DATABASE.md → UI_DESIGN.md → TE
 - React Native + Expo + TypeScriptを基本とし、SQLite、OS標準プレイヤーを利用。既存の安定ライブラリ優先。必要最小限のSwift/Kotlin。依存関係の版を固定し、商用利用・ストア要件を確認する。
 - 変更を小さく分割し、型チェック、lint、ユニットテスト、可能な統合/実機テストを行う。実施結果、未実施理由、残課題を記録する。テスト未実施を合格としない。
 - プッシュとCI実行前に `product` で `npm run check:build` を実行する。pre-pushを無効化して失敗を回避しない。検出範囲とmacOSでの検証は [BUILD_PREFLIGHT.md](BUILD_PREFLIGHT.md) に記録する。
-- main へのプッシュは、その都度ユーザーの明示的な許可を得てから実行する。CI合格後も許可を待つ。
+- リリースは main 起点のリリースブランチに develop の対象コミットをチェリーピックし、その最終コミットを検証する。ユーザーがそのリリースを明示的に判定した場合に限り、リリースブランチから main へ反映する。develop から main へ直接プッシュしない。命名と手順は [BRANCH_STRATEGY.md](BRANCH_STRATEGY.md) を参照する。
 - 進捗は実際に完了した成果物・実行した検証を単位として報告し、ユーザー応答が不要な作業は継続する。未実行の作業を進行中と称さない。
 
 ## 絶対に守るデータ保護

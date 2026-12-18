@@ -2,6 +2,8 @@
 
 仕様の正本は [spec/](spec/) に置きます。開発手順は [AGENTS.md](AGENTS.md)、要件と進捗の基準は [ROADMAP.md](spec/ROADMAP.md) と [TBD.md](spec/TBD.md) を参照してください。
 
+ブランチの命名とリリース手順は [BRANCH_STRATEGY.md](spec/BRANCH_STRATEGY.md) を参照してください。
+
 ## iOS フェーズ6
 
 ごみ箱への移動、個別・一括復元、復元名の衝突回避、7日経過後の削除を実装中です。削除前に管理対象の識別子と内容を照合し、確認できない項目は保留します。処理途中の失敗は記録して再確認します。
