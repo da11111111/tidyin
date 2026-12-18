@@ -1,4 +1,5 @@
 import AVKit
+import QuickLook
 import UIKit
 
 @MainActor
@@ -17,7 +18,9 @@ private final class ViewerNavigationController: UINavigationController {
 final class MediaPresentation: NSObject {
     let lease: MediaLease
     private let onClose: ([String: Any]) -> Void
+    private let photoLeaseFor: (String, String?) -> MediaLease?
     private var navigation: ViewerNavigationController?
+    private var photoPresentation: PhotoPresentation?
     private var fullscreen = false
     private var video = false
     private var viewerOptions: [String: String] = [:]
@@ -26,8 +29,10 @@ final class MediaPresentation: NSObject {
     var ended = false
     var closing = false
 
-    init(lease: MediaLease, onClose: @escaping ([String: Any]) -> Void) {
+    init(lease: MediaLease, photoLeaseFor: @escaping (String, String?) -> MediaLease?,
+         onClose: @escaping ([String: Any]) -> Void) {
         self.lease = lease
+        self.photoLeaseFor = photoLeaseFor
         self.onClose = onClose
     }
 
@@ -42,19 +47,26 @@ final class MediaPresentation: NSObject {
             viewer = controller
         } else {
             let url = lease.url
-            guard let image = await Task.detached(priority: .userInitiated, operation: { PhotoPresentation.decode(url) }).value else {
-                return false
+            let descriptors = options["photoItems"].flatMap { $0.data(using: .utf8) }
+                .flatMap { try? JSONDecoder().decode([PhotoPreviewDescriptor].self, from: $0) } ?? []
+            let selectedIndex = Int(options["photoIndex"] ?? "0") ?? 0
+            let preview = PhotoPresentation(lease: lease, path: options["path"] ?? url.path,
+                identity: options["identity"],
+                descriptors: descriptors, selectedIndex: selectedIndex, leaseFor: photoLeaseFor,
+                options: options) { [weak self] action in
+                if let action { self?.finish(action: action) }
+                else { self?.finishAfterSystemDismissal() }
             }
-            viewer = PhotoPresentation(image: UIImage(cgImage: image), options: options,
-                swipe: { [weak self] direction in self?.handleSwipe(direction) },
-                tap: { [weak self] outside in self?.handlePhotoTap(outside: outside) },
-                finish: { [weak self] action in self?.finish(action: action) })
+            guard QLPreviewController.canPreview(PhotoPreviewItem(url: url, lease: lease)) else { return false }
+            photoPresentation = preview
+            viewer = preview
         }
         guard !closing, host.viewIfLoaded?.window != nil, host.presentedViewController == nil else { return false }
         viewer.title = lease.url.lastPathComponent
         viewer.navigationItem.leftBarButtonItem = UIBarButtonItem(
-            title: options["dismissTitle"], style: .done, target: self, action: #selector(close)
+            image: UIImage(systemName: "chevron.down"), style: .plain, target: self, action: #selector(close)
         )
+        viewer.navigationItem.leftBarButtonItem?.accessibilityLabel = options["dismissTitle"]
         viewer.navigationItem.leftBarButtonItem?.accessibilityIdentifier = "viewer.close"
         let navigation = ViewerNavigationController(rootViewController: viewer)
         navigation.modalPresentationStyle = .fullScreen
@@ -98,6 +110,14 @@ final class MediaPresentation: NSObject {
         navigation?.setNeedsStatusBarAppearanceUpdate()
     }
 
+    private func finishAfterSystemDismissal() {
+        guard !closing else { return }
+        closing = true
+        var result: [String: Any] = ["status": "closed", "fullscreen": fullscreen]
+        if let photoPresentation { result["photoIndex"] = photoPresentation.selectedPhotoIndex }
+        onClose(result)
+    }
+
     private func handlePhotoTap(outside: Bool) {
         guard !closing else { return }
         if !fullscreen && outside {
@@ -125,6 +145,7 @@ final class MediaPresentation: NSObject {
             }
             player.replaceCurrentItem(with: nil)
         }
+        if let photoPresentation { result["photoIndex"] = photoPresentation.selectedPhotoIndex }
         let response = result
         if let navigation {
             navigation.dismiss(animated: animated) { [self] in onClose(response) }

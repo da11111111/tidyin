@@ -384,12 +384,17 @@ public final class TidyinFilesModule: Module {
                     promise.resolve(["status": "unavailable"])
                     return
                 }
-                let presentation = MediaPresentation(lease: lease) { [weak self] result in
+                var photoOptions = options
+                photoOptions["path"] = path
+                photoOptions["identity"] = identity
+                let presentation = MediaPresentation(lease: lease, photoLeaseFor: { [weak self] path, identity in
+                    self?.mediaLease(scope: scope, path: path, identity: identity, operation: "openMedia")
+                }) { [weak self] result in
                     self?.media = nil
                     promise.resolve(result)
                 }
                 self.media = presentation
-                if !(await presentation.present(from: host, video: video, resumeMs: resumeMs, options: options)) {
+                if !(await presentation.present(from: host, video: video, resumeMs: resumeMs, options: photoOptions)) {
                     if self.media === presentation {
                         self.media = nil
                         promise.resolve(["status": "unavailable"])

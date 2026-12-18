@@ -20,7 +20,7 @@ test('Swift checks catch the CI #20 label and malformed delimiters without flagg
 test('project check rejects broken native bridge, JS syntax and missing assets', () => {
   const temp = mkdtempSync(path.join(os.tmpdir(), 'tidyin-project-test-'));
   try {
-    for (const name of ['app', 'src', 'scripts', 'tests', 'modules', 'native-podspecs', 'locales',
+    for (const name of ['app', 'assets', 'src', 'scripts', 'tests', 'modules', 'native-podspecs', 'locales',
       'app.json', 'app.config.js', 'withArchivePods.js', 'eslint.config.cjs']) {
       cpSync(path.join(root, name), path.join(temp, name), { recursive: true });
     }

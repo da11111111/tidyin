@@ -35,11 +35,7 @@ final class ProductTrashUITests: ProductUITestCase {
                                                        "Move to Trash", "ごみ箱に移動")).firstMatch
         XCTAssertTrue(action.waitForExistence(timeout: 10))
         action.tap()
-        let confirm = app.alerts.firstMatch.buttons.matching(
-            NSPredicate(format: "label == %@ OR label == %@", "Move to Trash", "ごみ箱に移動")
-        ).firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
-        confirm.tap()
+        tap("delete.confirm", in: app)
     }
 
     private func returnToSettings(in app: XCUIApplication) {
@@ -54,9 +50,7 @@ final class ProductTrashUITests: ProductUITestCase {
         let move = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Move to Trash", "ごみ箱に移動"))
         XCTAssertTrue(move.firstMatch.waitForExistence(timeout: 10))
         move.firstMatch.tap()
-        let confirm = app.alerts.firstMatch.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Move to Trash", "ごみ箱に移動")).firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
-        confirm.tap()
+        tap("delete.confirm", in: app)
         let gone = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == false"),
             object: element("library.item.tidyin-fixture.txt", in: app)
@@ -76,5 +70,45 @@ final class ProductTrashUITests: ProductUITestCase {
         returnToSettings(in: app)
         tap("tab.library", in: app)
         waitFor("library.item.tidyin-fixture.txt", in: app)
+    }
+
+    func testPermanentDeleteSwitchDefaultsOffAndPersists() {
+        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let fixture = UUID().uuidString
+        app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = fixture
+        app.launch()
+        waitFor("library.item.tidyin-fixture.txt", in: app)
+        openDeleteConfirmation(in: app)
+        let toggle = element("delete.permanent-toggle", in: app)
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        if toggle.value as? String != "0" { toggle.tap() }
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.tap()
+        tap("delete.cancel", in: app)
+
+        app.terminate()
+        app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = fixture
+        app.launch()
+        openDeleteConfirmation(in: app)
+        XCTAssertEqual(element("delete.permanent-toggle", in: app).value as? String, "1")
+        tap("delete.confirm", in: app)
+        let removed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: element("library.item.tidyin-fixture.txt", in: app))
+        XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 20), .completed)
+        tap("library.actions.tidyin-existing.txt", in: app)
+        let action = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Move to Trash", "ごみ箱に移動")).firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 10))
+        action.tap()
+        waitFor("delete.confirm", in: app)
+        tap("delete.permanent-toggle", in: app)
+        tap("delete.cancel", in: app)
+    }
+
+    private func openDeleteConfirmation(in app: XCUIApplication) {
+        tap("library.actions.tidyin-fixture.txt", in: app)
+        let action = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Move to Trash", "ごみ箱に移動")).firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 10))
+        action.tap()
+        waitFor("delete.confirm", in: app)
     }
 }

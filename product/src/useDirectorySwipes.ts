@@ -11,6 +11,9 @@ export function useDirectorySwipes(enabled: boolean, width: number, onSwipe: (di
         || Math.abs(gesture.dx) <= Math.abs(gesture.dy) * 1.7) return;
       onSwipe(gesture.dx > 0 ? 'right' : 'left');
     },
-    onPanResponderTerminationRequest: () => true,
+    // Keep horizontal navigation once the parent has claimed the gesture.
+    // Returning true unconditionally lets the nested FlatList terminate it.
+    onPanResponderTerminationRequest: (_, gesture) =>
+      Math.abs(gesture.dx) <= Math.abs(gesture.dy) * 1.7,
   }).panHandlers, [enabled, width, onSwipe]);
 }

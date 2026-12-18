@@ -25,6 +25,7 @@ export async function openLibraryMedia(
   let fullscreen = false;
   for (;;) {
     const current = playlist[index];
+    const photoPlaylistIndices = playlist.flatMap((entry, candidate) => entry.kind === 'photo' ? [candidate] : []);
     const advance = settings.continuousPlayback && current.kind === 'video'
       ? videoOrder.find((candidate) => candidate > index)
       : undefined;
@@ -39,11 +40,21 @@ export async function openLibraryMedia(
       advance: String(advance !== undefined),
       previous: String(index > 0),
       next: String(index < playlist.length - 1),
+      ...(current.kind === 'photo' ? {
+        photoItems: JSON.stringify(photoPlaylistIndices.map((candidate) => ({
+          path: playlist[candidate].path, identity: playlist[candidate].identity,
+        }))),
+        photoIndex: String(photoPlaylistIndices.indexOf(index)),
+      } : {}),
       ...(source.coverTitle && current.identity && current.path.includes('/') ? { coverTitle: source.coverTitle } : {}),
       ...(source.favoriteTitle && current.identity ? { favoriteTitle: source.favoriteTitle } : {}),
     });
     if (result.status !== 'closed') return false;
-    source.onViewed?.(current);
+    if (current.kind === 'photo' && Number.isInteger(result.photoIndex)) {
+      const viewedIndex = photoPlaylistIndices[result.photoIndex!];
+      if (viewedIndex !== undefined) index = viewedIndex;
+    }
+    source.onViewed?.(playlist[index]);
     fullscreen = result.fullscreen ?? false;
     continuing = result.action === 'advance';
     if (result.action === 'advance' && advance !== undefined) index = advance;

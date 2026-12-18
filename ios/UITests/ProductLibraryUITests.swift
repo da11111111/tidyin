@@ -14,24 +14,27 @@ final class ProductLibraryUITests: ProductUITestCase {
         XCTAssertFalse(element("library.back", in: app).exists)
     }
 
-    func testPhotoFullscreenCanBeExitedWithVerticalSwipes() {
+    func testPhotoUsesNativeQuickLookAndReturnsToLibrary() {
         let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         tap("library.folder.tidyin-gallery", in: app)
         tap("library.media.tidyin-photo.png", in: app)
         waitFor("viewer.close", in: app)
-        app.swipeUp()
-        let close = element("viewer.close", in: app)
-        let hidden = XCTNSPredicateExpectation(
-            predicate: NSPredicate { _, _ in !close.isHittable }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 10), .completed)
-        app.swipeDown()
-        waitFor("viewer.close", in: app)
-        let shown = XCTNSPredicateExpectation(
-            predicate: NSPredicate { _, _ in close.isHittable }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 10), .completed)
         tap("viewer.close", in: app)
+        waitFor("library.media.tidyin-photo.png", in: app)
+    }
+
+    func testHorizontalSwipeNavigatesDirectoryAndReturnsForward() {
+        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
+        app.launch()
+        tap("library.folder.tidyin-gallery", in: app)
+        waitFor("library.folder.tidyin-subfolder", in: app)
+        app.swipeRight()
+        waitFor("library.folder.tidyin-gallery", in: app)
+        app.swipeLeft()
+        waitFor("library.folder.tidyin-subfolder", in: app)
     }
 
     private func setLayout(_ columns: Int, in app: XCUIApplication) {

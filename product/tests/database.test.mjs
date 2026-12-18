@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { migrate, readTheme, saveTheme } from '../src/database.ts';
+import { migrate, readSetting, readTheme, saveSetting, saveTheme } from '../src/database.ts';
 import { applyDirectoryScan } from '../src/directoryIndex.ts';
 import { recordDirectoryListing } from '../src/directoryRegistration.ts';
 import { advanceJournalItem, recordMovePlan } from '../src/operationJournal.ts';
@@ -97,6 +97,19 @@ test('stores each choice and defaults to system on a new database', async (t) =>
     assert.equal(await readTheme(db), choice);
   }
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM settings WHERE key = 'theme'").get().count, 1);
+});
+
+test('permanent delete confirmation defaults to false and persists the selected state', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  assert.equal(await readSetting(db, 'permanentDeleteOnDelete'), undefined);
+  await saveSetting(db, 'permanentDeleteOnDelete', true);
+  assert.equal(await readSetting(db, 'permanentDeleteOnDelete'), true);
+  await migrate(db);
+  assert.equal(await readSetting(db, 'permanentDeleteOnDelete'), true);
+  await saveSetting(db, 'permanentDeleteOnDelete', false);
+  assert.equal(await readSetting(db, 'permanentDeleteOnDelete'), false);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM settings WHERE key = 'permanentDeleteOnDelete'").get().count, 1);
 });
 
 test('falls back for malformed or unknown stored theme values', async (t) => {
