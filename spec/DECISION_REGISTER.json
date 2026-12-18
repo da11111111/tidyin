@@ -24,7 +24,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "not_run",
-      "git_status": "pending_commit_in_work_branch",
+      "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-19"
     },
@@ -47,7 +47,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "source_checked_no_user_selection_found",
-      "git_status": "pending_commit_in_work_branch",
+      "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-19"
     },
@@ -70,7 +70,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "in_progress",
-      "git_status": "pending_commit_in_work_branch",
+      "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-19"
     },
@@ -90,7 +90,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "not_run",
-      "git_status": "pending_commit_in_work_branch",
+      "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-19"
     }
