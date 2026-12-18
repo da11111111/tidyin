@@ -33,7 +33,7 @@ Codex CLI 0.179.0のhelpと公式ガイドを照合済み。実際のWindowsク�
 
 ## 削除前の受入試験
 - 旧ブランチで5 Skillが利用可能、SessionStartと禁止操作検知が機能する。
-- developで既存Skill/Hookとの重複を確認する。両方有効な場合は並行実行されるため、専用の検証cloneで既存 .codex/hooks.json を一時的にclone外へ退避し、新規セッションでPluginのみを検証する。退避先はGUID付きの新規一時ディレクトリとし、既存ファイルを上書きしない。検証はtry/finallyで囲み、失敗時もfinallyで元のファイルを復元し、git statusで差分がないことを確認してPluginを無効化する。通常作業cloneでは変更しない。正式移行はPluginを正本とし、旧Hookの削除と品質検査の変更を別PRで行う。
+- developで既存Skill/Hookとの重複を確認する。両方有効な場合は並行実行されるため、専用の検証cloneで既存 `.codex/hooks.json` と `.agents/skills/` を一時的にclone外へ退避し、新規セッションでPluginのみを検証する。5 Skillそれぞれの表示元がインストール済みPluginであることを確認し、各Skillを実際に呼び出して結果を記録する。表示元を確認できない場合は不合格とする。退避先はGUID付きの新規一時ディレクトリとし、既存ファイルを上書きしない。検証はtry/finallyで囲み、失敗時もfinallyで元のファイルを復元し、git statusで差分がないことを確認して検証用Pluginを無効化する。正式移行時は承認済みSHAのPluginを再有効化し、ハッシュ・信頼状態・5 Skill・両Hookを再確認する。通常作業cloneでは変更しない。正式移行はPluginを正本とし、旧Hookの削除と品質検査の変更を別PRで行う。
 - 無関係repoではrouterが起動しても対象処理をスキップする。Skillはユーザー単位で見える可能性があるため対象repo確認を必須とする。
 - 更新・復旧、Windowsパス、既存品質ゲートを確認する。
 - node --test ai/tests/*.test.mjs と product の npm run check:build の結果、Codexバージョン、SHA、実機結果を記録する。
@@ -41,7 +41,7 @@ Codex CLI 0.179.0のhelpと公式ガイドを照合済み。実際のWindowsク�
 RulesのPlugin自動登録は未確認のため .codex/rules を維持する。旧ブランチにRulesが存在しない場合は今回のPluginでは復元されない。旧ブランチのRules同等性は正式移行の必須条件とし、ユーザーレベルRulesの適用範囲・重複・復旧を別途設計し承認を得るまで移行完了としない。既存PR #5/#6 の終了判断は上記合格後。
 
 ## 削除後の運用
-旧Hook退避は削除前の専用検証cloneでのみ実施する。削除後は退避不要。新規環境では上記登録・信頼手順を実施し、更新・復旧時はハッシュ照合と新規セッションでの確認を行う。旧ブランチでは旧Hookとの重複を別途確認する。
+旧Hook退避は削除前の専用検証cloneでのみ実施する。削除後は退避不要。新規環境では上記登録・信頼手順を実施し、更新・復旧時はハッシュ照合と新規セッションでの確認を行う。旧ブランチに旧Skill・Hookが残る場合は専用cloneで上記の退避・復元手順を適用する。通常作業cloneの追跡ファイルを削除しない。重複を解消できない場合はそのブランチでPlugin単体運用を開始しない。
 
 ## インストール内容の照合
 公式仕様ではローカルPluginはキャッシュからロードされる。checkout SHAだけでは不十分なため、管理cloneの ai/ と `~/.codex/plugins/cache/tidyin-control/tidyin-development/local/`（CODEX_HOMEを変更した場合は実際の配置を確認）の plugin.json、skills/、hooks/ の相対パス一覧とSHA-256を比較する。PowerShellの Get-FileHash -Algorithm SHA256 を使用し、欠落・余分なファイル・不一致があれば不合格。更新後と旧SHAへの復旧後にも比較し、新規セッションでHookを確認する。キャッシュを直接書き換えない。Skillの対象確認は指示であり強制的なアクセス制御ではない。
