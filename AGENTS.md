@@ -4,7 +4,7 @@
 
 作業ブランチは `develop` から目的別に作成します。仕様・指示書の変更は `phaseNN_<purpose>_docs`、コード・検査・CIの変更は `phaseNN_<purpose>_implementation` に分離します。統合時に両方を合わせて検証します。詳細は [`spec/BRANCH_STRATEGY.md`](spec/BRANCH_STRATEGY.md) を参照してください。
 
-PRを作成してCIを確認した後も、ユーザーが明示的にマージを許可するまではマージしません。ブランチ操作は [tidyin-branch-strategy Skill](ai/skills/tidyin-branch-strategy/SKILL.md)、PR作成は [tidyin-pr-creation Skill](ai/skills/tidyin-pr-creation/SKILL.md)、GitHub Actionsの実行・公開範囲・監視は [tidyin-ci-operations Skill](ai/skills/tidyin-ci-operations/SKILL.md)、工数見積もりと進捗報告は [tidyin-progress-reporting Skill](ai/skills/tidyin-progress-reporting/SKILL.md) に従います。
+PRを作成してCIを確認した後も、ユーザーが明示的にマージを許可するまではマージしません。ブランチ操作は [tidyin-branch-strategy Skill](ai/skills/tidyin-branch-strategy/SKILL.md)、PR作成は [tidyin-pr-creation Skill](ai/skills/tidyin-pr-creation/SKILL.md)、GitHub Actions起動時のworkflow_dispatch入力は [tidyin-ci-start Skill](ai/skills/tidyin-ci-start/SKILL.md)、公開範囲・監視・Artifact取得は [tidyin-ci-operations Skill](ai/skills/tidyin-ci-operations/SKILL.md)、工数見積もりと進捗報告は [tidyin-progress-reporting Skill](ai/skills/tidyin-progress-reporting/SKILL.md) に従います。
 
 AndroidはiOSがApp Storeで一般公開された後に再開します。iOSのフェーズ最終確認はGitHub ActionsとSimulatorを用い、実機確認結果と分けて記録します。追加課金上限を変更しません。
 
