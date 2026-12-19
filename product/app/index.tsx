@@ -4,6 +4,7 @@ import { reportException } from '../src/diagnostics.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
+import { FlatList as GestureFlatList, GestureDetector } from 'react-native-gesture-handler';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { ActionSheetIOS, ActivityIndicator, Button, FlatList, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type HostInstance } from 'react-native';
@@ -190,7 +191,7 @@ export default function Library() {
   const directorySwipes = useDirectorySwipes(
     !loading && listing.status === 'complete' && !moving && !selected && !searchOpen && !searching
       && !globalMatches && !expanding && !sortAnchor && !gridAnchor && !restoringTrash.length,
-    width, handleDirectorySwipe,
+    handleDirectorySwipe,
   );
 
   useEffect(() => {
@@ -404,8 +405,9 @@ export default function Library() {
           )}
           {(searching || expanding) && <ActivityIndicator />}
           {currentTree?.partial && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.searchPartial}</Text>}
-          <View style={{ flex: 1 }} {...directorySwipes}>
-          <FlatList ref={listRef} key={currentColumns} testID={`library.layout.${currentColumns}`} numColumns={currentColumns} data={files}
+          <GestureDetector gesture={directorySwipes}>
+          <View style={{ flex: 1 }}>
+          <GestureFlatList ref={listRef} simultaneousWith={directorySwipes} key={currentColumns} testID={`library.layout.${currentColumns}`} numColumns={currentColumns} data={files}
             refreshing={loading} onRefresh={() => { void load(path); }}
             scrollEventThrottle={16} onScroll={(event) => {
               if (pendingOffset.current === null) scrollOffsets.current.set(JSON.stringify(path), event.nativeEvent.contentOffset.y);
@@ -419,6 +421,7 @@ export default function Library() {
             keyboardShouldPersistTaps="handled"
             ListEmptyComponent={expanding ? undefined : <Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
           </View>
+          </GestureDetector>
           {selected && !moving && <View style={[styles.selectionBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={{ color: colors.text }}>{text.itemCount(selected.length)}</Text>
             <Button title={text.move} disabled={!selected.length} onPress={() => { setFilter('all'); setMoving(selected); }} />

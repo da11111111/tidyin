@@ -1,19 +1,16 @@
-import { useMemo } from 'react';
-import { PanResponder } from 'react-native';
+import { usePanGesture } from 'react-native-gesture-handler';
 
-export function useDirectorySwipes(enabled: boolean, width: number, onSwipe: (direction: 'left' | 'right') => void) {
-  return useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, gesture) => enabled
-      && gesture.numberActiveTouches === 1 && gesture.x0 > 24 && gesture.x0 < width - 24
-      && Math.abs(gesture.dx) > 18 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.7,
-    onPanResponderRelease: (_, gesture) => {
-      if (!enabled || gesture.numberActiveTouches > 1 || Math.abs(gesture.dx) < 55
-        || Math.abs(gesture.dx) <= Math.abs(gesture.dy) * 1.7) return;
-      onSwipe(gesture.dx > 0 ? 'right' : 'left');
+export function useDirectorySwipes(enabled: boolean, onSwipe: (direction: 'left' | 'right') => void) {
+  return usePanGesture({
+    enabled,
+    runOnJS: true,
+    maxPointers: 1,
+    activeOffsetX: [-12, 12],
+    failOffsetY: [-18, 18],
+    onDeactivate: (gesture) => {
+      if (gesture.canceled || Math.abs(gesture.translationX) < 55
+        || Math.abs(gesture.translationX) <= Math.abs(gesture.translationY) * 1.25) return;
+      onSwipe(gesture.translationX > 0 ? 'right' : 'left');
     },
-    // Keep horizontal navigation once the parent has claimed the gesture.
-    // Returning true unconditionally lets the nested FlatList terminate it.
-    onPanResponderTerminationRequest: (_, gesture) =>
-      Math.abs(gesture.dx) <= Math.abs(gesture.dy) * 1.7,
-  }).panHandlers, [enabled, width, onSwipe]);
+  });
 }
