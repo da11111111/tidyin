@@ -8,7 +8,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { ActionSheetIOS, ActivityIndicator, Button, FlatList, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type HostInstance } from 'react-native';
 
-import { renderLibraryEntry } from '../src/LibraryEntry';
+import { LibraryEntry } from '../src/LibraryEntry';
 import { LibrarySortPopover } from '../src/LibrarySortPopover';
 import { gridColumns, LibraryGridPopover, type GridColumns } from '../src/LibraryGridPopover';
 import type { PopoverAnchor } from '../src/AnchoredPopover';
@@ -411,11 +411,11 @@ export default function Library() {
               if (pendingOffset.current === null) scrollOffsets.current.set(JSON.stringify(path), event.nativeEvent.contentOffset.y);
             }}
             keyExtractor={(item) => 'parentPath' in item ? [...item.parentPath, item.name].join('/') : item.name}
-            renderItem={({ item }) => renderLibraryEntry(item, {
+            renderItem={({ item }) => <LibraryEntry item={item} ctx={{
               db, path, expand, moving, selected, loading, listing, files, currentColumns, colors, dark,
               width, text, coverRevision, selection, setFilter, setMoving, setNotice, setCoverRevision,
               requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, setLoading, load, rememberMedia,
-            })}
+            }} />}
             keyboardShouldPersistTaps="handled"
             ListEmptyComponent={expanding ? undefined : <Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
           </View>

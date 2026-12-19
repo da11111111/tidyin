@@ -1583,6 +1583,22 @@
         }
       }
     },
+    "delete": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        }
+      }
+    },
     "moveToTrashExplanation": {
       "localizations": {
         "ja": {

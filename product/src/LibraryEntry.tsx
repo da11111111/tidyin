@@ -1,13 +1,15 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { useTheme } from 'expo-router/react-navigation';
-import { SymbolView } from 'expo-symbols';
-import { ActionSheetIOS, Alert, Pressable, Text, View } from 'react-native';
+import { SymbolView, type SFSymbol } from 'expo-symbols';
+import { useMemo, useRef, useState, type ElementRef } from 'react';
+import { Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { LibraryPreview } from './LibraryPreview';
 import { reportException } from './diagnostics';
 import type { useLabels } from './labels';
 import { libraryStyles as styles } from './libraryStyles';
-import { favoriteIndexedEntry, resetAlbumCover, saveAlbumCover } from './mediaIndex';
+import { favoriteIndexedEntry, saveAlbumCover } from './mediaIndex';
 import { selectionPath, type MoveSelection } from './moveSelection';
 import { openLibraryMedia, type LibraryMedia, type LibraryMediaSession, type LibraryMediaSource } from './openLibraryMedia';
 import { getCoverImage, type DirectoryListing } from './rootFiles';
@@ -48,10 +50,19 @@ type LibraryEntryContext = {
   load: (path: readonly string[], selecting?: boolean) => Promise<void>;
 };
 
-export function renderLibraryEntry(item: ScannedEntry | LibraryMatch, ctx: LibraryEntryContext) {
+type MenuAction = { id: 'select' | 'rename' | 'move' | 'extract' | 'compress' | 'favorite' | 'cover' | 'delete';
+  title: string; symbol: SFSymbol; destructive?: boolean };
+
+export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryContext }) {
+  const [menu, setMenu] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const [targetSize, setTargetSize] = useState({ width: 0, height: 0 });
+  const [forceActivated, setForceActivated] = useState(false);
+  const entryRef = useRef<ElementRef<typeof View>>(null);
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const { db, path, expand, moving, selected, loading, listing, files, currentColumns, colors, dark,
     width, text, coverRevision, selection, setFilter, setMoving, setNotice, setCoverRevision,
-    requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, setLoading, load, rememberMedia } = ctx;
+    requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight: inFlightRef, setLoading, load,
+    rememberMedia } = ctx;
   const folder = item.kind === 'folder';
   const parent = 'parentPath' in item ? item.parentPath : path;
   const address = [...parent, item.name].join('/');
@@ -69,15 +80,16 @@ export function renderLibraryEntry(item: ScannedEntry | LibraryMatch, ctx: Libra
   const marked = selected?.some((entry) => selectionPath(entry) === [...parent, item.name].join('/'));
   const canFavorite = item.kind === 'folder' || item.kind === 'photo' || item.kind === 'video';
   const canExtract = item.kind === 'archive' && /\.(zip|rar|[r-z]\d{2})$/i.test(item.name);
+
   const beginMove = () => {
     setFilter('all');
     const source = selection(item);
     if (source) setMoving([source]);
   };
-  const favorite = () => {
+  const favorite = (favoritedAt: number) => {
     const target = selection(item);
     if (!target) return;
-    void favoriteIndexedEntry(db, target.rootId, selectionPath(target), target.expectedIdentity, Date.now())
+    void favoriteIndexedEntry(db, target.rootId, selectionPath(target), target.expectedIdentity, favoritedAt)
       .then((saved) => setNotice(saved ? text.favoriteAdded : text.renameBlocked))
       .catch((error) => { reportException('index', 'favorite', error); return setNotice(text.saveError); });
   };
@@ -91,46 +103,83 @@ export function renderLibraryEntry(item: ScannedEntry | LibraryMatch, ctx: Libra
       setNotice(saved ? text.coverSaved : text.mediaUnavailable);
     })().catch((error) => { reportException('index', 'saveCover', error); return setNotice(text.saveError); });
   };
-  const editCover = () => {
-    if (mediaKind !== 'video') { setCover(null); return; }
-    Alert.prompt(text.coverTime, undefined, [
-      { text: text.cancel, style: 'cancel' },
-      { text: text.setCover, onPress: (value) => {
-        const seconds = value?.trim().replace(',', '.');
-        if (!seconds || !/^\d+(\.\d{1,3})?$/.test(seconds) || Number(seconds) > 315_360_000) {
-          setNotice(text.coverTimeError);
-          return;
-        }
-        setCover(Math.round(Number(seconds) * 1000));
-      } },
-    ], 'plain-text', '0', 'decimal-pad');
+  const playMedia = (forCover = false) => {
+    if (!mediaKind || listing.status !== 'complete' || inFlightRef.current) return;
+    const rootId = listing.rootId;
+    inFlightRef.current = true;
+    setLoading(true);
+    setNotice('');
+    const playlist = files.flatMap((entry): LibraryMedia[] => {
+      if (entry.kind !== 'photo' && entry.kind !== 'video') return [];
+      const entryParent = 'parentPath' in entry ? entry.parentPath : path;
+      return [{ path: [...entryParent, entry.name].join('/'), identity: entry.stableIdentity, kind: entry.kind }];
+    });
+    const source: LibraryMediaSource = {
+      rootId, path: address, identity: item.stableIdentity,
+      kind: mediaKind, dismissTitle: text.closeViewer, speedTitle: text.speed,
+      favoriteTitle: text.addFavorite, coverTitle: parent.length ? text.setCover : undefined,
+      cancelTitle: text.cancel,
+      ...(forCover ? { autoPlay: true } : {}),
+      onCoverSaved: () => {
+        setCoverRevision((revision) => revision + 1);
+        setNotice(text.coverSaved);
+      },
+    };
+    void openLibraryMedia(db, { ...source, onViewed: (current) => {
+      rememberMedia({ source: { ...source, ...current }, entries: playlist });
+    } }, playlist).then((opened) => {
+      if (!opened) setNotice(text.mediaUnavailable);
+    }).catch((error) => { reportException('index', forCover ? 'coverPlayback' : 'playback', error); return setNotice(text.mediaUnavailable); }).finally(() => {
+      inFlightRef.current = false;
+      setLoading(false);
+    });
   };
-  const options = () => {
-    const actions = [
-      { title: text.rename, run: () => requestRename(item) },
-      { title: text.move, run: beginMove },
-      { title: text.moveToTrash, run: () => {
-        const target = selection(item);
-        if (target) requestTrash([target]);
-      } },
-      ...(canExtract ? [{ title: text.extract, run: () => requestExtract(item) }] : []),
-      ...(canFavorite ? [{ title: text.compress, run: () => {
-        const target = selection(item);
-        if (target) requestZip([target]);
-      } }] : []),
-      ...(canFavorite ? [{ title: text.addFavorite, run: favorite }] : []),
-      ...(mediaKind && parent.length ? [{ title: text.setCover, run: editCover }] : []),
-      ...(folder ? [{ title: text.resetCover, run: () => {
-        const target = selection(item);
-        if (target) void resetAlbumCover(db, target.rootId, address, target.expectedIdentity)
-          .then(() => setCoverRevision((revision) => revision + 1)).catch((error) => { reportException('index', 'resetCover', error); return setNotice(text.saveError); });
-      } }] : []),
-    ];
-    ActionSheetIOS.showActionSheetWithOptions({
-      options: [...actions.map(({ title }) => title), text.cancel],
-      cancelButtonIndex: actions.length,
-    }, (choice) => actions[choice]?.run());
+
+  const actions: MenuAction[] = [
+    ...(canEdit ? [{ id: 'select' as const, title: text.selectItem, symbol: 'checkmark.circle' as const }] : []),
+    ...(canEdit ? [{ id: 'rename' as const, title: text.rename, symbol: 'pencil' as const }] : []),
+    ...(canEdit ? [{ id: 'move' as const, title: text.move, symbol: 'folder' as const }] : []),
+    ...(canExtract ? [{ id: 'extract' as const, title: text.extract, symbol: 'archivebox' as const }] : []),
+    ...(canFavorite ? [{ id: 'compress' as const, title: text.compress, symbol: 'archivebox' as const }] : []),
+    ...(canFavorite ? [{ id: 'favorite' as const, title: text.addFavorite, symbol: 'star' as const }] : []),
+    ...(mediaKind && parent.length ? [{ id: 'cover' as const, title: text.setCover, symbol: 'photo' as const }] : []),
+    ...(canEdit ? [{ id: 'delete' as const, title: text.delete, symbol: 'trash' as const, destructive: true }] : []),
+  ];
+
+  const executeAction = (id: MenuAction['id'], favoritedAt?: number) => {
+    if (id === 'select') toggleSelection(item);
+    else if (id === 'rename') requestRename(item);
+    else if (id === 'move') beginMove();
+    else if (id === 'extract') requestExtract(item);
+    else if (id === 'compress') {
+      const target = selection(item);
+      if (target) requestZip([target]);
+    } else if (id === 'favorite' && favoritedAt !== undefined) favorite(favoritedAt);
+    else if (id === 'cover') {
+      if (mediaKind === 'photo') setCover(null);
+      else playMedia(true);
+    }
+    else if (id === 'delete') {
+      const target = selection(item);
+      if (target) requestTrash([target]);
+    }
   };
+
+  const openContextMenu = (target: ElementRef<typeof View> | null) => {
+    if (!target || loading || moving || selected || !canEdit || listing.status !== 'complete') return;
+    target.measureInWindow((x, y, measuredWidth, measuredHeight) => {
+      setMenu({ x, y, width: measuredWidth, height: measuredHeight });
+    });
+  };
+  const forcePressGesture = useMemo(() => Gesture.ForceTouch()
+    .minForce(0.6)
+    .feedbackOnActivation(true)
+    .runOnJS(true)
+    .onStart((event) => {
+      setForceActivated(true);
+      setMenu({ x: event.absoluteX - targetSize.width / 2, y: event.absoluteY - targetSize.height / 2,
+        width: targetSize.width, height: targetSize.height });
+    }), [targetSize]);
   const preview = listing.status === 'complete' && !moving ? (
     <LibraryPreview key={JSON.stringify([listing.rootId, address, item.stableIdentity, item.sizeBytes, item.modifiedAt, folder ? coverRevision : 0])}
       rootId={listing.rootId} address={address} item={item}
@@ -146,54 +195,95 @@ export function renderLibraryEntry(item: ScannedEntry | LibraryMatch, ctx: Libra
     </Pressable>
   ) : mediaKind && !moving ? (
     <Pressable testID={`library.media.${item.name}`} accessibilityRole="button" disabled={loading}
-      style={styles.fileName} onPress={() => {
-      if (listing.status !== 'complete' || inFlight.current) return;
-      const rootId = listing.rootId;
-      inFlight.current = true;
-      setLoading(true);
-      setNotice('');
-      const playlist = files.flatMap((entry): LibraryMedia[] => {
-        if (entry.kind !== 'photo' && entry.kind !== 'video') return [];
-        const parent = 'parentPath' in entry ? entry.parentPath : path;
-        return [{ path: [...parent, entry.name].join('/'), identity: entry.stableIdentity, kind: entry.kind }];
-      });
-      const source: LibraryMediaSource = {
-        rootId, path: address, identity: item.stableIdentity,
-        kind: mediaKind, dismissTitle: text.closeViewer, speedTitle: text.speed,
-        favoriteTitle: text.addFavorite, coverTitle: text.setCover, cancelTitle: text.cancel,
-        onCoverSaved: () => {
-          setCoverRevision((revision) => revision + 1);
-          setNotice(text.coverSaved);
-        },
-      };
-      void openLibraryMedia(db, { ...source, onViewed: (current) => {
-        rememberMedia({ source: { ...source, ...current }, entries: playlist });
-      } }, playlist).then((opened) => {
-        if (!opened) setNotice(text.mediaUnavailable);
-      }).catch((error) => { reportException('index', 'playback', error); return setNotice(text.mediaUnavailable); }).finally(() => {
-        inFlight.current = false;
-        setLoading(false);
-      });
-    }}>{content}</Pressable>
+      style={styles.fileName} onPressIn={() => setForceActivated(false)}
+      onPress={() => {
+        if (forceActivated) { setForceActivated(false); return; }
+        playMedia();
+      }}>{content}</Pressable>
   ) : folder || 'parentPath' in item ? (
     <Pressable accessibilityRole="button" testID={`library.folder.${item.name}`} disabled={loading} style={styles.fileName}
-      onPress={() => { void load(folder ? [...parent, item.name] : parent); }}>
+      onPressIn={() => setForceActivated(false)}
+      onPress={() => {
+        if (forceActivated) { setForceActivated(false); return; }
+        void load(folder ? [...parent, item.name] : parent);
+      }}>
       {content}
     </Pressable>
-  ) : <View style={styles.fileName}>{content}</View>;
+  ) : <Pressable style={styles.fileName} onPressIn={() => setForceActivated(false)}>{content}</Pressable>;
+
   return (
     <View style={currentColumns === 1 ? [row, styles.fileRow] : {
       width: (width - 32) / currentColumns, padding: 4, position: 'relative',
     }}>
-      {entry}
-      {canEdit && selected && !moving && <View pointerEvents="none" style={styles.mark}>
+      <View ref={entryRef} collapsable={false} style={styles.fileName}
+        onLayout={({ nativeEvent: { layout } }) => setTargetSize({ width: layout.width, height: layout.height })}>
+        {Platform.OS === 'ios' && canEdit && !selected && !moving && listing.status === 'complete'
+          ? <GestureDetector gesture={forcePressGesture}>{entry}</GestureDetector>
+          : entry}
+      </View>
+      {canEdit && selected && !moving && currentColumns === 1 && (
+        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!marked }}
+          onPress={() => toggleSelection(item)} style={styles.selectBox}>
+          <Text style={{ color: colors.text }}>{marked ? '✓' : text.selectItem}</Text>
+        </Pressable>
+      )}
+      {canEdit && selected && !moving && currentColumns !== 1 && <View pointerEvents="none" style={styles.mark}>
         <SymbolView name={marked ? 'checkmark.circle.fill' : 'circle'} size={24} tintColor={marked ? colors.primary : '#FFFFFF'} />
       </View>}
-      {canEdit && !selected && !moving && <Pressable accessibilityRole="button" accessibilityLabel={text.itemActions}
-        testID={`library.actions.${item.name}`} disabled={loading} onPress={options} hitSlop={6}
+      {canEdit && !selected && !moving && (currentColumns === 1 ? (
+        <>
+          <Pressable accessibilityRole="button" testID={`library.rename.${item.name}`} disabled={loading}
+            onPress={() => requestRename(item)} style={styles.rowAction}>
+            <Text style={{ color: colors.text }}>{text.rename}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" testID={`library.move.${item.name}`} disabled={loading}
+            onPress={beginMove} style={styles.rowAction}>
+            <Text style={{ color: colors.text }}>{text.move}</Text>
+          </Pressable>
+          <Pressable accessibilityLabel={text.itemActions} testID={`library.actions.${item.name}`} disabled={loading}
+            onPress={() => openContextMenu(entryRef.current)} style={styles.rowAction}>
+            <SymbolView name="ellipsis" size={20} tintColor={colors.text} />
+          </Pressable>
+        </>
+      ) : <Pressable accessibilityRole="button" accessibilityLabel={text.itemActions}
+        testID={`library.actions.${item.name}`} disabled={loading} onPress={() => openContextMenu(entryRef.current)} hitSlop={6}
         style={[styles.cardAction, { backgroundColor: colors.background }]}>
         <SymbolView name="ellipsis" size={16} tintColor={colors.text} />
-      </Pressable>}
+      </Pressable>)}
+      <Modal visible={!!menu} transparent animationType="fade" onRequestClose={() => setMenu(null)}>
+        {menu && listing.status === 'complete' && <View style={styles.contextOverlay}>
+          <Pressable accessibilityLabel={text.cancel} style={styles.contextBackdrop} onPress={() => setMenu(null)} />
+          <View style={[
+            styles.contextTarget,
+            { left: Math.max(12, Math.min(menu.x, screenWidth - menu.width - 12)),
+              top: Math.max(12, Math.min(menu.y, screenHeight - menu.height - 12)),
+              width: menu.width, minHeight: menu.height, borderColor: colors.border, backgroundColor: colors.card,
+              transform: [{ scale: 1.1 }] },
+          ]} pointerEvents="none">
+            <View>
+              <LibraryPreview rootId={listing.rootId} address={address} item={item}
+                ratio={aspectRatios[currentColumns]} photoLabel={text.photo} videoLabel={text.video} />
+              <Text numberOfLines={1} style={{ color: colors.text, marginTop: 5 }}>{item.name}</Text>
+            </View>
+          </View>
+          <ScrollView style={[
+            styles.contextMenu,
+            { left: Math.max(12, Math.min(menu.x, screenWidth - 252)),
+              top: Math.max(12, Math.min(menu.y + menu.height * 1.1 + 8, screenHeight - Math.min(actions.length, 7) * 48 - 28)),
+              maxHeight: screenHeight - 32, backgroundColor: dark ? '#252529' : '#F4F4F6', borderColor: colors.border },
+          ]}>
+            {actions.map((action) => <Pressable key={action.title} accessibilityRole="button" onPress={() => {
+              setMenu(null);
+              executeAction(action.id, Date.now());
+            }} style={styles.contextAction}>
+              <SymbolView name={action.symbol} size={19} tintColor={action.destructive ? '#FF453A' : colors.text} />
+              <Text numberOfLines={1} style={{ flex: 1, color: action.destructive ? '#FF453A' : colors.text, fontSize: 16 }}>
+                {action.title}
+              </Text>
+            </Pressable>)}
+          </ScrollView>
+        </View>}
+      </Modal>
     </View>
   );
 }

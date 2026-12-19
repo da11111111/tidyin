@@ -7,7 +7,7 @@ import { getCoverImage, openScopedMedia } from './rootFiles';
 export type LibraryMedia = { path: string; identity: string | null; kind: 'photo' | 'video' };
 export type LibraryMediaSource = LibraryMedia & {
   rootId: string; dismissTitle: string; speedTitle?: string; cancelTitle?: string;
-  coverTitle?: string; favoriteTitle?: string; onCoverSaved?: () => void;
+  coverTitle?: string; favoriteTitle?: string; autoPlay?: boolean; onCoverSaved?: () => void;
   onViewed?: (media: LibraryMedia) => void;
 };
 export type LibraryMediaSession = { source: LibraryMediaSource; entries: readonly LibraryMedia[] };
@@ -33,7 +33,7 @@ export async function openLibraryMedia(
       dismissTitle: source.dismissTitle,
       speedTitle: source.speedTitle ?? '',
       cancelTitle: source.cancelTitle ?? source.dismissTitle,
-      autoPlay: String(settings.autoPlay),
+      autoPlay: String(source.autoPlay ?? settings.autoPlay),
       loop: 'false',
       continuing: String(continuing),
       fullscreen: String(fullscreen),
