@@ -1,5 +1,5 @@
 {
-  "generated_from": "F01-F19, V01-V18, U01-U16, T01-T30 definitions",
+  "generated_from": "F01-F20, V01-V19, U01-U16, T01-T31 definitions",
   "entries": [
     {
       "test_paths": [
@@ -1120,6 +1120,34 @@
         "spec/DECISION_REGISTER.json"
       ],
       "status": "resolved"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F20",
+      "code_paths": [
+        "product/src",
+        "product/app"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T31",
+      "code_paths": [
+        "product/src",
+        "product/app"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
     }
   ],
   "version": 1
