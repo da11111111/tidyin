@@ -323,6 +323,33 @@
       "git_status": "uncommitted_in_docs_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-19-LIBRARY-HEADER-COUNTS",
+      "decision": "ライブラリヘッダーに空き容量を表示しない。現在フォルダ直下のフォルダ数・動画数・写真数を、各種類のアイコンと件数で表示する。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザーが空き容量表示を不要とし、動画・写真に加えてフォルダのアイコンと件数を表示するよう明示しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "excerpts": [
+          "空き容量もいらない その代わりファイルマーク 動画マーク 写真マーク にして",
+          "ファイルマークというより、フォルダマークで 対象もフォルダを数えて"
+        ],
+        "system": "Codex conversation"
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/TRACEABILITY.json",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/app/index.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "uncommitted_in_docs_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
     }
   ]
 }

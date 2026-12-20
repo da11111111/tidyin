@@ -1148,6 +1148,19 @@
       "status": "pending_audit",
       "evidence_paths": [],
       "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T32",
+      "code_paths": [
+        "product/app/index.tsx"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
     }
   ],
   "version": 1

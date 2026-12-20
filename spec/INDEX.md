@@ -25,7 +25,7 @@
 | [DESIGN.md](DESIGN.md) | アプリ構成・技術方針 | F01–F20、V01–V17 |
 | [DATABASE.md](DATABASE.md) | 永続化モデルと整合性 | F03–F18、T03–T28 |
 | [UI_DESIGN.md](UI_DESIGN.md) | 画面・操作仕様 | U01–U16、F10–F19 |
-| [TEST_SPEC.md](TEST_SPEC.md) | 機能・異常系・リリース検証 | T01–T31 |
+| [TEST_SPEC.md](TEST_SPEC.md) | 機能・異常系・リリース検証 | T01–T32 |
 | [ROADMAP.md](ROADMAP.md) | フェーズ順と完了条件 | フェーズ1–10 |
 | [BUILD_PREFLIGHT.md](BUILD_PREFLIGHT.md) | push前検査の範囲と限界 | V14、T30 |
 | [NATIVE_PREFLIGHT.md](NATIVE_PREFLIGHT.md) | Windowsで検出できるネイティブ依存エラー | V14 |
