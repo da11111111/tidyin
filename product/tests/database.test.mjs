@@ -43,16 +43,16 @@ test('creates the schema and preserves settings when opened again', async (t) =>
   await migrate(db);
   sqlite.prepare('INSERT INTO settings VALUES (?, ?, ?)').run('theme', '"dark"', 1);
   await migrate(db);
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 6);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 7);
   assert.equal(sqlite.prepare('PRAGMA foreign_keys;').get().foreign_keys, 1);
   assert.equal(sqlite.prepare('SELECT value_json FROM settings WHERE key = ?').get('theme').value_json, '"dark"');
 });
 
 test('leaves a future schema version unchanged', async (t) => {
   const { db, sqlite } = openFixture(t);
-  sqlite.exec('PRAGMA user_version = 7;');
+  sqlite.exec('PRAGMA user_version = 8;');
   await assert.rejects(migrate(db), /Unsupported tidyin database version/);
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 7);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 8);
   assert.equal(sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'settings'").get(), undefined);
 });
 
@@ -65,8 +65,35 @@ test('migrates a phase 2 database without losing theme settings', async (t) => {
   `);
   await migrate(db);
   assert.equal(await readTheme(db), 'light');
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 6);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 7);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('roots', 'items', 'operations', 'operation_items')").get().count, 4);
+});
+
+test('migrates display names without altering existing paths or favorites', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    ALTER TABLE items DROP COLUMN display_name;
+    PRAGMA user_version = 6;
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);
+    INSERT INTO items (id, root_id, kind, name, relative_path, provider_id, added_at, state, scan_generation)
+    VALUES ('folder', 'root', 'folder', 'provider-testsmb', 'provider-testsmb', 'folder-id', 1, 'active', 1);
+  `);
+  await setFavorite(db, 'root', 'folder', true, 1);
+  await migrate(db);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 7);
+  assert.deepEqual({ ...sqlite.prepare('SELECT name, relative_path, display_name FROM items').get() },
+    { name: 'provider-testsmb', relative_path: 'provider-testsmb', display_name: null });
+  await applyDirectoryScan(db, { rootId: 'root', parentId: null }, { complete: true, entries: [
+    { kind: 'folder', name: 'provider-testsmb', displayName: 'testsmb', stableIdentity: 'folder-id' },
+  ] }, { createId: () => 'unused', now: 2 });
+  const favorite = (await getFavorites(db, 'root', 10))[0];
+  assert.equal(favorite.display_name, 'testsmb');
+  assert.equal(favorite.name, 'provider-testsmb');
+  assert.equal(favorite.relative_path, 'provider-testsmb');
+  await migrate(db);
+  assert.equal((await getFavorites(db, 'root', 10))[0].display_name, 'testsmb');
 });
 
 test('keeps one active path per root and rejects cross-root parents', async (t) => {
@@ -402,6 +429,7 @@ test('adopts committed phase 5 retirements without classifying unfinished moves 
   sqlite.exec(`
     DROP TABLE trash_members;
     DROP TABLE trash;
+    ALTER TABLE items DROP COLUMN display_name;
     PRAGMA user_version = 4;
     INSERT INTO roots (id, locator, provider, label, access_state, created_at)
     VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);
@@ -453,6 +481,7 @@ test('cleans legacy finished trash on upgrade and preserves pending and held rec
   const { db, sqlite } = openFixture(t);
   await migrate(db);
   sqlite.exec(`
+    ALTER TABLE items DROP COLUMN display_name;
     PRAGMA user_version = 5;
     INSERT INTO roots (id, locator, provider, label, access_state, created_at)
     VALUES ('root', 'root', 'local', 'Root', 'accessible', 1);

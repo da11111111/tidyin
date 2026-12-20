@@ -140,7 +140,8 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   const folder = item.kind === 'folder';
   const parent = 'parentPath' in item ? item.parentPath : path;
   const address = [...parent, item.name].join('/');
-  const prefix = 'parentPath' in item ? (expand ? parent.slice(path.length) : parent) : [];
+  const displayParent = 'parentDisplayPath' in item ? item.parentDisplayPath ?? parent : parent;
+  const prefix = 'parentPath' in item ? (expand ? displayParent.slice(path.length) : displayParent) : [];
   const mediaKind = item.kind === 'photo' || item.kind === 'video' ? item.kind : null;
   const canEdit = selection(item) !== null;
   const previewEnabled = listing.status === 'complete' && !moving;
@@ -153,7 +154,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     <Text numberOfLines={1} testID={mediaKind ? undefined : `library.item.${item.name}`}
       style={{ color: colors.text, paddingRight: currentColumns !== 1 && !selected && !moving && canEdit ? 26 : 0 }}>
       {prefix.length > 0 && <Text style={{ color: dark ? '#A3A3A3' : '#737373' }}>{prefix.join('/') + '/'}</Text>}
-      {item.name}
+      {item.displayName || item.name}
     </Text>
   );
   const row = [styles.row, { borderBottomColor: colors.border }];
@@ -389,7 +390,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     : <>{animatedPreview}{label}</>;
   const entry = selected && !moving ? (
     <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!marked, disabled: !canEdit }}
-      accessibilityLabel={item.name} disabled={!canEdit} onPress={() => toggleSelection(item)} style={styles.fileName}>
+      accessibilityLabel={item.displayName || item.name} disabled={!canEdit} onPress={() => toggleSelection(item)} style={styles.fileName}>
       {content}
     </Pressable>
   ) : mediaKind && !moving ? (

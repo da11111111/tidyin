@@ -380,7 +380,7 @@ export default function Library() {
               <Text numberOfLines={2} style={[styles.breadcrumbText, { color: colors.text }]}>{listing.label}</Text>
               <SymbolView name="chevron.right" size={13} tintColor={colors.text} />
             </Pressable> : <Text numberOfLines={2} style={[styles.breadcrumbText, { color: colors.text }]}>
-              {currentDirectoryName(listing.label, path)}
+              {listing.directoryLabel || currentDirectoryName(listing.label, path)}
             </Text>}
             {!moving && <><View style={styles.folderStats}>
               <SymbolView name="folder" size={15} tintColor={colors.text} />

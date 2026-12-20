@@ -118,12 +118,12 @@ export default function Favorites() {
         keyExtractor={({ id }) => id}
         renderItem={({ item }) => (
           <View style={{ width: (width - 32) / 3, padding: 4, position: 'relative' }}>
-            <Pressable accessibilityRole="button" accessibilityLabel={item.name} disabled={loading}
+            <Pressable accessibilityRole="button" accessibilityLabel={item.display_name || item.name} disabled={loading}
               onPress={() => open(item)} onLongPress={() => actions(item)}>
               <LibraryPreview rootId={root!} address={item.relative_path}
                 item={{ name: item.name, kind: item.kind, stableIdentity: item.provider_id }}
                 ratio={1.48} photoLabel={text.photo} videoLabel={text.video} />
-              <Text numberOfLines={1} style={{ color: colors.text, paddingVertical: 6, paddingRight: 26 }}>{item.name}</Text>
+              <Text numberOfLines={1} style={{ color: colors.text, paddingVertical: 6, paddingRight: 26 }}>{item.display_name || item.name}</Text>
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={text.itemActions} onPress={() => actions(item)}
               style={[styles.more, { backgroundColor: colors.background }]}>

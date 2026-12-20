@@ -17,7 +17,8 @@ export function listVisible<T extends ScannedEntry>(
         const folders = Number(b.kind === 'folder') - Number(a.kind === 'folder');
         if (folders) return folders;
       }
-      const nameOrder = names.compare(a.name, b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+      const nameOrder = names.compare(a.displayName || a.name, b.displayName || b.name)
+        || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
       const direction = order.descending ? -1 : 1;
       if (order.field === 'name') return direction * nameOrder;
       const left = a[order.field];
@@ -36,5 +37,5 @@ export function filterVisible<T extends ScannedEntry>(
 ): T[] {
   const term = normalized(query.trim());
   return entries.filter((item) => (filter === 'all' || item.kind === filter)
-    && normalized(item.name).includes(term));
+    && (normalized(item.name).includes(term) || normalized(item.displayName || item.name).includes(term)));
 }

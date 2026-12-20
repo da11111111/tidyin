@@ -79,12 +79,12 @@ export async function runFileMove(
           ids.item, address.destination, now, now + trashRetentionMs, observedUptime === null ? null : now, observedUptime,
           saved.itemId, saved.rootId, address.source, address.fingerprint,
         ) : await tx.runAsync(
-          `UPDATE items SET parent_id = ?, name = ?, relative_path = ?
+          `UPDATE items SET parent_id = ?, display_name = CASE WHEN name = ? THEN display_name ELSE NULL END, name = ?, relative_path = ?
            WHERE id = ? AND root_id = ? AND relative_path = ? AND state = 'active'
              AND NOT EXISTS (
                SELECT 1 FROM items WHERE root_id = ? AND relative_path = ? AND state = 'active'
              );`,
-          parentId, name, address.destination, saved.itemId, saved.rootId, address.source,
+          parentId, name, name, address.destination, saved.itemId, saved.rootId, address.source,
           saved.rootId, address.destination,
         );
         if (indexChange.changes !== 1) return;

@@ -4,6 +4,12 @@ import Darwin
 // One instance per picker request. Only closed classifications and numbers
 // cross the bridge. No file names, volume labels, or provider text.
 final class RootSelectionTrace {
+    private struct NameSnapshot {
+        let url: URL
+        let component: String
+        let localized: String?
+    }
+    private var previousName: NameSnapshot?
     let operation: String
     var attempt = 1
     private(set) var rows = [[String: Any]]()
@@ -44,6 +50,56 @@ final class RootSelectionTrace {
             if error is DiagnosticFailure { throw error }
             throw DiagnosticFailure(stage: stage, cause: error)
         }
+    }
+
+    // Compare actual representations in memory. Only relationships leave the app.
+    func inspectName(_ url: URL, stage: String) {
+        let localized: String?
+        do {
+            localized = try url.resourceValues(forKeys: [.localizedNameKey]).localizedName
+            record(stage + "NameRead", value: localized == nil ? "nil" : "available")
+        } catch {
+            localized = nil
+            record(stage + "NameRead", error: error)
+        }
+        let component = url.lastPathComponent
+        let current = NameSnapshot(url: url, component: component, localized: localized)
+        func comparison(_ a: String?, _ b: String?) -> String {
+            guard let a, let b else { return "unavailable" }
+            if a.utf8.elementsEqual(b.utf8) { return "same" }
+            if a.precomposedStringWithCanonicalMapping.utf8.elementsEqual(b.precomposedStringWithCanonicalMapping.utf8) {
+                return "nfcEquivalent"
+            }
+            return "changed"
+        }
+        func compareURL(_ a: URL, _ b: URL) -> String {
+            if a.absoluteString.utf8.elementsEqual(b.absoluteString.utf8) { return "same" }
+            guard a.scheme == b.scheme, a.host == b.host, a.port == b.port else { return "changed" }
+            let paths = comparison(a.path, b.path)
+            return paths == "same" ? "samePath" : paths
+        }
+        record(stage + "URL", value: previousName.map { compareURL($0.url, current.url) } ?? "initial")
+        record(stage + "Component", value: previousName.map { comparison($0.component, component) } ?? "initial")
+        record(stage + "Localized", value: localized == nil ? "unavailable" :
+            (previousName.map { comparison($0.localized, localized) } ?? "initial"))
+        let relation: String
+        if let localized, !localized.isEmpty {
+            if component.utf8.elementsEqual(localized.utf8) { relation = "equal" }
+            else if component.utf8.count > localized.utf8.count &&
+                    component.utf8.suffix(localized.utf8.count).elementsEqual(localized.utf8) {
+                relation = "componentPrefixed"
+            } else {
+                let normalizedComponent = component.precomposedStringWithCanonicalMapping
+                let normalizedName = localized.precomposedStringWithCanonicalMapping
+                if normalizedComponent.utf8.elementsEqual(normalizedName.utf8) { relation = "nfcEqual" }
+                else if normalizedComponent.utf8.count > normalizedName.utf8.count &&
+                            normalizedComponent.utf8.suffix(normalizedName.utf8.count).elementsEqual(normalizedName.utf8) {
+                    relation = "componentPrefixedNFC"
+                } else { relation = "different" }
+            }
+        } else { relation = "unavailable" }
+        record(stage + "NameRelation", value: relation)
+        previousName = current
     }
 
     // The diagnostic is optional. A provider may support enumeration without stat.
@@ -114,6 +170,7 @@ final class RootSelectionTrace {
             root.stopAccessingSecurityScopedResource()
             record("verifyRelease")
         }
+        inspectName(root, stage: "restored")
         try list(root, stage: "verifyList")
     }
 }

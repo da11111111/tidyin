@@ -10,12 +10,13 @@ const store = source('../modules/tidyin-files/ios/DiagnosticStore.swift');
 
 test('folder selection identifies each phase and balances security access', () => {
   const select = bookmark.slice(bookmark.indexOf('func select(_ url:'), bookmark.indexOf('func probe(_ url:'));
+  const create = bookmark.slice(bookmark.indexOf('private func selectedBookmark('), bookmark.indexOf('func select(_ url:'));
   for (const stage of ['access', 'prepare', 'write']) {
     assert.equal(select.split('diagnosticStep("' + stage + '")').length - 1, 1, stage);
   }
   assert.match(select, /startAccessingSecurityScopedResource\(\)/);
   assert.match(select, /defer \{ url\.stopAccessingSecurityScopedResource\(\) \}/);
-  assert.match(select, /bookmark = try trace\.measure\("bookmark"\) \{ try coordinatedBookmark\(url, trace: trace\)/);
+  assert.match(create, /bookmark = try trace\.measure\("bookmark"\) \{ try coordinatedBookmark\(url, trace: trace\)/);
   assert.match(select, /diagnosticStep\("prepare"\)[\s\S]*?storage\(\)/);
   assert.match(select, /diagnosticStep\("write"\)[\s\S]*?bookmark\.write/);
   assert.match(module, /tidyinDiagnostic\("selectRoot", "save", error\)/);
@@ -75,10 +76,22 @@ test('diagnostics retain safe domain, code and bounded underlying errors without
 const trace = source('../modules/tidyin-files/ios/RootSelectionTrace.swift');
 test('verify the selected directory independently before replacing the previous bookmark', () => {
   const select = bookmark.slice(bookmark.indexOf('func select(_ url:'), bookmark.indexOf('func probe(_ url:'));
-  assert.match(select, /trace\.attributes\(url\)[\s\S]*?trace\.list\(url, stage: "directList"\)[\s\S]*?coordinatedBookmark[\s\S]*?try direct\.get\(\)\s*\}[\s\S]*?try trace\.verify\(bookmark\)[\s\S]*?try storage\(\)[\s\S]*?bookmark\.write[\s\S]*?\.atomic/);
-  assert.match(select, /try direct\.get\(\)\s*guard let failure[\s\S]*?NSCocoaErrorDomain[\s\S]*?NSFileReadNoSuchFileError[\s\S]*?trace\.attempt = 2[\s\S]*?Thread\.sleep/);
-  assert.equal(select.match(/coordinatedBookmark\(/g)?.length, 2);
+  const create = bookmark.slice(bookmark.indexOf('private func selectedBookmark('), bookmark.indexOf('func select(_ url:'));
+  assert.match(select, /trace\.attributes\(url\)[\s\S]*?selectedBookmark\(url[\s\S]*?selectedBookmark\(candidate[\s\S]*?try trace\.verify\(bookmark\)[\s\S]*?try storage\(\)[\s\S]*?bookmark\.write[\s\S]*?\.atomic/);
+  assert.match(create, /trace\.list\(url, stage: "directList"\)[\s\S]*?try direct\.get\(\)\s*guard let failure[\s\S]*?isMissingItem\(failure\)[\s\S]*?trace\.attempt = 2[\s\S]*?Thread\.sleep/);
+  assert.equal(create.match(/coordinatedBookmark\(/g)?.length, 2);
   assert.match(trace, /resolvingBookmarkData:[\s\S]*?guard !stale[\s\S]*?root\.startAccessingSecurityScopedResource[\s\S]*?defer[\s\S]*?root\.stopAccessingSecurityScopedResource[\s\S]*?try list\(root, stage: "verifyList"\)/);
+});
+
+test('NFC recovery is limited to missing items and an unambiguous scoped directory', () => {
+  const recovery = bookmark.slice(bookmark.indexOf('private func isMissingItem('), bookmark.indexOf('private func selectedBookmark('));
+  const select = bookmark.slice(bookmark.indexOf('func select(_ url:'), bookmark.indexOf('func probe(_ url:'));
+  assert.match(recovery, /depth < 6[\s\S]*?NSCocoaErrorDomain[\s\S]*?NSFileReadNoSuchFileError[\s\S]*?NSPOSIXErrorDomain[\s\S]*?ENOENT/);
+  assert.match(recovery, /precomposedStringWithCanonicalMapping[\s\S]*?deletingLastPathComponent\(\)[\s\S]*?contentsOfDirectory/);
+  assert.match(recovery, /matches\.count == 1[\s\S]*?utf8\.elementsEqual[\s\S]*?isDirectory == true[\s\S]*?isSymbolicLink == false/);
+  assert.match(recovery, /match\.absoluteString\.utf8\.elementsEqual\(url\.absoluteString\.utf8\)/);
+  assert.match(select, /isMissingItem\(originalError\)[\s\S]*?normalizedDirectory\(url[\s\S]*?guard let candidate else[\s\S]*?throw originalError[\s\S]*?candidate\.startAccessingSecurityScopedResource\(\)[\s\S]*?if candidateScoped \{ candidate\.stopAccessingSecurityScopedResource\(\)/);
+  assert.match(select, /try trace\.verify\(bookmark\)[\s\S]*?bookmark\.write/);
 });
 
 test('root probes are debug only, bounded, and cannot change the stored selection', () => {
@@ -90,7 +103,30 @@ test('root probes are debug only, bounded, and cannot change the stored selectio
   }
   assert.match(trace, /TidyinBuildID/);
   assert.match(trace, /tidyinDiagnostic\(operation, stage, error\)/);
-  assert.doesNotMatch(trace, /absoluteString|lastPathComponent|localizedDescription|userInfo/);
+  assert.doesNotMatch(trace, /record\([^\n]*(?:absoluteString|lastPathComponent|localizedDescription|userInfo)/);
   assert.match(trace, /contains\(type\) \? type : "other"/);
   assert.match(trace, /"elapsedMs": elapsed/);
+});
+
+test('name diagnostics compare picker, coordinated and restored URLs without logging names', () => {
+  assert.match(bookmark, /trace\.inspectName\(url, stage: "picker"\)/);
+  assert.match(bookmark, /trace\.inspectName\(coordinated, stage: "coordinated"\)/);
+  assert.match(trace, /inspectName\(root, stage: "restored"\)/);
+  const inspect = trace.slice(trace.indexOf('func inspectName('), trace.indexOf('// The diagnostic is optional'));
+  for (const term of ['localizedNameKey', 'lastPathComponent', 'absoluteString', 'nfcEquivalent',
+    'componentPrefixed', 'componentPrefixedNFC', 'NameRead', 'NameRelation', 'catch']) {
+    assert.ok(inspect.includes(term), term);
+  }
+  assert.doesNotMatch(inspect, /record\([^\n]*value: (?:url|component|localized|current|a|b)(?:\.|[),])/);
+  const read = bookmark.slice(bookmark.indexOf('func read(segments:'), bookmark.indexOf('func withSelectedRoot'));
+  assert.doesNotMatch(read.match(/let keys: Set<URLResourceKey> = \[[\s\S]*?\]/)[0], /localizedNameKey/);
+  assert.match(read, /if kind == "folder" \{\s*entry\["displayName"\] = Self\.displayName\(child\)/);
+  assert.match(bookmark, /private static func displayName[\s\S]*?try\? url\.resourceValues[\s\S]*?return url\.lastPathComponent/);
+});
+
+test('folder display names prefer localizedName, then name, then the URL component without logging or renaming', () => {
+  const display = bookmark.slice(bookmark.indexOf('private static func displayName('),
+    bookmark.indexOf('func withSelectedRoot'));
+  assert.match(display, /try\? url\.resourceValues\(forKeys: \[\.localizedNameKey\]\)\.localizedName, !localized\.isEmpty[\s\S]*?return localized[\s\S]*?try\? url\.resourceValues\(forKeys: \[\.nameKey\]\)\.name, !name\.isEmpty[\s\S]*?return name[\s\S]*?return url\.lastPathComponent/);
+  assert.doesNotMatch(display, /record\(|tidyinDiagnostic\(|setResourceValues|moveItem|removeItem/);
 });
