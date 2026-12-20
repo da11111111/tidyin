@@ -245,7 +245,7 @@ export function checkGovernance(root = defaultRoot) {
     }
   }
   for (const relative of ['ai/hooks/session-start.mjs', 'ai/hooks/pre-tool-use.mjs', 'ai/hooks/workflow-event.mjs',
-    'ai/hooks/workflow-state.mjs', '.codex/rules/tidyin.rules', '.codex/config.toml']) {
+    'ai/hooks/workflow-state.mjs', 'ai/hooks/workflow-command.mjs', 'ai/hooks/workflow-publish.mjs', '.codex/rules/tidyin.rules', '.codex/config.toml']) {
     if (!existsSync(path.join(absoluteRoot, relative))) errors.push(`${relative}: ファイルがありません`);
   }
   const codexConfigPath = path.join(absoluteRoot, '.codex/config.toml');
@@ -253,7 +253,7 @@ export function checkGovernance(root = defaultRoot) {
     const config = readFileSync(codexConfigPath, 'utf8');
     const agents = config.split(/^\[/m).find((section) => /^agents\][ \t]*\r?\n/.test(section)) ?? '';
     if (!/^enabled\s*=\s*true\s*$/m.test(agents) || !/^max_concurrent_threads_per_session\s*=\s*2\s*$/m.test(agents)) {
-      errors.push('.codex/config.toml: 2担当の並列実行設定が不整合です');
+      errors.push('.codex/config.toml: 2担当の実行設定が不整合です');
     }
   }
   for (const role of ['specification', 'implementation']) {
@@ -264,7 +264,7 @@ export function checkGovernance(root = defaultRoot) {
     if (!new RegExp(`^name\\s*=\\s*"${role}"\\s*$`, 'm').test(definition)
       || !/^description\s*=\s*"\S.+"/m.test(definition)
       || !/^developer_instructions\s*=\s*"""/m.test(definition)
-      || !definition.includes(role === 'specification' ? 'TIDYIN_SPECIFICATION_COMPLETE' : 'TIDYIN_IMPLEMENTATION_COMPLETE')) {
+      || !definition.includes('独立')) {
       errors.push(`${relative}: 担当定義が不整合です`);
     }
   }

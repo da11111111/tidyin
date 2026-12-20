@@ -36,7 +36,7 @@
             "type": "command",
             "command": "node \"${PLUGIN_ROOT}/hooks/router.mjs\" user-prompt-submit",
             "commandWindows": "powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') user-prompt-submit\"",
-            "statusMessage": "並列作業を準備しています",
+            "statusMessage": "段階承認を準備しています",
             "timeout": 5
           }
         ]
@@ -77,7 +77,7 @@
             "type": "command",
             "command": "node \"${PLUGIN_ROOT}/hooks/router.mjs\" stop",
             "commandWindows": "powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') stop\"",
-            "statusMessage": "仕様担当の完了記録を確認しています",
+            "statusMessage": "最終承認を確認しています",
             "timeout": 5
           }
         ]
