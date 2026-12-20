@@ -15,7 +15,7 @@
 | Codex Sandbox | ローカルコマンドのファイル・ネットワーク権限 | Codexユーザー設定・ホスト実行環境。プロジェクトは危険な権限拡大を宣言しない |
 | Git Hooks | 通常のpush前に品質事前検査 | `.githooks/` と `product/scripts/` |
 | 自動テスト | 確定要件の実行可能な振る舞い検証 | `product/tests/`、`ios/UITests/` |
-| Subagents | 各開発依頼の仕様確認・更新とコード変更・テストを分担 | `.codex/agents/*.toml` の `specification`・`implementation`。手順は `ai/skills/tidyin-development/SKILL.md` |
+| Subagents | 各開発依頼の修正案・設計・実装を相互レビュー | `.codex/agents/*.toml` の `specification`・`implementation`。手順は `ai/skills/tidyin-development/SKILL.md` |
 | GitHub Actions | PR向け軽量品質検査、明示起動のmacOSビルド | `.github/workflows/` |
 | Branch Protection / Rulesets | サーバー側で直接更新・強制push・失敗CIを制限 | GitHub repository settings |
 | Memory | 判断や経緯の補助情報 | Codexユーザー領域。製品仕様の根拠には使わない |
@@ -56,35 +56,39 @@ spec/addenda/
 
 `outputs/tidyin/spec/` はGit正本から作る参照用ミラーです。手編集した内容を正本として扱わず、同期検査で一致を確認します。外部の作業用コピーがない環境ではミラー検査を適用しません。
 
-## 開発フロー
+## 相互レビューによる段階承認
 
-```text
-依頼
-  → メインが対象・要件・制約・合格条件を共通ブリーフに確定
-  → specification と implementation に同じブリーフを渡して並列開始
-      specification: 仕様・決定記録の確認と必要な更新（docs）
-      implementation: コード確認・修正・テスト・セルフレビュー（implementation）
-  → 両担当の完了後、メインが仕様・実装・テストを照合し不一致を修正
-  → 対象に応じたテストとcheck:build
-  → 通常pushはpre-pushが事前検査
-  → PRの軽量品質CI（構文・型・Lint・単体テスト・仕様整合）
-  → フェーズ終端のdevelopでiOS/macOSビルドと指定Simulator検証
-  → 成果物と検証記録を確認
-  → リリースはユーザー判定後にreleaseブランチで検証
-  → 明示的なリリース判定がある場合のみmain反映
-```
+1. メインは依頼、対象ID、基準SHA、変更範囲、合格条件を共有し、既存の specification と implementation を利用します。
+2. specification は仕様・コード・関連資料を調査し、根拠、影響範囲、検証項目を含む修正案を提出します。
+3. implementation は技術的根拠、影響範囲、既存仕様との整合性を独立して確認します。指摘があれば差し戻し、修正案の再提出と再レビューを繰り返します。
+4. 承認後、specification が設計書・決定事項・追跡表を更新し、修正案との整合を確認して設計を確定します。
+5. implementation は確定設計に従い実装、テスト、セルフレビューを行い、検証結果を提出します。
+6. specification は差分、設計との整合、テスト結果を独立してレビューします。差し戻し時は implementation が修正・再検証し、承認まで繰り返します。
+7. メインは両レビューと検証結果、未検証事項を確認し、既存の承認手順に従ってコミット・pushします。マージとリリースには従来どおりユーザーの明示許可が必要です。
 
-仕様・指示書のみの作業ブランチと、コード・テスト・CI用の作業ブランチを分けます。両者が依存するときは、統合用の作業ツリーに両ブランチを取り込み、統合状態で最後の検査をします。
+仕様用と実装用のブランチは既存の命名規則で分けます。段階承認は両方の差分を確認できる統合作業ツリーで管理し、最終検査は統合状態で行います。
 
-## Subagent の分担と統合
+## Hook と承認記録
 
-- メインは各開発依頼の内容、確定要件、対象仕様ID、変更範囲、禁止事項、合格条件、基準SHA、各ブランチを一つのブリーフにまとめ、`specification` と `implementation` に同じ内容を渡して同一セッションで並列に開始します。途中の追加要件も両方へ共有します。
-- `specification` は関連仕様・TBD・決定記録を確認し、必要な文書を `_docs` で更新します。変更不要のときも確認先と理由を返します。`implementation` は現行コードを確認し、`_implementation` で製品コード・テストを修正してセルフレビューします。互いのファイルを編集せず、競合する場合はメインが担当を割り当てます。
-- 各担当は変更差分、対象ID、検査結果、未検証事項、ブロッカーを返します。メインは両方の完了を確認し、仕様・決定記録・実装・テストの整合を照合します。不一致や検査失敗は担当へ戻して修正し、統合状態で `check:build` を実行します。判断待ちは記録し、独立した作業を続けます。未実施を合格として扱いません。
-- 役割定義は信頼済みプロジェクトの `.codex/agents/` に置きます。Codex の Subagent 機能と Skill／AGENTS の指示を用いて委譲します。Plugin manifest は役割定義の配布場所ではありません。機能が使えない場合は明示し、並列実行済みとは記録しません。
-- `UserPromptSubmit` は指示ごとの `turn_id` に新規記録を開始します。子の `turn_id` は親と異なる場合があるため、`session_id` と `agent_id` を使い、`SubagentStart`・`SubagentStop` の記録を親の作業に関連づけます。両担当が起動するまで `PreToolUse` は対応する書込みを拒否し、両担当が定められた完了記号を最終報告に返すまで `git commit`・`git push` を拒否します。`Stop` は両担当の完了記録がなければ継続を要求します。未起動の異常系もテストします。`Stop` の継続要求は新しいプロンプトを生成し得るため、メインは元の作業と新しいターンを照合し、両担当の結果と仕様・実装・検査結果を確認してから完了します。
-- [Codex Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) と [Hooks](https://learn.chatgpt.com/docs/hooks) を参照します。`SubagentStart` は開始後に発火し、Hook 自体は担当を起動できません。Hook は信頼設定と対応経路に依存し、間接的なシェル操作・非対応ツール・Hook 障害をすべて阻止できません。終了記録は成果の成功を証明しないため、メインが差分と検査結果を確認します。各担当の権限は親から継承され、ファイル分担は手順による制約です。並列作業はトークン消費と調整負荷が増えます。
+Hook は指示ごとに状態を作り、担当IDを起動記録と照合します。対応する編集経路では修正案の承認前の設計変更、設計確定前の実装、最終承認前のコミット・pushを拒否します。修正案または設計の内容が変わると関連承認を失効させます。実装差分が変わった場合も実装承認と最終承認を失効させます。
 
+両種の変更がある場合は統合作業ツリーで最終承認を取得し、同じ基準SHAのクリーンな docs・implementation 作業ツリーへ publish 操作で分離してコミット・pushします。既存のpre-pushを実行し、途中失敗は publish-history.json に記録します。詳細は開発Skillを参照してください。
+
+記録は作業ツリーの無視対象 .codex/workflow/ に置きます。各担当が JSON を作成し、リポジトリ直下から以下のコマンドを実行します。コマンドは対応する担当の Hook によって検査されます。
+
+| 操作 | 担当 | 記録ファイルと必須項目 |
+|---|---|---|
+| node ai/hooks/workflow-command.mjs propose | specification | proposal.json の proposal、sources、impact、checks |
+| node ai/hooks/workflow-command.mjs review-proposal | implementation | review-proposal.json の verdict と evidence |
+| node ai/hooks/workflow-command.mjs seal | specification | seal.json の evidence |
+| node ai/hooks/workflow-command.mjs verify | implementation | check:build を実行し verification.json を生成 |
+| node ai/hooks/workflow-command.mjs submit | implementation | submit.json の selfReview |
+| node ai/hooks/workflow-command.mjs review-implementation | specification | review-implementation.json の verdict と evidence |
+| node ai/hooks/workflow-command.mjs finalize | メイン | finalize.json の evidence |
+
+proposal は文章、sources・impact・checks とレビューの evidence は空でない文字列配列です。verdict は approve または changes を指定し、根拠に確認したファイル、判断理由、指摘と未検証事項を記載します。seal と finalize の evidence、selfReview は文章です。承認・差し戻し・失効は audit.json に記録し、検証結果は verification.json に保存します。記録はローカルに残るため、必要な証跡は最終報告に要約してください。未実施や失敗した検証は承認条件を満たしません。
+
+Hook は信頼設定と対応ツール経路に依存します。担当IDが取得できない環境では子のターンIDによる照合を試み、識別できない操作を拒否します。Hook障害、同一権限による記録改変、非対応経路は完全には防げません。Git Hook、CI、ブランチ保護を維持し、実際のCodex環境でも確認してください。
 ## 自動検査と強制力
 
 | 検査 | 実行時点 | 失敗時 | 回避可能性 |
@@ -94,8 +98,8 @@ spec/addenda/
 | Expo設定・JSバンドル | full `check:build` と必要なCI | 非ゼロ終了 | 検査そのものを変更できる |
 | Swift/Pods依存照合 | 事前検査、CI | 非ゼロ終了 | WindowsではXcodeコンパイルを代替できない |
 | Git pre-push | 通常のローカルpush | push中止 | `--no-verify`、設定変更、フック改変で迂回可能 |
-| Codex PreToolUse Hook | 対象ツール呼出し前 | 対応ツールならdenyを返す。両担当の未起動時は書込み、両担当の未完了時はコミット・pushを拒否 | 信頼済みプロジェクトでのみ読込。Hookの失敗は操作を止めない。別経路や管理者権限に対する強制境界ではない |
-| Codex SubagentStart / SubagentStop / Stop | 担当の起動・終了、メインの終了時 | ターンごとの起動・終了を記録し、未完了ならStopで継続を要求 | 起動後の記録。終了は成功の証明ではなく、障害・非対応経路で記録が欠け得る |
+| Codex PreToolUse Hook | 対象ツール呼出し前 | 対応ツールならdenyを返す。承認状態と変更内容に応じて設計変更・実装・コミット・pushを拒否 | 信頼済みプロジェクトでのみ読込。Hookの失敗は操作を止めない。別経路や管理者権限に対する強制境界ではない |
+| Codex SubagentStart / SubagentStop / Stop | 担当の起動・終了、メインの終了時 | 担当の起動・終了と承認を記録し、未完了ならStopで継続を要求 | 起動後の記録。終了は成功の証明ではなく、障害・非対応経路で記録が欠け得る |
 | Codex Rules | 外部実行ポリシー評価 | `forbidden`または`prompt` | 実験的機能。前方一致の引数ルールであり、複合シェル・別ツール・別認証経路すべてを制御しない |
 | GitHub PR check | PR更新時 | required statusならマージ不可 | protection設定を管理者が変更可能。管理者bypassの設定を確認する |
 | Xcode/iOS Simulator | macOSの指定CI | CI失敗 | Windowsローカルのpush前には同等実行不可 |

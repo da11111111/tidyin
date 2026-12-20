@@ -840,6 +840,28 @@
       "git_status": "uncommitted",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
+    },
+    {
+      "id": "DEC-2026-12-21-CROSS-REVIEW-GATES",
+      "decision": "既存の specification と implementation を相互レビューによる段階承認に変更し、修正案、設計、実装、検証、最終確認の順に進める。変更時は関連承認を失効させる。",
+      "decision_date": "2026-12-21",
+      "grounds": "ユーザーが段階承認、Hookによる制限、記録と迂回テストを明示しました。",
+      "source": {
+        "system": "Codex conversation",
+        "excerpt": "既存のspecification・implementationによる並列作業方式を、相互レビューによる段階承認方式へ変更してください。"
+      },
+      "supersedes": "DEC-2026-12-20-SUBAGENT-WORKFLOW",
+      "formal_targets": [
+        "AGENTS.md",
+        "spec/AI_DEVELOPMENT_GOVERNANCE.md",
+        "ai/skills/tidyin-development/SKILL.md",
+        "ai/hooks/workflow-state.mjs"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_check_build_and_hook_simulation_passed_Codex_runtime_unverified",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
     }
   ]
 }
