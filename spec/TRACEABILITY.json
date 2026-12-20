@@ -696,7 +696,9 @@
     },
     {
       "test_paths": [
-        "product/tests"
+        "product/tests",
+        "product/tests/nativeBookmarkDiagnostics.test.mjs",
+        "product/tests/rootProbe.test.mjs"
       ],
       "source": "spec/TEST_SPEC.md",
       "id": "T01",
@@ -1075,7 +1077,9 @@
     },
     {
       "test_paths": [
-        "product/tests"
+        "product/tests",
+        "product/tests/nativeBookmarkDiagnostics.test.mjs",
+        "product/tests/rootProbe.test.mjs"
       ],
       "source": "spec/TEST_SPEC.md",
       "id": "T28",
