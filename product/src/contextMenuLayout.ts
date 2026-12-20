@@ -44,10 +44,11 @@ export function contextMenuLayout(target: ContextRect, overlay: ContextRect, act
   const extraY = target.height * (placement.scale - 1) / 2;
   const visualLeft = left + placement.translateX - target.width * (placement.scale - 1) / 2;
   const menuWidth = Math.max(0, Math.min(240, overlay.width - 24));
-  const menuHeight = Math.min(actionCount, 7) * 48 + 28;
+  // ScrollView needs a bounded height, including when the menu exceeds the viewport.
+  const menuHeight = Math.min(Math.max(0, overlay.height - 32), Math.max(0, actionCount) * 46 + 14);
   const menuTop = Math.max(12, Math.min(top + placement.translateY + target.height + extraY + 8, overlay.height - menuHeight - 12));
   return {
     target: { left, top, width: target.width, height: target.height },
-    menu: { left: Math.max(12, Math.min(visualLeft, overlay.width - menuWidth - 12)), top: menuTop, width: menuWidth },
+    menu: { left: Math.max(12, Math.min(visualLeft, overlay.width - menuWidth - 12)), top: menuTop, width: menuWidth, height: menuHeight },
   };
 }

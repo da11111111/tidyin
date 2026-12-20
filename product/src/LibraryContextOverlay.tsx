@@ -89,14 +89,15 @@ function OverlayLayer({ overlay, frame, frameReady }: { overlay: Overlay; frame:
     {frameReady && <Animated.ScrollView pointerEvents={interactive ? 'auto' : 'none'}
       accessibilityElementsHidden={!interactive} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
       style={[styles.contextMenu, { ...layout.menu, opacity: menuOpacity,
-        maxHeight: frame.height - 32, backgroundColor: overlay.background, borderColor: overlay.border }]}>
+        backgroundColor: overlay.background, borderColor: overlay.border }]}>
       {overlay.actions.map((action) => <TextAction key={action.id} action={action} color={overlay.text} onPress={() => overlay.onAction(action.id)} />)}
     </Animated.ScrollView>}
   </View>;
 }
 
 function TextAction({ action, color, onPress }: { action: ContextOverlayAction; color: ColorValue; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} style={styles.contextAction}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={action.title} testID={`library.context.action.${action.id}`}
+    onPress={onPress} style={styles.contextAction}>
     <SymbolView name={action.symbol} size={19} tintColor={action.destructive ? '#FF453A' : color} />
     <Text numberOfLines={1} style={{ flex: 1, color: action.destructive ? '#FF453A' : color, fontSize: 16 }}>{action.title}</Text>
   </Pressable>;

@@ -324,10 +324,22 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     if (!reusePress) resetOverlay();
     const token = reusePress ? menuVersion.current : ++menuVersion.current;
     ++pressVersion.current;
-    const revision = listGeometryRevision.current;
+    let revision = listGeometryRevision.current;
+    let retries = 0;
     const show = (rect: ContextRect, viewport: ContextRect) => {
       if (token !== menuVersion.current) return;
-      if (revision !== listGeometryRevision.current) { resetOverlay(); return; }
+      if (revision !== listGeometryRevision.current) {
+        // A tap can scroll its button into view before window measurement finishes.
+        // Re-measure once the list settles; long presses still cancel on movement.
+        if (!reusePress && retries++ < 2) {
+          requestAnimationFrame(() => {
+            if (token !== menuVersion.current || target !== entryRef.current) return;
+            revision = listGeometryRevision.current;
+            measurePreview(target, show, () => { if (token === menuVersion.current) resetOverlay(); });
+          });
+        } else resetOverlay();
+        return;
+      }
       cancelPreviewTimer();
       setOwnMenuLock(true);
       if (overlayPrepared.current) {

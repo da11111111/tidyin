@@ -48,6 +48,10 @@ test('keeps the measured target origin and places the menu inside the overlay', 
   const offset = contextMenuLayout({ x: 32, y: 120, width: 358, height: 60 }, { x: 8, y: 44, width: 390, height: 800 }, 5);
   assert.deepEqual(offset.target, { left: 24, top: 76, width: 358, height: 60 });
   assert.ok(offset.menu.left >= 12 && offset.menu.left + offset.menu.width <= 390 - 12);
+  assert.ok(layout.menu.height > 0 && layout.menu.top + layout.menu.height <= 800 - 12);
+  const constrained = contextMenuLayout({ x: 0, y: 0, width: 100, height: 80 },
+    { x: 0, y: 0, width: 390, height: 200 }, 12);
+  assert.ok(constrained.menu.height <= 200 - 32 && constrained.menu.top + constrained.menu.height <= 200 - 12);
 });
 
 test('moves previews only far enough to fit all list edges at 170%', () => {

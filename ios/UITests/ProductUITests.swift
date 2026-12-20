@@ -18,4 +18,10 @@ class ProductUITestCase: XCTestCase {
     func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
+
+    func tapContextAction(_ action: String, for item: String, in app: XCUIApplication,
+                          file: StaticString = #filePath, line: UInt = #line) {
+        tap("library.actions.\(item)", in: app, file: file, line: line)
+        tap("library.context.action.\(action)", in: app, file: file, line: line)
+    }
 }
