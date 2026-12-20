@@ -17,6 +17,7 @@ export async function restoreTrash(db: SQLiteDatabase, rootId: string, entry: Tr
   const parent = newParent ?? entry.original_locator.split('/').slice(0, -1);
   const listing = await readPublicDirectory(db, parent);
   if (listing.status !== 'complete' || listing.rootId !== rootId) return newParent ? 'blocked' : 'choose_destination';
+  if (listing.partial) return 'blocked';
   const name = planRestoreName(entry.name, entry.kind, listing.entries.map((item) => item.name));
   if (!name) return 'blocked';
   const ids = { operation: await newTrashOperationID(db), item: await newTrashOperationID(db) };

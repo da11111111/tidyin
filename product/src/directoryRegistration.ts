@@ -8,10 +8,10 @@ class DeferredDirectoryRegistration extends Error {}
 /** Register the root and its directory index in one transaction. */
 export async function recordDirectoryListing(
   db: Pick<SQLiteDatabase, 'withExclusiveTransactionAsync'>,
-  listing: { rootId: string; label: string; entries: readonly ScannedEntry[] },
+  listing: { rootId: string; label: string; entries: readonly ScannedEntry[]; partial?: boolean },
   path: readonly string[],
 ): Promise<boolean> {
-  if (listing.entries.some(({ stableIdentity }) => !stableIdentity)) return false;
+  if (listing.partial || listing.entries.some(({ stableIdentity }) => !stableIdentity)) return false;
   const now = Date.now();
   try {
     await db.withExclusiveTransactionAsync(async (tx) => {

@@ -392,6 +392,10 @@ export default function Library() {
             </View>
             </>}
           </View>
+          {listing.partial && <View>
+            <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.folderPartial}</Text>
+            <Button title={text.retry} disabled={loading} onPress={() => { void load(path); }} />
+          </View>}
           {restoringTrash.length > 0 && <View style={styles.fileRow}>
             <Button title={text.restoreHere} disabled={!indexed || !!globalMatches || !!moving} onPress={restoreHere} />
             <Button title={text.cancel} onPress={() => router.setParams({ restoreTrash: undefined })} />
@@ -469,7 +473,7 @@ export default function Library() {
               requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, setLoading, load, rememberMedia,
             }} />}
             keyboardShouldPersistTaps="handled"
-            ListEmptyComponent={expanding ? undefined : <Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
+            ListEmptyComponent={expanding || listing.partial ? undefined : <Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
           </LibraryCellLayer.Provider>
           </View>
           </GestureDetector>

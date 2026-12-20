@@ -383,6 +383,22 @@
         }
       }
     },
+    "folderPartial": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部の項目を読み込めませんでした。再読み込みしてください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some items could not be read. Reload to try again."
+          }
+        }
+      }
+    },
     "folderUnavailable": {
       "localizations": {
         "ja": {

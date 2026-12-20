@@ -42,6 +42,14 @@ test('disconnection, expired permission and missing folder preserve location for
   await assert.rejects(restoreDirectory(db, 'a', async () => ({ listing: listing('b') })), /scope changed/);
 });
 
+test('partial listings do not replace the last successfully read directory', async t => {
+  const db = fixture(t);
+  await rememberDirectory(db, listing('a'), ['photos']);
+  await rememberDirectory(db, { ...listing('a'), partial: true }, ['other']);
+  await rememberDirectory(db, { ...listing('a'), partial: true }, []);
+  assert.deepEqual((await restoreDirectory(db, 'a', read)).path, ['photos']);
+});
+
 test('reject corrupt, traversal, absolute and trash paths before accessing native files', async t => {
   const db = fixture(t);
   for (const value of ['x/../b', '.', 'x//a', '/absolute', 'a\0b', '.tidyin-trash-' + 'a'.repeat(32), 7]) {

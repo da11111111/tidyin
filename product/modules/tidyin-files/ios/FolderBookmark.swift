@@ -267,7 +267,7 @@ final class FolderBookmark {
         }
     }
 
-    private func selectedChild(_ segment: String, in parent: URL) throws -> URL {
+    private func selectedChild(_ segment: String, in parent: URL, root: URL, trace: RootSelectionTrace) throws -> URL {
         guard !segment.isEmpty, segment != ".", segment != "..",
               !segment.contains("/"), !segment.contains("\0") else { throw FolderError.invalidChild }
         var error: NSError?
@@ -277,10 +277,8 @@ final class FolderBookmark {
                 let entries = try RootSelectionTrace.children(at: directory, keys: [.isDirectoryKey, .isSymbolicLinkKey])
                 let matches = entries.filter { $0.lastPathComponent.utf8.elementsEqual(segment.utf8) }
                 guard matches.count == 1, let match = matches.first else { throw FolderError.invalidChild }
-                let values = try diagnosticStep("attributes") {
-                    try match.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-                }
-                guard values.isDirectory == true, values.isSymbolicLink == false else { throw FolderError.invalidChild }
+                trace.inspectTarget(root: root, target: match)
+                try trace.targetAttributes(match, requireNonSymlink: true)
                 try checkChildBoundary(match, in: directory)
                 return match
             }
@@ -300,59 +298,99 @@ final class FolderBookmark {
         }
         defer { if selection.securityScoped { root.stopAccessingSecurityScopedResource() } }
 
+        let trace = RootSelectionTrace("readDirectory", includeEnvironment: false)
         var target = root
         for segment in segments {
-            target = try selectedChild(segment, in: target)
+            target = try selectedChild(segment, in: target, root: root, trace: trace)
         }
 
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey,
                                          .contentTypeKey, .contentModificationDateKey, .fileSizeKey]
-        var error: NSError?
-        var listing: Result<[[String: Any]], Error>?
+        var listing: Result<(entries: [[String: Any]], skipped: Int), Error>?
         var directoryLabel: String?
-        NSFileCoordinator().coordinate(readingItemAt: target, options: [], error: &error) { directory in
-            listing = Result {
-                directoryLabel = Self.displayName(directory)
-                let children = try diagnosticStep("list") {
-                    try RootSelectionTrace.children(at: directory, keys: Array(keys))
-                }
-                let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-                defer { if descriptor >= 0 { close(descriptor) } }
-                return try children.compactMap { child in
-                    let values = try diagnosticStep("attributes") { try child.resourceValues(forKeys: keys) }
-                    if values.isSymbolicLink == true { return nil }
-                    guard values.isDirectory == true || values.isRegularFile == true else { return nil }
-                    try checkChildBoundary(child, in: directory)
-                    let kind: String
-                    if values.isDirectory == true { kind = "folder" }
-                    else if values.contentType?.conforms(to: .image) == true { kind = "photo" }
-                    else if values.contentType?.conforms(to: .movie) == true { kind = "video" }
-                    else if values.contentType?.conforms(to: .archive) == true
-                                || child.lastPathComponent.range(of: "\\.(zip|rar|[r-z][0-9]{2})$",
-                                                                options: [.regularExpression, .caseInsensitive]) != nil {
-                        kind = "archive"
+        try trace.measure("coordinate") {
+            var error: NSError?
+            NSFileCoordinator().coordinate(readingItemAt: target, options: .withoutChanges, error: &error) { directory in
+                listing = Result {
+                    trace.inspectTarget(root: root, target: directory)
+                    // Coordination can change the access context even when the URL text matches.
+                    try trace.targetAttributes(directory, requireNonSymlink: !segments.isEmpty)
+                    directoryLabel = Self.displayName(directory)
+                    let children = try trace.measure("list") {
+                        try RootSelectionTrace.children(at: directory, keys: nil, trace: trace)
                     }
-                    else { kind = "other" }
-                    let identity = ExclusiveMove.indexIdentity(directory: descriptor, name: child.lastPathComponent)
-                    var entry: [String: Any] = ["name": child.lastPathComponent, "kind": kind,
-                                                "stableIdentity": identity.map { $0 as Any } ?? NSNull()]
-                    // Display metadata must not cause a directory listing to fail.
-                    // Keep file extensions visible and use the physical name for operations.
-                    if kind == "folder" {
-                        entry["displayName"] = Self.displayName(child)
+                    let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                    defer { if descriptor >= 0 { close(descriptor) } }
+                    var entries = [[String: Any]]()
+                    var skipped = 0
+                    var failureCounts = RootSelectionTrace.ChildFailureCounts()
+                    var firstFailure: Error?
+                    for child in children {
+                        let values: URLResourceValues
+                        do {
+                            values = try child.resourceValues(forKeys: keys)
+                        } catch {
+                            failureCounts.add(child, stage: "childItemAttributes", error: error)
+                            if firstFailure == nil { firstFailure = DiagnosticFailure(stage: "childItemAttributes", cause: error) }
+                            skipped += 1
+                            continue
+                        }
+                        // Unknown link status cannot be trusted for navigation or indexing.
+                        guard let isLink = values.isSymbolicLink else {
+                            let error = DiagnosticFailure(stage: "childSafety", cause: FolderError.invalidChild)
+                            failureCounts.add(child, stage: "childSafety", error: error)
+                            if firstFailure == nil { firstFailure = error }
+                            skipped += 1
+                            continue
+                        }
+                        if isLink { continue }
+                        if values.isDirectory != true && values.isRegularFile != true {
+                            if values.isDirectory == nil || values.isRegularFile == nil {
+                                let error = DiagnosticFailure(stage: "childSafety", cause: FolderError.invalidChild)
+                                failureCounts.add(child, stage: "childSafety", error: error)
+                                if firstFailure == nil { firstFailure = error }
+                                skipped += 1
+                            }
+                            continue
+                        }
+                        // A boundary violation invalidates the whole listing, even if other children succeeded.
+                        try checkChildBoundary(child, in: directory)
+                        let kind: String
+                        if values.isDirectory == true { kind = "folder" }
+                        else if values.contentType?.conforms(to: .image) == true { kind = "photo" }
+                        else if values.contentType?.conforms(to: .movie) == true { kind = "video" }
+                        else if values.contentType?.conforms(to: .archive) == true
+                                    || child.lastPathComponent.range(of: "\\.(zip|rar|[r-z][0-9]{2})$",
+                                                                    options: [.regularExpression, .caseInsensitive]) != nil {
+                            kind = "archive"
+                        }
+                        else { kind = "other" }
+                        let identity = ExclusiveMove.indexIdentity(directory: descriptor, name: child.lastPathComponent)
+                        var entry: [String: Any] = ["name": child.lastPathComponent, "kind": kind,
+                                                    "stableIdentity": identity.map { $0 as Any } ?? NSNull()]
+                        if kind == "folder" { entry["displayName"] = Self.displayName(child) }
+                        if let date = values.contentModificationDate {
+                            entry["modifiedAt"] = (date.timeIntervalSince1970 * 1000).rounded()
+                        }
+                        if values.isRegularFile == true, let size = values.fileSize { entry["sizeBytes"] = size }
+                        entries.append(entry)
                     }
-                    if let date = values.contentModificationDate {
-                        entry["modifiedAt"] = (date.timeIntervalSince1970 * 1000).rounded()
-                    }
-                    if values.isRegularFile == true, let size = values.fileSize { entry["sizeBytes"] = size }
-                    return entry
+                    trace.recordChildFailures(failureCounts, total: skipped)
+                    if let firstFailure, skipped == children.count { throw firstFailure }
+                    return (entries, skipped)
                 }
             }
+            if let error { throw DiagnosticFailure(stage: "coordinate", cause: error) }
+            guard listing != nil else { throw FolderError.unavailable }
         }
-        if let error { throw DiagnosticFailure(stage: "coordinate", cause: error) }
         guard let listing else { throw DiagnosticFailure(stage: "coordinate", cause: FolderError.unavailable) }
+        let collected = try listing.get()
         var result: [String: Any] = ["status": "complete", "label": Self.displayName(root),
-                                     "rootId": selection.id, "entries": try listing.get()]
+                                     "rootId": selection.id, "entries": collected.entries]
+        if collected.skipped > 0 {
+            result["partial"] = true
+            result["skippedCount"] = collected.skipped
+        }
         if let directoryLabel { result["directoryLabel"] = directoryLabel }
         if let bytes = try? root.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity {
             result["availableBytes"] = bytes

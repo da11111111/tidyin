@@ -13,7 +13,7 @@ function safePath(path: readonly string[]) {
 }
 
 export async function rememberDirectory(db: Storage, listing: Refresh['listing'], path: readonly string[]) {
-  if (listing.status !== 'complete' || !listing.rootId || !safePath(path)) return;
+  if (listing.status !== 'complete' || listing.partial || !listing.rootId || !safePath(path)) return;
   if (!path.length) {
     await db.runAsync('DELETE FROM settings WHERE key = ?', key(listing.rootId));
     return;

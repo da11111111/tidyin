@@ -8,6 +8,10 @@ export type ProbeRow = {
   domain?: string;
   code?: number;
   value?: string;
+  isTargetUnderRoot?: boolean;
+  hasNonASCII?: boolean;
+  rootDepth?: number;
+  targetDepth?: number;
 };
 
 type ProbeModule = {

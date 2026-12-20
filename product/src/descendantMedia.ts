@@ -28,7 +28,10 @@ export async function* descendantMedia(
       throw new Error('The selected folder changed during the scan');
     }
     if (listing.status !== 'complete') partial = true;
-    else stack.push({ parentPath, displayPath, items: listVisible(listing.entries, '', order, 'all'), next: 0 });
+    else {
+      if (listing.partial) partial = true;
+      stack.push({ parentPath, displayPath, items: listVisible(listing.entries, '', order, 'all'), next: 0 });
+    }
     return true;
   }
 

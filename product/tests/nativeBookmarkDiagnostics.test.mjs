@@ -40,16 +40,53 @@ test('coordinated directory reads use shallow enumeration and fallback only on f
   assert.match(trace, /NSFileCoordinator\(\)\.coordinate\(readingItemAt: url,[\s\S]*?Self\.children\(at: directory/);
   const read = bookmark.slice(bookmark.indexOf('func read(segments:'), bookmark.indexOf('func withSelectedRoot'));
   assert.match(read, /NSFileCoordinator\(\)\.coordinate[\s\S]*?RootSelectionTrace\.children\(at: directory/);
-  assert.match(read, /target = try selectedChild\(segment, in: target\)/);
+  assert.match(read, /target = try selectedChild\(segment, in: target, root: root, trace: trace\)/);
   assert.match(read, /try checkChildBoundary\(child, in: directory\)/);
   assert.doesNotMatch(read, /checkBoundary\(directory, root: root\)/);
   const child = bookmark.slice(bookmark.indexOf('private func selectedChild('), bookmark.indexOf('func read(segments:'));
-  assert.match(child, /RootSelectionTrace\.children\(at: directory[\s\S]*?lastPathComponent\.utf8\.elementsEqual\(segment\.utf8\)[\s\S]*?matches\.count == 1[\s\S]*?isDirectory == true, values\.isSymbolicLink == false[\s\S]*?checkChildBoundary\(match, in: directory\)/);
+  assert.match(child, /RootSelectionTrace\.children\(at: directory[\s\S]*?lastPathComponent\.utf8\.elementsEqual\(segment\.utf8\)[\s\S]*?matches\.count == 1[\s\S]*?trace\.inspectTarget\(root: root, target: match\)[\s\S]*?trace\.targetAttributes\(match, requireNonSymlink: true\)[\s\S]*?checkChildBoundary\(match, in: directory\)/);
   assert.match(bookmark, /private func checkChildBoundary[\s\S]*?resolved\.count == boundary\.count \+ 1, resolved\.starts\(with: boundary\)/);
   assert.doesNotMatch(read, /appendPathComponent\(segment\)/);
-  for (const stage of ['resolve', 'access', 'list', 'attributes', 'coordinate']) {
+  for (const stage of ['resolve', 'access', 'list', 'childItemAttributes', 'coordinate']) {
     assert.ok(read.includes('"' + stage + '"'), stage);
   }
+});
+
+test('target and child failures are separated and diagnostics contain only fixed classifications', () => {
+  const read = bookmark.slice(bookmark.indexOf('func read(segments:'), bookmark.indexOf('func withSelectedRoot'));
+  const trace = source('../modules/tidyin-files/ios/RootSelectionTrace.swift');
+  assert.match(read, /try trace\.targetAttributes\(directory,?[\s\S]*?RootSelectionTrace\.children/);
+  assert.match(read, /catch \{\s*failureCounts\.add\(child, stage: "childItemAttributes", error: error\)[\s\S]*?skipped \+= 1\s*continue/);
+  assert.match(read, /try checkChildBoundary\(child, in: directory\)/);
+  assert.match(read, /if let firstFailure, skipped == children\.count \{ throw firstFailure \}/);
+  assert.match(read, /if collected\.skipped > 0 \{\s*result\["partial"\] = true/);
+  assert.match(read, /trace\.inspectTarget\(root: root, target: directory\)[\s\S]*?trace\.targetAttributes\(directory/);
+  assert.doesNotMatch(read, /alreadyValidated|if !alreadyValidated/);
+  assert.match(read, /try trace\.targetAttributes\(directory, requireNonSymlink: !segments\.isEmpty\)/);
+  assert.match(trace, /groups\.count < 16[\s\S]*?overflow \+= 1/);
+  assert.match(trace, /record\(key\.stage, value: flags \+ "Count\\\(group\.count\)", error: group\.error\)/);
+  for (const key of ['isTargetUnderRoot', 'rootDepth', 'targetDepth', 'hasNonASCII',
+    'isNonASCII', 'isDotPrefixed', 'isKnownSystemName']) {
+    assert.ok(trace.includes('record("' + key + '"'), key);
+  }
+  const inspection = trace.slice(trace.indexOf('func inspectTarget('), trace.indexOf('func record('));
+  assert.doesNotMatch(inspection, /value: (?:name|url|root|target)\s*[,)]/);
+});
+
+test('target metrics use fixed typed JSON fields without exposing URL text', () => {
+  const inspect = trace.slice(trace.indexOf('func inspectTarget('), trace.indexOf('struct ChildFailureCounts'));
+  for (const key of ['isTargetUnderRoot', 'hasNonASCII']) {
+    assert.match(inspect, new RegExp('measurement: \\.flag\\(\\.' + key + ','));
+  }
+  for (const key of ['rootDepth', 'targetDepth']) {
+    assert.match(inspect, new RegExp('measurement: \\.depth\\(\\.' + key + ','));
+  }
+  assert.match(store, /case flag\(DiagnosticFlag, Bool\)/);
+  assert.match(store, /case depth\(DiagnosticDepth, Int\)/);
+  assert.match(store, /case let \.flag\(key, value\): record\[key\.rawValue\] = value/);
+  assert.match(store, /case let \.depth\(key, value\):\s*if value >= 0 \{ record\[key\.rawValue\] = value \}/);
+  assert.match(store, /measurement\?\.apply\(to: &record\)/);
+  assert.doesNotMatch(inspect, /value: "(?:yes|no|count)/);
 });
 
 test('diagnostics retain safe domain, code and bounded underlying errors without provider text', () => {
