@@ -1,8 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { useTheme } from 'expo-router/react-navigation';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { useRef, useState, type ElementRef } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState, type ElementRef } from 'react';
+import { Animated, Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
 import { LibraryPreview } from './LibraryPreview';
 import { reportException } from './diagnostics';
@@ -55,6 +55,8 @@ type MenuAction = { id: 'select' | 'rename' | 'move' | 'extract' | 'compress' | 
 export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryContext }) {
   const [menu, setMenu] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const longPressActivated = useRef(false);
+  const [pressScale] = useState(() => new Animated.Value(1));
+  const [menuTargetScale] = useState(() => new Animated.Value(0.94));
   const entryRef = useRef<ElementRef<typeof View>>(null);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const { db, path, expand, moving, selected, loading, listing, files, currentColumns, colors, dark,
@@ -173,9 +175,22 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     longPressActivated.current = true;
     openContextMenu(entryRef.current);
   };
+  useEffect(() => {
+    if (!menu) return;
+    menuTargetScale.setValue(0.94);
+    Animated.spring(menuTargetScale, { toValue: 1.1, speed: 24, bounciness: 4, useNativeDriver: true }).start();
+  }, [menu, menuTargetScale]);
   const onContextLongPress = Platform.OS === 'ios' && canEdit && !selected && !moving && listing.status === 'complete'
     ? handleLongPress : undefined;
-  const onPressIn = () => { longPressActivated.current = false; };
+  const onPressIn = () => {
+    longPressActivated.current = false;
+    if (onContextLongPress) {
+      Animated.spring(pressScale, { toValue: 1.06, speed: 28, bounciness: 3, useNativeDriver: true }).start();
+    }
+  };
+  const onPressOut = () => {
+    Animated.spring(pressScale, { toValue: 1, speed: 30, bounciness: 2, useNativeDriver: true }).start();
+  };
   const shouldSkipPress = () => {
     if (!longPressActivated.current) return false;
     longPressActivated.current = false;
@@ -196,28 +211,31 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     </Pressable>
   ) : mediaKind && !moving ? (
     <Pressable testID={`library.media.${item.name}`} accessibilityRole="button" disabled={loading}
-      style={styles.fileName} delayLongPress={300} onPressIn={onPressIn} onLongPress={onContextLongPress}
+      style={styles.fileName} delayLongPress={300} onPressIn={onPressIn} onPressOut={onPressOut}
+      onLongPress={onContextLongPress}
       onPress={() => {
         if (shouldSkipPress()) return;
         playMedia();
       }}>{content}</Pressable>
   ) : folder || 'parentPath' in item ? (
     <Pressable accessibilityRole="button" testID={`library.folder.${item.name}`} disabled={loading} style={styles.fileName}
-      delayLongPress={300} onPressIn={onPressIn} onLongPress={onContextLongPress}
+      delayLongPress={300} onPressIn={onPressIn} onPressOut={onPressOut} onLongPress={onContextLongPress}
       onPress={() => {
         if (shouldSkipPress()) return;
         void load(folder ? [...parent, item.name] : parent);
       }}>
       {content}
     </Pressable>
-  ) : <Pressable style={styles.fileName} delayLongPress={300} onPressIn={onPressIn}
+  ) : <Pressable style={styles.fileName} delayLongPress={300} onPressIn={onPressIn} onPressOut={onPressOut}
     onLongPress={onContextLongPress}>{content}</Pressable>;
 
   return (
     <View style={currentColumns === 1 ? [row, styles.fileRow] : {
       width: (width - 32) / currentColumns, padding: 4, position: 'relative',
     }}>
-      <View ref={entryRef} collapsable={false} style={styles.fileName}>{entry}</View>
+      <Animated.View ref={entryRef} collapsable={false} style={[styles.fileName, { transform: [{ scale: pressScale }] }]}>
+        {entry}
+      </Animated.View>
       {canEdit && selected && !moving && currentColumns === 1 && (
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!marked }}
           onPress={() => toggleSelection(item)} style={styles.selectBox}>
@@ -250,19 +268,19 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
       <Modal visible={!!menu} transparent animationType="fade" onRequestClose={() => setMenu(null)}>
         {menu && listing.status === 'complete' && <View style={styles.contextOverlay}>
           <Pressable accessibilityLabel={text.cancel} style={styles.contextBackdrop} onPress={() => setMenu(null)} />
-          <View style={[
+          <Animated.View style={[
             styles.contextTarget,
             { left: Math.max(12, Math.min(menu.x, screenWidth - menu.width - 12)),
               top: Math.max(12, Math.min(menu.y, screenHeight - menu.height - 12)),
               width: menu.width, minHeight: menu.height, borderColor: colors.border, backgroundColor: colors.card,
-              transform: [{ scale: 1.1 }] },
+              transform: [{ scale: menuTargetScale }] },
           ]} pointerEvents="none">
             <View>
               <LibraryPreview rootId={listing.rootId} address={address} item={item}
                 ratio={aspectRatios[currentColumns]} photoLabel={text.photo} videoLabel={text.video} />
               <Text numberOfLines={1} style={{ color: colors.text, marginTop: 5 }}>{item.name}</Text>
             </View>
-          </View>
+          </Animated.View>
           <ScrollView style={[
             styles.contextMenu,
             { left: Math.max(12, Math.min(menu.x, screenWidth - 252)),

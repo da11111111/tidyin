@@ -8,6 +8,9 @@ test('opens the shared item menu from long press without force thresholds', () =
   assert.doesNotMatch(entrySource, /Gesture\.ForceTouch\(\)|minForce/);
   assert.match(entrySource, /onLongPress=\{onContextLongPress\}/);
   assert.match(entrySource, /openContextMenu\(entryRef\.current\)/);
+  assert.match(entrySource, /delayLongPress=\{300\}/);
+  assert.match(entrySource, /Animated\.spring\(pressScale/);
+  assert.match(entrySource, /Animated\.spring\(menuTargetScale/);
   assert.match(entrySource, /testID=\{`library\.actions\.\$\{item\.name\}`\}/);
 });
 
