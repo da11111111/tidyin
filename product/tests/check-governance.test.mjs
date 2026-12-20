@@ -5,6 +5,28 @@ import path from 'node:path';
 import test from 'node:test';
 import { checkGovernance } from '../scripts/check-governance.mjs';
 
+function validHooksConfig() {
+  const events = [
+    ['SessionStart', 'session-start', '*'],
+    ['PreToolUse', 'pre-tool-use', 'Bash|exec_command|apply_patch|Edit|Write|mcp__.*'],
+    ['UserPromptSubmit', 'user-prompt-submit'],
+    ['SubagentStart', 'subagent-start', 'specification|implementation'],
+    ['SubagentStop', 'subagent-stop', 'specification|implementation'],
+    ['Stop', 'stop'],
+  ];
+  const hooks = {};
+  for (const [event, operation, matcher] of events) {
+    const handler = {
+      type: 'command',
+      command: 'node "${PLUGIN_ROOT}/hooks/router.mjs" ' + operation,
+      commandWindows: 'powershell -NoProfile -Command "node (Join-Path $env:PLUGIN_ROOT \'hooks/router.mjs\') ' + operation + '"',
+      timeout: 5,
+    };
+    hooks[event] = [{ ...(matcher ? { matcher } : {}), hooks: [handler] }];
+  }
+  return { description: 'tidyin governance fixture', hooks };
+}
+
 function withFixture(callback) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'tidyin-governance-'));
   try {
@@ -14,14 +36,22 @@ function withFixture(callback) {
     writeFileSync(path.join(root, 'spec', 'TRACEABILITY.json'), JSON.stringify({ version: 1, entries: [] }));
     mkdirSync(path.join(root, 'ai', 'hooks'), { recursive: true });
     mkdirSync(path.join(root, '.codex', 'rules'), { recursive: true });
+    mkdirSync(path.join(root, '.codex', 'agents'), { recursive: true });
     mkdirSync(path.join(root, 'ai', 'skills', 'tidyin-development'), { recursive: true });
     mkdirSync(path.join(root, '.agents', 'plugins'), { recursive: true });
     writeFileSync(path.join(root, "ai", "plugin.json"), JSON.stringify({"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json","name":"tidyin-development","version":"0.1.0","description":"tidyin development workflows","extensions":{"com.openai":{"hooks":"./hooks/hooks.json"}}}));
     writeFileSync(path.join(root, ".agents", "plugins", "marketplace.json"), JSON.stringify({"name":"tidyin-control","interface":{"displayName":"tidyin Control"},"plugins":[{"name":"tidyin-development","source":{"source":"local","path":"./ai"},"policy":{"installation":"AVAILABLE","authentication":"ON_INSTALL"},"category":"Productivity"}]}));
-    writeFileSync(path.join(root, "ai", "hooks", "hooks.json"), JSON.stringify({"description":"tidyin project guidance and common Git bypass protection","hooks":{"SessionStart":[{"matcher":"*","hooks":[{"type":"command","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" session-start","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') session-start\"","statusMessage":"仕様索引を確認しています","timeout":5}]}],"PreToolUse":[{"matcher":"Bash|exec_command","hooks":[{"type":"command","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" pre-tool-use","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') pre-tool-use\"","statusMessage":"Git回避オプションを確認しています","timeout":5}]}]}}));
+    writeFileSync(path.join(root, 'ai', 'hooks', 'hooks.json'), JSON.stringify(validHooksConfig()));
     writeFileSync(path.join(root, 'ai', 'hooks', 'router.mjs'), '');
     writeFileSync(path.join(root, 'ai', 'hooks', 'session-start.mjs'), '');
     writeFileSync(path.join(root, 'ai', 'hooks', 'pre-tool-use.mjs'), '');
+    writeFileSync(path.join(root, 'ai', 'hooks', 'workflow-event.mjs'), '');
+    writeFileSync(path.join(root, 'ai', 'hooks', 'workflow-state.mjs'), '');
+    writeFileSync(path.join(root, '.codex', 'config.toml'), '[agents]\nenabled = true\nmax_concurrent_threads_per_session = 2\n');
+    for (const role of ['specification', 'implementation']) {
+      writeFileSync(path.join(root, '.codex', 'agents', `tidyin-${role}.toml`),
+        `name = "${role}"\ndescription = "Fixture for ${role}"\ndeveloper_instructions = """\nTIDYIN_${role.toUpperCase()}_COMPLETE\n"""\n`);
+    }
     writeFileSync(path.join(root, '.codex', 'rules', 'tidyin.rules'), 'prefix_rule()');
     writeFileSync(path.join(root, 'ai', 'skills', 'tidyin-development', 'SKILL.md'), '---\nname: tidyin-development\ndescription: Use for tidyin work.\n---\n');
     callback(root);
@@ -142,7 +172,7 @@ test('Hook matcherと実行コマンドの個別破損を検出する', () => {
   for (const event of ['SessionStart', 'PreToolUse']) {
     for (const field of ['matcher', 'command', 'commandWindows', 'async', 'timeout']) {
       withFixture((root) => {
-        const config = {"description":"tidyin project guidance and common Git bypass protection","hooks":{"SessionStart":[{"matcher":"*","hooks":[{"type":"command","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" session-start","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') session-start\"","statusMessage":"仕様索引を確認しています","timeout":5}]}],"PreToolUse":[{"matcher":"Bash|exec_command","hooks":[{"type":"command","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" pre-tool-use","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') pre-tool-use\"","statusMessage":"Git回避オプションを確認しています","timeout":5}]}]}};
+        const config = validHooksConfig();
         const group = config.hooks[event][0];
         if (field === 'matcher') group.matcher = 'never-matches';
         else if (field === 'async') group.hooks[0].async = true;
