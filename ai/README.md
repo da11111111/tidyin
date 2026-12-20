@@ -4,6 +4,12 @@
 
 公式仕様: https://developers.openai.com/plugins/build/plugins
 
+## Subagent の運用
+
+既存の `tidyin-development` Skill が各開発依頼の `specification`・`implementation` への並列委譲と統合確認を案内します。役割定義は Plugin キャッシュではなく、作業リポジトリの `.codex/agents/` から Codex が読み込みます。対象リポジトリを信頼済みプロジェクトとして開き、新規セッションで両役割が利用できることを確認してください。旧ブランチに定義がない場合は、承認済みの定義があるブランチを利用します。
+
+Plugin manifest は Subagent の自動起動を宣言しません。メインが Codex の Subagent 機能で同じ要件を両担当へ渡します。Hook は指示ごとの両担当の起動・完了を記録し、対応経路で両担当の起動前の書込みと完了前のコミット・push・終了を制限します。子のターンIDが親と異なる場合はセッションIDと担当IDで記録を関連づけます。信頼設定と実行経路に依存し、すべての操作や起動を保証しません。詳細は [開発手順](skills/tidyin-development/SKILL.md) と [管理設計](../spec/AI_DEVELOPMENT_GOVERNANCE.md) を参照してください。公式仕様は https://learn.chatgpt.com/docs/agent-configuration/subagents です。
+
 ## CI起動Skillと運用Skill
 
 `ai/skills/tidyin-ci-start/SKILL.md` はCIの目的・対象コミット・workflow_dispatch入力を決め、正しい設定で起動する独立Skillです。IPAが必要な場合は `device_ipa=true` を必須とします。既存の `ai/skills/tidyin-ci-operations/SKILL.md` は公開範囲、run監視、Artifact取得、失敗調査を担当し、新規起動前にはCI起動Skillを参照します。二つのSkillを重複登録せず、両方とも同じPlugin内の `ai/skills/` から読み込みます。

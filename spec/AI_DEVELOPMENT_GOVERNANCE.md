@@ -10,12 +10,12 @@
 | 製品仕様 | 確定要件・未決定事項・設計・操作・テスト | `spec/` のみ。詳細はINDEX.md |
 | ユーザー決定事項 | 内容、日時、根拠、正式反映先、反映・検証・Git・統合状態 | `spec/DECISION_REGISTER.json` |
 | Skills | 繰り返し使う具体的な作業手順 | `ai/skills/` |
-| Codex Hooks | セッションの簡潔な案内、特定ツール呼出しの事前検査 | `ai/hooks/hooks.json` と `ai/hooks/` |
+| Codex Hooks | セッション案内、ターン単位の Subagent 起動・終了記録、対応ツールの事前検査と終了時の継続要求 | `ai/hooks/hooks.json` と `ai/hooks/` |
 | Codex Rules | 対象コマンドの禁止・確認要求 | `.codex/rules/`。Codexの実験的コマンドポリシー |
 | Codex Sandbox | ローカルコマンドのファイル・ネットワーク権限 | Codexユーザー設定・ホスト実行環境。プロジェクトは危険な権限拡大を宣言しない |
 | Git Hooks | 通常のpush前に品質事前検査 | `.githooks/` と `product/scripts/` |
 | 自動テスト | 確定要件の実行可能な振る舞い検証 | `product/tests/`、`ios/UITests/` |
-| Subagents | 高リスク差分の独立な補助レビュー | 必須化しない。人間・CIゲートの代替にしない |
+| Subagents | 各開発依頼の仕様確認・更新とコード変更・テストを分担 | `.codex/agents/*.toml` の `specification`・`implementation`。手順は `ai/skills/tidyin-development/SKILL.md` |
 | GitHub Actions | PR向け軽量品質検査、明示起動のmacOSビルド | `.github/workflows/` |
 | Branch Protection / Rulesets | サーバー側で直接更新・強制push・失敗CIを制限 | GitHub repository settings |
 | Memory | 判断や経緯の補助情報 | Codexユーザー領域。製品仕様の根拠には使わない |
@@ -60,8 +60,11 @@ spec/addenda/
 
 ```text
 依頼
-  → 対象IDの仕様・TBD区分・テストと差分を確認
-  → docsブランチまたはimplementationブランチで分離作業
+  → メインが対象・要件・制約・合格条件を共通ブリーフに確定
+  → specification と implementation に同じブリーフを渡して並列開始
+      specification: 仕様・決定記録の確認と必要な更新（docs）
+      implementation: コード確認・修正・テスト・セルフレビュー（implementation）
+  → 両担当の完了後、メインが仕様・実装・テストを照合し不一致を修正
   → 対象に応じたテストとcheck:build
   → 通常pushはpre-pushが事前検査
   → PRの軽量品質CI（構文・型・Lint・単体テスト・仕様整合）
@@ -73,6 +76,15 @@ spec/addenda/
 
 仕様・指示書のみの作業ブランチと、コード・テスト・CI用の作業ブランチを分けます。両者が依存するときは、統合用の作業ツリーに両ブランチを取り込み、統合状態で最後の検査をします。
 
+## Subagent の分担と統合
+
+- メインは各開発依頼の内容、確定要件、対象仕様ID、変更範囲、禁止事項、合格条件、基準SHA、各ブランチを一つのブリーフにまとめ、`specification` と `implementation` に同じ内容を渡して同一セッションで並列に開始します。途中の追加要件も両方へ共有します。
+- `specification` は関連仕様・TBD・決定記録を確認し、必要な文書を `_docs` で更新します。変更不要のときも確認先と理由を返します。`implementation` は現行コードを確認し、`_implementation` で製品コード・テストを修正してセルフレビューします。互いのファイルを編集せず、競合する場合はメインが担当を割り当てます。
+- 各担当は変更差分、対象ID、検査結果、未検証事項、ブロッカーを返します。メインは両方の完了を確認し、仕様・決定記録・実装・テストの整合を照合します。不一致や検査失敗は担当へ戻して修正し、統合状態で `check:build` を実行します。判断待ちは記録し、独立した作業を続けます。未実施を合格として扱いません。
+- 役割定義は信頼済みプロジェクトの `.codex/agents/` に置きます。Codex の Subagent 機能と Skill／AGENTS の指示を用いて委譲します。Plugin manifest は役割定義の配布場所ではありません。機能が使えない場合は明示し、並列実行済みとは記録しません。
+- `UserPromptSubmit` は指示ごとの `turn_id` に新規記録を開始します。子の `turn_id` は親と異なる場合があるため、`session_id` と `agent_id` を使い、`SubagentStart`・`SubagentStop` の記録を親の作業に関連づけます。両担当が起動するまで `PreToolUse` は対応する書込みを拒否し、両担当が定められた完了記号を最終報告に返すまで `git commit`・`git push` を拒否します。`Stop` は両担当の完了記録がなければ継続を要求します。未起動の異常系もテストします。`Stop` の継続要求は新しいプロンプトを生成し得るため、メインは元の作業と新しいターンを照合し、両担当の結果と仕様・実装・検査結果を確認してから完了します。
+- [Codex Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) と [Hooks](https://learn.chatgpt.com/docs/hooks) を参照します。`SubagentStart` は開始後に発火し、Hook 自体は担当を起動できません。Hook は信頼設定と対応経路に依存し、間接的なシェル操作・非対応ツール・Hook 障害をすべて阻止できません。終了記録は成果の成功を証明しないため、メインが差分と検査結果を確認します。各担当の権限は親から継承され、ファイル分担は手順による制約です。並列作業はトークン消費と調整負荷が増えます。
+
 ## 自動検査と強制力
 
 | 検査 | 実行時点 | 失敗時 | 回避可能性 |
@@ -82,12 +94,13 @@ spec/addenda/
 | Expo設定・JSバンドル | full `check:build` と必要なCI | 非ゼロ終了 | 検査そのものを変更できる |
 | Swift/Pods依存照合 | 事前検査、CI | 非ゼロ終了 | WindowsではXcodeコンパイルを代替できない |
 | Git pre-push | 通常のローカルpush | push中止 | `--no-verify`、設定変更、フック改変で迂回可能 |
-| Codex PreToolUse Hook | 対象ツール呼出し前 | 対応ツールならdenyを返す | 信頼済みプロジェクトでのみ読込。Hookの失敗は操作を止めない。別経路や管理者権限に対する強制境界ではない |
+| Codex PreToolUse Hook | 対象ツール呼出し前 | 対応ツールならdenyを返す。両担当の未起動時は書込み、両担当の未完了時はコミット・pushを拒否 | 信頼済みプロジェクトでのみ読込。Hookの失敗は操作を止めない。別経路や管理者権限に対する強制境界ではない |
+| Codex SubagentStart / SubagentStop / Stop | 担当の起動・終了、メインの終了時 | ターンごとの起動・終了を記録し、未完了ならStopで継続を要求 | 起動後の記録。終了は成功の証明ではなく、障害・非対応経路で記録が欠け得る |
 | Codex Rules | 外部実行ポリシー評価 | `forbidden`または`prompt` | 実験的機能。前方一致の引数ルールであり、複合シェル・別ツール・別認証経路すべてを制御しない |
 | GitHub PR check | PR更新時 | required statusならマージ不可 | protection設定を管理者が変更可能。管理者bypassの設定を確認する |
 | Xcode/iOS Simulator | macOSの指定CI | CI失敗 | Windowsローカルのpush前には同等実行不可 |
 
-Hooksはツールの拒否と短い追加案内に限定します。Hook出力・Skill説明・AGENTSを長い作業記録にせず、必要な仕様だけを読むことでコンテキストを抑えます。Hook障害時のfail-open制約を考慮し、最後の品質ゲートはGitHub側で行います。
+Hooksはターン単位の記録、対応ツールの拒否と短い追加案内に使います。Hook出力・Skill説明・AGENTSを長い作業記録にせず、必要な仕様だけを読むことでコンテキストを抑えます。Hook障害時のfail-open制約を考慮し、最後の品質ゲートはGitHub側で行います。
 
 ## 仕様変更運用
 
