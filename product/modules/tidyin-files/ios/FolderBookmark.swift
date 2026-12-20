@@ -124,20 +124,26 @@ final class FolderBookmark {
     func select(_ url: URL) throws {
         lock.lock()
         defer { lock.unlock() }
-        guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
+        try diagnosticStep("access") {
+            guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
+        }
         defer { url.stopAccessingSecurityScopedResource() }
-        let bookmark = try url.bookmarkData(options: .minimalBookmark,
-                                            includingResourceValuesForKeys: nil, relativeTo: nil)
-        try bookmark.write(to: storage(), options: [.atomic, .completeFileProtection])
+        let bookmark = try diagnosticStep("bookmark") {
+            try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
+        }
+        let destination = try diagnosticStep("prepare") { try storage() }
+        try diagnosticStep("write") {
+            try bookmark.write(to: destination, options: [.atomic, .completeFileProtection])
+        }
     }
 
     func read(segments: [String]) throws -> [String: Any] {
         lock.lock()
         defer { lock.unlock() }
-        guard let selection = try currentSelection() else { return ["status": "unselected"] }
+        guard let selection = try diagnosticStep("resolve", { try currentSelection() }) else { return ["status": "unselected"] }
         let root = selection.root
         guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
-            throw FolderError.requiresAccess
+            throw DiagnosticFailure(stage: "access", cause: FolderError.requiresAccess)
         }
         defer { if selection.securityScoped { root.stopAccessingSecurityScopedResource() } }
 
@@ -146,7 +152,9 @@ final class FolderBookmark {
             guard !segment.isEmpty, segment != ".", segment != "..",
                   !segment.contains("/"), !segment.contains("\0") else { throw FolderError.invalidChild }
             target.appendPathComponent(segment, isDirectory: true)
-            let values = try target.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            let values = try diagnosticStep("attributes") {
+                try target.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            }
             guard values.isDirectory == true, values.isSymbolicLink == false else {
                 throw FolderError.invalidChild
             }
@@ -160,12 +168,16 @@ final class FolderBookmark {
             listing = Result {
                 let boundary = root.resolvingSymlinksInPath().standardizedFileURL.pathComponents
                 let resolved = directory.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-                guard resolved.starts(with: boundary) else { throw FolderError.invalidChild }
-                let children = try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))
+                guard resolved.starts(with: boundary) else {
+                    throw DiagnosticFailure(stage: "boundary", cause: FolderError.invalidChild)
+                }
+                let children = try diagnosticStep("list") {
+                    try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))
+                }
                 let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                 defer { if descriptor >= 0 { close(descriptor) } }
                 return try children.compactMap { child in
-                    let values = try child.resourceValues(forKeys: keys)
+                    let values = try diagnosticStep("attributes") { try child.resourceValues(forKeys: keys) }
                     if values.isSymbolicLink == true { return nil }
                     guard values.isDirectory == true || values.isRegularFile == true else { return nil }
                     let kind: String
@@ -189,7 +201,8 @@ final class FolderBookmark {
                 }
             }
         }
-        guard error == nil, let listing else { throw FolderError.unavailable }
+        if let error { throw DiagnosticFailure(stage: "coordinate", cause: error) }
+        guard let listing else { throw DiagnosticFailure(stage: "coordinate", cause: FolderError.unavailable) }
         var result: [String: Any] = ["status": "complete", "label": root.lastPathComponent,
                                      "rootId": selection.id, "entries": try listing.get()]
         if let bytes = try? root.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity {

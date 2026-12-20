@@ -1,6 +1,6 @@
 import Foundation
 
-// Only fixed operation identifiers, categories and numeric codes are accepted.
+// Only fixed identifiers, classified domains and numeric codes are accepted.
 final class DiagnosticStore {
     static let shared = DiagnosticStore()
     private let queue = DispatchQueue(label: "tidyin.diagnostics")
@@ -45,7 +45,8 @@ final class DiagnosticStore {
         }
     }
 
-    func append(_ operation: String, _ stage: String, _ category: String, _ code: Int?) {
+    func append(_ operation: String, _ stage: String, _ category: String, _ code: Int?,
+                domain: DiagnosticDomain? = nil, details: DiagnosticDetails? = nil, depth: Int? = nil) {
         let identifier = #"^[A-Za-z][A-Za-z0-9]{0,39}$"#
         guard [operation, stage, category].allSatisfy({
             $0.range(of: identifier, options: .regularExpression) != nil
@@ -59,6 +60,10 @@ final class DiagnosticStore {
                     "operation": operation, "stage": stage, "category": category
                 ]
                 if let code { record["code"] = code }
+                if let domain { record["domain"] = domain.rawValue }
+                if let message = details?.message { record["message"] = message }
+                if let reason = details?.reason { record["reason"] = reason }
+                if let depth { record["depth"] = depth }
                 var data = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
                 data.append(0x0a)
                 let info = try self.current?.resourceValues(forKeys: [.fileSizeKey, .creationDateKey])

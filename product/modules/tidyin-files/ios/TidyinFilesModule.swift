@@ -260,7 +260,7 @@ public final class TidyinFilesModule: Module {
                         promise.resolve(true)
                     } catch {
                         tidyinDiagnostic("selectRoot", "save", error)
-                        promise.reject("ERR_ROOT_ACCESS", "The selected folder could not be saved")
+                        promise.reject("ERR_ROOT_ACCESS", "The selected folder could not be saved (" + diagnosticSummary(error) + ")")
                     }
                 }
                 self.selection = delegate
@@ -364,6 +364,13 @@ public final class TidyinFilesModule: Module {
         AsyncFunction("readDirectory") { (segments: [String]) -> [String: Any] in
             do { return try self.bookmark.read(segments: segments) }
             catch FolderError.requiresAccess { return ["status": "needs_access"] }
+            catch let failure as DiagnosticFailure {
+                tidyinDiagnostic("readDirectory", "read", failure)
+                if let folderError = failure.cause as? FolderError, case .requiresAccess = folderError {
+                    return ["status": "needs_access"]
+                }
+                return ["status": "incomplete"]
+            }
             catch { tidyinDiagnostic("readDirectory", "read", error); return ["status": "incomplete"] }
         }
 

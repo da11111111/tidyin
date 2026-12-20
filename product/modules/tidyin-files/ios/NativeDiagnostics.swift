@@ -1,13 +1,107 @@
 import Darwin
+import FileProvider
 import Foundation
 
+// Never persist an arbitrary NSError domain. Providers can embed private
+// identifiers in domains as well as in error messages and userInfo.
+enum DiagnosticDomain: String {
+    case cocoa, posix, url, osStatus, mach, fileProvider, other
+
+    static func classify(_ domain: String) -> DiagnosticDomain {
+        switch domain {
+        case NSCocoaErrorDomain: return .cocoa
+        case NSPOSIXErrorDomain: return .posix
+        case NSURLErrorDomain: return .url
+        case NSOSStatusErrorDomain: return .osStatus
+        case NSMachErrorDomain: return .mach
+        case NSFileProviderErrorDomain: return .fileProvider
+        default: return .other
+        }
+    }
+
+    var foundationName: String? {
+        switch self {
+        case .cocoa: return NSCocoaErrorDomain
+        case .posix: return NSPOSIXErrorDomain
+        case .url: return NSURLErrorDomain
+        case .osStatus: return NSOSStatusErrorDomain
+        case .mach: return NSMachErrorDomain
+        case .fileProvider: return NSFileProviderErrorDomain
+        case .other: return nil
+        }
+    }
+}
+
+// Reconstruct the system description from the classified domain and code.
+// Never copy userInfo, provider-supplied text, URLs or paths into diagnostics.
+struct DiagnosticDetails {
+    let message: String?
+    let reason: String?
+
+    // Only emit fixed, non-identifying phrases from provider text. Unknown
+    // descriptions fall back to the system's description without userInfo.
+    private static func safePhrase(_ text: String?) -> String? {
+        guard let text else { return nil }
+        let phrases = [
+            "Permission denied", "Operation not permitted", "No such file or directory",
+            "Invalid argument", "File exists", "Input/output error",
+            "The network connection was lost", "The Internet connection appears to be offline"
+        ]
+        return phrases.first { text.range(of: $0, options: .caseInsensitive) != nil }
+    }
+
+    init(domain: DiagnosticDomain, error: NSError) {
+        guard let name = domain.foundationName else {
+            message = nil
+            reason = nil
+            return
+        }
+        let safeError = NSError(domain: name, code: error.code, userInfo: nil)
+        message = Self.safePhrase(error.localizedDescription) ?? safeError.localizedDescription
+        reason = Self.safePhrase(error.localizedFailureReason) ?? safeError.localizedFailureReason
+    }
+}
+
+struct DiagnosticFailure: Error {
+    let stage: String
+    let cause: Error
+}
+
+func diagnosticStep<T>(_ stage: String, _ action: () throws -> T) throws -> T {
+    do { return try action() }
+    catch let failure as DiagnosticFailure { throw failure }
+    catch { throw DiagnosticFailure(stage: stage, cause: error) }
+}
+
+func diagnosticSummary(_ error: Error) -> String {
+    let failure = error as? DiagnosticFailure
+    let native = (failure?.cause ?? error) as NSError
+    let domain = DiagnosticDomain.classify(native.domain)
+    return "stage=\(failure?.stage ?? "unknown") domain=\(domain.rawValue) code=\(native.code)"
+}
+
 func tidyinDiagnostic(_ operation: String, _ stage: String, _ error: Error) {
-    let native = error as NSError
-    NSLog("[tidyin-diag] operation=%@ stage=%@ type=%@ code=%ld", operation, stage, String(reflecting: type(of: error)), native.code)
-    DiagnosticStore.shared.append(operation, stage, "native", native.code)
-    if let underlying = native.userInfo[NSUnderlyingErrorKey] as? NSError {
-        NSLog("[tidyin-diag] operation=%@ stage=%@ type=underlying code=%ld", operation, stage, underlying.code)
-        DiagnosticStore.shared.append(operation, stage, "underlying", underlying.code)
+    let failure = error as? DiagnosticFailure
+    let resolvedStage = failure?.stage ?? stage
+    var pending: [(NSError, Int)] = [((failure?.cause ?? error) as NSError, 0)]
+    var seen = Set<ObjectIdentifier>()
+    while !pending.isEmpty && seen.count < 16 {
+        let (native, depth) = pending.removeFirst()
+        guard seen.insert(ObjectIdentifier(native)).inserted else { continue }
+        let domain = DiagnosticDomain.classify(native.domain)
+        let category = depth == 0 ? "native" : "underlying"
+        let details = DiagnosticDetails(domain: domain, error: native)
+        NSLog("[tidyin-diag] operation=%@ stage=%@ type=%@ domain=%@ code=%ld depth=%ld",
+              operation, resolvedStage, category, domain.rawValue, native.code, depth)
+        DiagnosticStore.shared.append(operation, resolvedStage, category, native.code,
+                                     domain: domain, details: details, depth: depth)
+        guard depth < 6 else { continue }
+        if let underlying = native.userInfo[NSUnderlyingErrorKey] as? NSError {
+            pending.append((underlying, depth + 1))
+        }
+        if let underlying = native.userInfo[NSMultipleUnderlyingErrorsKey] as? [NSError] {
+            pending.append(contentsOf: underlying.prefix(16).map { ($0, depth + 1) })
+        }
     }
 }
 
