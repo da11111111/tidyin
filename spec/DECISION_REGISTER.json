@@ -292,6 +292,36 @@
       "git_status": "uncommitted_in_docs_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-19-CONTEXT-MENU-LONG-PRESS",
+      "decision": "ライブラリ項目の三点リーダータップと300ms長押しで同じコンテキストメニューを開く。長押しはiOS標準の触覚タッチ／コンテキスト操作に沿って実装し、Gesture.ForceTouchおよび感圧しきい値を削除する。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザーが従来の『長押しでは開かない』仕様を変更し、iOS標準『ファイル』アプリと同じ長押しで開くよう明示的に指示しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "excerpts": [
+          "仕様を変更し、iOS標準の『ファイル』アプリと同じ長押し（触覚タッチ／コンテキストメニュー）でメニューを表示するように修正してください。",
+          "Gesture.ForceTouch() を削除し、長押し（onLongPress / contextMenu などフレームワーク標準のAPI）に置き換える",
+          "感度（forceのしきい値）の調整ロジックは不要なため削除する",
+          "長押しの判定が長すぎ"
+        ],
+        "system": "Codex conversation"
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/TBD.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx",
+        "product/tests/context-menu.test.mjs"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_device_check",
+      "git_status": "uncommitted_in_docs_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
     }
   ]
 }
