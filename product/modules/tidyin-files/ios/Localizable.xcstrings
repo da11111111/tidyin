@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "optimizingFolder": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "最適化中" } }, "en": { "stringUnit": { "state": "translated", "value": "Optimizing" } } } },
+    "checkingFolder": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "フォルダを確認しています" } }, "en": { "stringUnit": { "state": "translated", "value": "Checking folder" } } } },
+    "cachedFolder": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "保存済みの一覧を表示中" } }, "en": { "stringUnit": { "state": "translated", "value": "Showing saved listing" } } } },
     "importTitle": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "インポート" } }, "en": { "stringUnit": { "state": "translated", "value": "Import" } } } },
     "backgroundProcessing": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "処理を実行しています" } }, "en": { "stringUnit": { "state": "translated", "value": "Processing" } } } },
     "removeAds": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "広告を非表示にする" } }, "en": { "stringUnit": { "state": "translated", "value": "Remove ads" } } } },

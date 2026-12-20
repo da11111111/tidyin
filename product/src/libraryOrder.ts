@@ -36,6 +36,7 @@ export function filterVisible<T extends ScannedEntry>(
   filter: FileKind | 'all',
 ): T[] {
   const term = normalized(query.trim());
+  if (!term) return filter === 'all' ? [...entries] : entries.filter((item) => item.kind === filter);
   return entries.filter((item) => (filter === 'all' || item.kind === filter)
     && (normalized(item.name).includes(term) || normalized(item.displayName || item.name).includes(term)));
 }

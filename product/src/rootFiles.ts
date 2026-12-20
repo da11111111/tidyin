@@ -1,5 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
-import { setDiagnosticSink } from './diagnostics.ts';
+import { performanceNow, reportPerformance, setDiagnosticSink, setPerformanceSink } from './diagnostics.ts';
 import { createRootProbe, type ProbeCheck, type ProbeRow } from './rootProbe.ts';
 
 import type { ScannedEntry } from './scanPlan';
@@ -8,7 +8,7 @@ import type { StageFailure } from './operationFailures';
 
 export type DirectoryListing =
   | { status: 'complete'; label: string; directoryLabel?: string; rootId: string; entries: ScannedEntry[];
-      availableBytes?: number; partial?: boolean; skippedCount?: number }
+      availableBytes?: number; partial?: boolean; skippedCount?: number; nativeReadMs?: number }
   | { status: 'unselected' | 'needs_access' | 'missing' | 'incomplete' | 'unavailable' };
 
 type RootFilesModule = {
@@ -19,6 +19,7 @@ type RootFilesModule = {
   clearDiagnostics: () => Promise<boolean>;
   exportDiagnostics: () => Promise<'shared' | 'empty' | 'cancelled' | 'failed'>;
   recordDiagnostic?: (operation: string, stage: string, category: string, nativeCode: number | null) => void;
+  recordPerformance?: (stage: string, elapsedMs: number, count: number, cached: boolean) => void;
   trashUptimeMs: () => number;
   verifyTrashContents: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<boolean>;
   purgeTrash: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<'removed' | 'unchanged' | 'pending'>;
@@ -38,12 +39,15 @@ type RootFilesModule = {
   addListener: {
     (event: 'onImportProgress', listener: (event: ImportProgress) => void): { remove(): void };
     (event: 'onArchiveProgress', listener: (event: ArchiveProgress) => void): { remove(): void };
+    (event: 'onDirectoryProgress', listener: (event: DirectoryProgress) => void): { remove(): void };
   };
   descendantAccessibilityLabel: (language: string) => string | null;
   selectRoot: () => Promise<boolean>;
   probeRoot?: (check: ProbeCheck, attempts: number, intervalMs: number) => Promise<ProbeRow[]>;
   readDirectory: (segments: readonly string[]) => Promise<DirectoryListing>;
+  readDirectoryWithProgress?: (segments: readonly string[], request: string) => Promise<DirectoryListing>;
   activeRootId: () => Promise<string | null>;
+  validateDirectory?: (rootId: string, segments: readonly string[], identity: string | null) => Promise<boolean>;
   thumbnail: (rootId: string, path: string, identity: string, video: boolean, timeMs: number) => Promise<string | null>;
   coverImage: (rootId: string, path: string, identity: string, video: boolean, timeMs: number) => Promise<string | null>;
   observeFile: (rootId: string, path: string) => Promise<FileObservation>;
@@ -65,6 +69,7 @@ if (__DEV__) {
   Object.assign(globalThis, { tidyinProbeRoot: createRootProbe(rootFiles) });
 }
 setDiagnosticSink((operation, stage, category, nativeCode) => rootFiles?.recordDiagnostic?.(operation, stage, category, nativeCode));
+setPerformanceSink((stage, elapsedMs, count, cached) => rootFiles?.recordPerformance?.(stage, elapsedMs, count, cached));
 
 export function clearDiagnostics() {
   return rootFiles?.clearDiagnostics() ?? Promise.resolve(false);
@@ -96,6 +101,11 @@ export type RarInput = { path: string; fingerprint: string; retain?: 'false' };
 type RarHeader = 'standalone' | 'first' | 'continuation' | 'unreadable';
 type ImportProgress = { id: string; copied: number; total: number };
 type ArchiveProgress = { completed: number; total: number };
+export type DirectoryProgress = { stage: 'select' | 'read'; request?: string; completed?: number; total?: number };
+
+export function watchDirectoryProgress(listener: (event: DirectoryProgress) => void) {
+  return rootFiles?.addListener('onDirectoryProgress', listener);
+}
 
 export function pickImportFiles() {
   return rootFiles?.pickImportFiles?.() ?? Promise.resolve([]);
@@ -164,12 +174,26 @@ export function selectRoot(): Promise<boolean> {
   return rootFiles?.selectRoot() ?? Promise.resolve(false);
 }
 
-export function readDirectory(segments: readonly string[]): Promise<DirectoryListing> {
-  return rootFiles?.readDirectory(segments) ?? Promise.resolve({ status: 'unavailable' });
+export async function readDirectory(segments: readonly string[], request?: string): Promise<DirectoryListing> {
+  const start = performanceNow();
+  const listing = request && rootFiles?.readDirectoryWithProgress
+    ? await rootFiles.readDirectoryWithProgress(segments, request)
+    : await (rootFiles?.readDirectory(segments) ?? Promise.resolve({ status: 'unavailable' as const }));
+  const elapsed = performanceNow() - start;
+  const count = listing.status === 'complete' ? listing.entries.length : -1;
+  reportPerformance('bridgeRoundTrip', elapsed, count);
+  if (listing.status === 'complete' && listing.nativeReadMs !== undefined) {
+    reportPerformance('bridgeAndQueue', Math.max(0, elapsed - listing.nativeReadMs), count);
+  }
+  return listing;
 }
 
 export function activeRootId(): Promise<string | null> {
   return rootFiles?.activeRootId() ?? Promise.resolve(null);
+}
+
+export function validateDirectory(rootId: string, segments: readonly string[], identity: string | null): Promise<boolean> {
+  return rootFiles?.validateDirectory?.(rootId, segments, identity) ?? Promise.resolve(false);
 }
 
 export function observeFile(rootId: string, path: string): Promise<FileObservation> {

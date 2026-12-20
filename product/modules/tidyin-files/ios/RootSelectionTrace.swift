@@ -278,6 +278,32 @@ final class RootSelectionTrace {
         }
     }
 
+    // Verify that a directory can be enumerated without materializing its
+    // entire contents. The error handler also distinguishes an empty folder.
+    func probeList(_ url: URL, stage: String) throws {
+        try measure(stage) {
+            var coordinationError: NSError?
+            var result: Result<Void, Error>?
+            NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { directory in
+                self.inspectName(directory, stage: stage == "directList" ? "coordinated" : "verifiedCoordinated")
+                var enumerationError: Error?
+                let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil,
+                    options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]) { _, error in
+                    enumerationError = error
+                    return false
+                }
+                if let enumerator {
+                    _ = enumerator.nextObject()
+                    if let enumerationError { result = .failure(enumerationError) }
+                    else { result = .success(()) }
+                } else { result = .failure(FolderError.unavailable) }
+            }
+            if let coordinationError { throw DiagnosticFailure(stage: stage + "Coordinate", cause: coordinationError) }
+            guard let result else { throw FolderError.unavailable }
+            try result.get()
+        }
+    }
+
     func verify(_ bookmark: Data) throws {
         let root = try measure("verifyResolve") {
             var stale = false
@@ -293,6 +319,6 @@ final class RootSelectionTrace {
             record("verifyRelease")
         }
         inspectName(root, stage: "restored")
-        try list(root, stage: "verifyList")
+        try probeList(root, stage: "verifyList")
     }
 }

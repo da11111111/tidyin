@@ -133,6 +133,14 @@ public final class TidyinFilesModule: Module {
                   category, nativeCode.map(String.init) ?? "none")
             DiagnosticStore.shared.append(operation, stage, category, nativeCode)
         }
+        Function("recordPerformance") { (stage: String, elapsedMs: Int, count: Int, cached: Bool) in
+            let allowed = ["bridgeRoundTrip", "bridgeAndQueue", "cacheLookup", "dbRecovery", "dbIndex",
+                           "refreshTotal", "selectionToDisplay"]
+            guard allowed.contains(stage), elapsedMs >= 0, count >= -1 else { return }
+            let value = "count\(count < 0 ? 0 : count)" + (cached ? "Cached" : "Fresh")
+            DiagnosticStore.shared.append("folderPerformance", stage, "success", nil,
+                                          elapsedMs: elapsedMs, value: value)
+        }
         AsyncFunction("clearDiagnostics") { () -> Bool in
             do { try DiagnosticStore.shared.clear(); return true }
             catch { tidyinDiagnostic("diagnostics", "clear", error); return false }
@@ -187,6 +195,7 @@ public final class TidyinFilesModule: Module {
         }
         Events("onImportProgress")
         Events("onArchiveProgress")
+        Events("onDirectoryProgress")
 
         Function("cancelArchive") {
             self.archiveLock.lock()
@@ -296,6 +305,7 @@ public final class TidyinFilesModule: Module {
                         promise.resolve(false)
                         return
                     }
+                    self.sendEvent("onDirectoryProgress", ["stage": "select"])
                     // File coordination can wait on a network provider. Keep the
                     // picker guard until it finishes, without blocking the UI.
                     self.bookmarkQueue.async { [self] in
@@ -430,9 +440,24 @@ public final class TidyinFilesModule: Module {
             catch { tidyinDiagnostic("readDirectory", "read", error); return ["status": "incomplete"] }
         }
 
+        AsyncFunction("readDirectoryWithProgress") { (segments: [String], request: String) -> [String: Any] in
+            do {
+                return try self.bookmark.read(segments: segments) { completed, total in
+                    self.sendEvent("onDirectoryProgress", ["stage": "read", "request": request,
+                        "completed": completed, "total": total])
+                }
+            } catch FolderError.requiresAccess { return ["status": "needs_access"] }
+            catch { tidyinDiagnostic("readDirectory", "read", error); return ["status": "incomplete"] }
+        }
+
         AsyncFunction("activeRootId") { () -> String? in
             do { return try self.bookmark.activeRootID() }
             catch { tidyinDiagnostic("activeRootId", "read", error); return nil }
+        }
+
+        AsyncFunction("validateDirectory") { (scope: String, segments: [String], identity: String?) -> Bool in
+            do { return try self.bookmark.validateDirectory(scope: scope, segments: segments, identity: identity) }
+            catch { tidyinDiagnostic("validateDirectory", "access", error); return false }
         }
 
         AsyncFunction("openMedia") {

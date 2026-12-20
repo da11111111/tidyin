@@ -36,6 +36,7 @@ export function chooseAutomaticCover(
 export async function readAlbum(
   read: typeof readDirectory,
   rootId: string, folder: string[], signal: AbortSignal, publishCounts: (photos: number, videos: number) => void,
+  countsOnly = false,
 ): Promise<{ parent: string[]; item: ScannedEntry } | undefined> {
   const folders = [folder];
   for (let index = 0; index < folders.length && !signal.aborted; index++) {
@@ -44,7 +45,14 @@ export async function readAlbum(
     if (signal.aborted || listing.status !== 'complete' || listing.rootId !== rootId) continue;
     const entries = listing.entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     if (index === 0) {
-      publishCounts(entries.filter(({ kind }) => kind === 'photo').length, entries.filter(({ kind }) => kind === 'video').length);
+      let photos = 0;
+      let videos = 0;
+      for (const entry of entries) {
+        if (entry.kind === 'photo') photos++;
+        if (entry.kind === 'video') videos++;
+      }
+      publishCounts(photos, videos);
+      if (countsOnly) return undefined;
     }
     const item = chooseDirectCover(entries);
     if (item) return { parent, item };

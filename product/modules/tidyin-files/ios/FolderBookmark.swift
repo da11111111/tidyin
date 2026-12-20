@@ -162,9 +162,13 @@ final class FolderBookmark {
     }
 
     func select(_ url: URL) throws {
+        let trace = RootSelectionTrace("selectRoot")
+        try trace.measure("selectTotal") { try select(url, trace: trace) }
+    }
+
+    private func select(_ url: URL, trace: RootSelectionTrace) throws {
         lock.lock()
         defer { lock.unlock() }
-        let trace = RootSelectionTrace("selectRoot")
         try trace.measure("access") {
             try diagnosticStep("access") {
                 guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
@@ -180,7 +184,7 @@ final class FolderBookmark {
         trace.inspectName(url, stage: "picker")
         trace.attributes(url)
         // Probe both operations independently, even if listing fails.
-        let listing = Result { try trace.list(url, stage: "directList") }
+        let listing = Result { try trace.probeList(url, stage: "directList") }
         let bookmarkResult = Result { try selectedBookmark(url, trace: trace) }
         // No selection is committed if the directory cannot be listed.
         try listing.get()
@@ -288,7 +292,15 @@ final class FolderBookmark {
         return try child.get()
     }
 
-    func read(segments: [String]) throws -> [String: Any] {
+    func read(segments: [String], progress: ((Int, Int) -> Void)? = nil) throws -> [String: Any] {
+        let trace = RootSelectionTrace("readDirectory", includeEnvironment: false)
+        let start = ProcessInfo.processInfo.systemUptime
+        var result = try trace.measure("readTotal") { try read(segments: segments, progress: progress, trace: trace) }
+        result["nativeReadMs"] = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+        return result
+    }
+
+    private func read(segments: [String], progress: ((Int, Int) -> Void)?, trace: RootSelectionTrace) throws -> [String: Any] {
         lock.lock()
         defer { lock.unlock() }
         guard let selection = try diagnosticStep("resolve", { try currentSelection() }) else { return ["status": "unselected"] }
@@ -298,10 +310,9 @@ final class FolderBookmark {
         }
         defer { if selection.securityScoped { root.stopAccessingSecurityScopedResource() } }
 
-        let trace = RootSelectionTrace("readDirectory", includeEnvironment: false)
         var target = root
         for segment in segments {
-            target = try selectedChild(segment, in: target, root: root, trace: trace)
+            target = try trace.measure("resolveChild") { try selectedChild(segment, in: target, root: root, trace: trace) }
         }
 
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey,
@@ -317,7 +328,7 @@ final class FolderBookmark {
                     try trace.targetAttributes(directory, requireNonSymlink: !segments.isEmpty)
                     directoryLabel = Self.displayName(directory)
                     let children = try trace.measure("list") {
-                        try RootSelectionTrace.children(at: directory, keys: nil, trace: trace)
+                        try RootSelectionTrace.children(at: directory, keys: Array(keys), trace: trace)
                     }
                     let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                     defer { if descriptor >= 0 { close(descriptor) } }
@@ -325,7 +336,13 @@ final class FolderBookmark {
                     var skipped = 0
                     var failureCounts = RootSelectionTrace.ChildFailureCounts()
                     var firstFailure: Error?
-                    for child in children {
+                    let step = max(1, children.count / 100)
+                    progress?(0, children.count)
+                    try trace.measure("childProcessing") {
+                    for (index, child) in children.enumerated() {
+                        defer {
+                            if (index + 1) % step == 0 || index + 1 == children.count { progress?(index + 1, children.count) }
+                        }
                         let values: URLResourceValues
                         do {
                             values = try child.resourceValues(forKeys: keys)
@@ -375,6 +392,8 @@ final class FolderBookmark {
                         if values.isRegularFile == true, let size = values.fileSize { entry["sizeBytes"] = size }
                         entries.append(entry)
                     }
+                    }
+                    trace.record("listedItems", value: "count\(children.count)")
                     trace.recordChildFailures(failureCounts, total: skipped)
                     if let firstFailure, skipped == children.count { throw firstFailure }
                     return (entries, skipped)
@@ -392,9 +411,6 @@ final class FolderBookmark {
             result["skippedCount"] = collected.skipped
         }
         if let directoryLabel { result["directoryLabel"] = directoryLabel }
-        if let bytes = try? root.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity {
-            result["availableBytes"] = bytes
-        }
         return result
     }
 
@@ -429,6 +445,35 @@ final class FolderBookmark {
             selection.root.stopAccessingSecurityScopedResource()
         }
         return selection.id
+    }
+
+    // Check the current security scope and target without enumerating children.
+    // A cached listing is never exposed when this check fails.
+    func validateDirectory(scope: String, segments: [String], identity: String?) throws -> Bool {
+        try withSelectedRoot(matching: scope) { root in
+            let trace = RootSelectionTrace("validateDirectory", includeEnvironment: false)
+            var target = root
+            if !segments.isEmpty {
+                guard let identity else { return false }
+                let address = try RelativeFileAddress(segments.joined(separator: "/"))
+                // openParent walks each component with O_NOFOLLOW. Never trust a
+                // joined URL without checking its filesystem identity first.
+                guard case .present(let actual) = ExclusiveMove.observe(root: root, address: address),
+                      actual == identity else { return false }
+                target = address.url(in: root)
+                if (try? target.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isReadableKey]).isReadable) != true {
+                    target = root
+                    for segment in segments {
+                        target = try selectedChild(segment, in: target, root: root, trace: trace)
+                    }
+                }
+            }
+            let boundary = root.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+            let resolved = target.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+            guard resolved.starts(with: boundary) else { throw FolderError.invalidChild }
+            let values = try target.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isReadableKey])
+            return values.isDirectory == true && values.isSymbolicLink == false && values.isReadable == true
+        }
     }
 
     func mediaLease(scope: String, path: String, expected: String?) throws -> MediaLease {

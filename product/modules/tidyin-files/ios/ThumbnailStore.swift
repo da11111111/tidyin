@@ -9,19 +9,22 @@ final class ThumbnailStore {
     private var limit = 500_000_000
     private var quality: CGFloat = 0.82
     private var bytesOnDisk: Int?
+    // Access is serialized by thumbnailQueue. Coalesce repeated cache hits.
+    private var pendingTouches: [URL: Date] = [:]
+    private var lastTouchFlush = ProcessInfo.processInfo.systemUptime
+    private var directoryURL: URL?
 
     func thumbnail(lease: MediaLease, key: String, video: Bool, timeMs: Double) throws -> URL? {
         let cache = try cacheDirectory()
         let name = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
-        var result = cache.appendingPathComponent(name + ".jpg")
+        let result = cache.appendingPathComponent(name + ".jpg")
         if (try? result.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
-            var timestamp = URLResourceValues()
-            timestamp.contentModificationDate = .now
-            do { try result.setResourceValues(timestamp) }
-            catch { tidyinDiagnostic("thumbnailCache", "touch", error) }
+            pendingTouches[result] = .now
+            if pendingTouches.count >= 64 || ProcessInfo.processInfo.systemUptime - lastTouchFlush >= 30 { flushTouches() }
             try makeRoom(in: cache, incoming: 0, keeping: result)
             return result
         }
+        try manager.createDirectory(at: cache, withIntermediateDirectories: true)
         guard let bytes = imageData(lease: lease, video: video, timeMs: timeMs, quality: quality) else { return nil }
         guard let free = try cache.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
               free >= bytes.count else { return nil }
@@ -63,10 +66,24 @@ final class ThumbnailStore {
     }
 
     private func cacheDirectory() throws -> URL {
+        if let directoryURL { return directoryURL }
         let directory = try manager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("tidyin-thumbnails-v1", isDirectory: true)
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        directoryURL = directory
         return directory
+    }
+
+    private func flushTouches() {
+        for (url, date) in pendingTouches {
+            var file = url
+            var values = URLResourceValues()
+            values.contentModificationDate = date
+            do { try file.setResourceValues(values) }
+            catch { tidyinDiagnostic("thumbnailCache", "touch", error) }
+        }
+        pendingTouches.removeAll(keepingCapacity: true)
+        lastTouchFlush = ProcessInfo.processInfo.systemUptime
     }
 
     private func generatedFiles(in directory: URL) throws -> [URL] {
@@ -85,7 +102,7 @@ final class ThumbnailStore {
     }
 
     func clear() throws {
-        defer { bytesOnDisk = nil }
+        defer { bytesOnDisk = nil; pendingTouches.removeAll() }
         for url in try generatedFiles(in: cacheDirectory()) { try manager.removeItem(at: url) }
     }
 
@@ -103,6 +120,7 @@ final class ThumbnailStore {
 
     private func makeRoom(in cache: URL, incoming: Int, keeping: URL?) throws {
         if let bytesOnDisk, bytesOnDisk + incoming <= limit { return }
+        flushTouches()
         let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey]
         let entries = try manager.contentsOfDirectory(at: cache, includingPropertiesForKeys: Array(keys))
             .compactMap { url -> (URL, Int, Date)? in

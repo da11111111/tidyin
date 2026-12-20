@@ -40,6 +40,7 @@ type LibraryEntryContext = {
   listViewportRef: { current: HostInstance | null };
   listGeometryRevision: { current: number };
   previewIndex: number;
+  previewVisible: boolean;
   previewActive: boolean;
   setPreviewLayer: (index: number, active: boolean) => void;
   setContextMenuOpen: (owner: symbol, open: boolean) => void;
@@ -92,7 +93,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   ];
   const entryRef = useRef<ElementRef<typeof View>>(null);
   const { db, path, expand, moving, selected, loading, listing, files, currentColumns, colors, dark, reduceMotion,
-    width, windowHeight, listViewportRef, listGeometryRevision, previewIndex, previewActive, setPreviewLayer, setContextMenuOpen, text, coverRevision, selection, setFilter, setMoving, setNotice, setCoverRevision,
+    width, windowHeight, listViewportRef, listGeometryRevision, previewIndex, previewVisible, previewActive, setPreviewLayer, setContextMenuOpen, text, coverRevision, selection, setFilter, setMoving, setNotice, setCoverRevision,
     requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight: inFlightRef, setLoading, load,
     rememberMedia } = ctx;
   const menuLocked = useRef(false);
@@ -147,7 +148,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   const previewEnabled = listing.status === 'complete' && !moving;
   const previewData = useLibraryPreview({
     rootId: listing.status === 'complete' ? listing.rootId : '', address, item,
-    revision: folder ? coverRevision : 0, enabled: previewEnabled,
+    revision: folder ? coverRevision : 0, enabled: previewEnabled && previewVisible,
   });
   const displayedPreview = previewData;
   const label = (

@@ -31,6 +31,9 @@ final class DiagnosticStore {
     private let segmentBytes = 512_000
     private let retention: TimeInterval = 7 * 24 * 60 * 60
     private var current: URL?
+    private var pending = Data()
+    private var scheduled = false
+    private var lastPrune: Date = .distantPast
 
     private func directory() throws -> URL {
         var url = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
@@ -67,6 +70,47 @@ final class DiagnosticStore {
         }
     }
 
+    // All calls run on queue. Batch small records so a directory scan and file
+    // open do not occur for each event.
+    private func flush() throws {
+        guard !pending.isEmpty else { return }
+        let directory = try directory()
+        let now = Date()
+        let info = try current?.resourceValues(forKeys: [.fileSizeKey, .creationDateKey])
+        let rotate = (info?.fileSize ?? segmentBytes) + pending.count > segmentBytes
+            || !Calendar.current.isDate(info?.creationDate ?? .distantPast, inSameDayAs: now)
+        if rotate {
+            let stamp = Int64(now.timeIntervalSince1970 * 1000)
+            let url = directory.appendingPathComponent("\(stamp)-\(UUID().uuidString).jsonl")
+            try Data().write(to: url, options: [.withoutOverwriting])
+            current = url
+        }
+        guard let current else { return }
+        let handle = try FileHandle(forWritingTo: current)
+        do {
+            try handle.seekToEnd()
+            try handle.write(contentsOf: pending)
+            try handle.close()
+            pending.removeAll(keepingCapacity: true)
+        } catch {
+            do { try handle.close() } catch { NSLog("[tidyin-diag] diagnostic file close failed") }
+            throw error
+        }
+        if rotate || now.timeIntervalSince(lastPrune) >= 60 {
+            try prune(directory)
+            lastPrune = now
+        }
+    }
+
+    private func flushSafely() {
+        do { try flush() }
+        catch {
+            // Bound memory if storage is unavailable.
+            if pending.count > 64_000 { pending.removeAll(keepingCapacity: true) }
+            NSLog("[tidyin-diag] diagnostic storage unavailable")
+        }
+    }
+
     func append(_ operation: String, _ stage: String, _ category: String, _ code: Int?,
                 domain: DiagnosticDomain? = nil, details: DiagnosticDetails? = nil, depth: Int? = nil,
                 attempt: Int? = nil, elapsedMs: Int? = nil, value: String? = nil,
@@ -77,7 +121,6 @@ final class DiagnosticStore {
         }) else { return }
         queue.async {
             do {
-                let directory = try self.directory()
                 let now = Date()
                 var record: [String: Any] = [
                     "time": Int64(now.timeIntervalSince1970 * 1000),
@@ -94,26 +137,15 @@ final class DiagnosticStore {
                 if let depth { record["depth"] = depth }
                 var data = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
                 data.append(0x0a)
-                let info = try self.current?.resourceValues(forKeys: [.fileSizeKey, .creationDateKey])
-                let rotate = (info?.fileSize ?? self.segmentBytes) + data.count > self.segmentBytes
-                    || !(Calendar.current.isDate(info?.creationDate ?? .distantPast, inSameDayAs: now))
-                if rotate {
-                    let stamp = Int64(now.timeIntervalSince1970 * 1000)
-                    let url = directory.appendingPathComponent("\(stamp)-\(UUID().uuidString).jsonl")
-                    try Data().write(to: url, options: [.withoutOverwriting])
-                    self.current = url
+                self.pending.append(data)
+                if self.pending.count >= 64_000 { self.flushSafely() }
+                if !self.scheduled {
+                    self.scheduled = true
+                    self.queue.asyncAfter(deadline: .now() + 0.5) {
+                        self.scheduled = false
+                        self.flushSafely()
+                    }
                 }
-                guard let current = self.current else { return }
-                let handle = try FileHandle(forWritingTo: current)
-                do {
-                    try handle.seekToEnd()
-                    try handle.write(contentsOf: data)
-                    try handle.close()
-                } catch {
-                    do { try handle.close() } catch { NSLog("[tidyin-diag] diagnostic file close failed") }
-                    throw error
-                }
-                try self.prune(directory)
             } catch {
                 NSLog("[tidyin-diag] diagnostic storage unavailable")
             }
@@ -122,6 +154,7 @@ final class DiagnosticStore {
 
     func export() throws -> URL? {
         try queue.sync {
+            try flush()
             let directory = try directory()
             try prune(directory)
             let entries = try segments(in: directory)
@@ -137,9 +170,11 @@ final class DiagnosticStore {
 
     func clear() throws {
         try queue.sync {
+            pending.removeAll(keepingCapacity: true)
             let directory = try directory()
             for (url, _, _) in try segments(in: directory) { try manager.removeItem(at: url) }
             current = nil
+            lastPrune = .distantPast
         }
     }
 }

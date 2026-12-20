@@ -1,6 +1,8 @@
 import { reportException } from '../src/diagnostics.ts';
-import { useRef, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { beginFolderSelectionMeasurement, cancelFolderSelectionMeasurement } from '../src/folderSelectionPerformance';
+import { handoffPartialSelection } from '../src/selectionListing';
+import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { ActionSheetIOS, Alert, ScrollView, StyleSheet, Text } from 'react-native';
 
@@ -10,7 +12,10 @@ import { useLanguage } from '../src/language';
 import { useMonetization } from '../src/monetization';
 import { useLabels } from '../src/labels';
 import { languages } from '../src/localization';
-import { clearDiagnostics, exportDiagnostics, selectRoot } from '../src/rootFiles';
+import { activeRootId, clearDiagnostics, exportDiagnostics, selectRoot, watchDirectoryProgress } from '../src/rootFiles';
+import { invalidateDirectorySnapshots } from '../src/directorySnapshot';
+import { readAndIndex } from '../src/libraryRefresh';
+import { FolderOptimizationModal, type OptimizationProgress } from '../src/FolderOptimizationModal';
 import { ActionButton as Button, SettingsGroup, SettingsRow, ui } from '../src/ui';
 import { checkBackup, type BackupCheck } from '../src/backupCheck';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -25,7 +30,15 @@ export default function Screen() {
   const [logError, setLogError] = useState(false);
   const [logEmpty, setLogEmpty] = useState(false);
   const [folderError, setFolderError] = useState(false);
+  const [optimization, setOptimization] = useState<OptimizationProgress | null>(null);
+  const [optimizationCancellable, setOptimizationCancellable] = useState(false);
   const selectingFolder = useRef(false);
+  const folderRequest = useRef<AbortController | null>(null);
+  useFocusEffect(useCallback(() => () => {
+    folderRequest.current?.abort();
+    folderRequest.current = null;
+    selectingFolder.current = false;
+  }, []));
   const [backupResult, setBackupResult] = useState<BackupCheck | 'failed'>();
   const [checkingBackup, setCheckingBackup] = useState(false);
   const monetization = useMonetization();
@@ -60,15 +73,54 @@ export default function Screen() {
   async function chooseFolder() {
     if (selectingFolder.current) return;
     selectingFolder.current = true;
+    setOptimizationCancellable(false);
+    const request = new AbortController();
+    folderRequest.current = request;
     setFolderError(false);
+    const progress = watchDirectoryProgress((event) => {
+      if (request.signal.aborted) return;
+      if (event.stage === 'select') { beginFolderSelectionMeasurement(); setOptimization({}); }
+      if (event.stage === 'read' && event.request === 'settings' && event.total !== undefined && event.completed !== undefined) {
+        setOptimization({ completed: event.completed, total: event.total });
+      }
+    });
     try {
-      if (await selectRoot()) router.navigate({ pathname: '/', params: { rootChanged: '1' } });
+      const previous = await activeRootId();
+      if (!await selectRoot()) return;
+      const root = await activeRootId();
+      if (!root) { cancelFolderSelectionMeasurement(); setFolderError(true); return; }
+      if (previous && previous !== root) await invalidateDirectorySnapshots(db, previous);
+      if (request.signal.aborted) return;
+      setOptimizationCancellable(true);
+      setOptimization({});
+      const result = await readAndIndex(db, [], root, { useCache: true, progressId: 'settings', signal: request.signal });
+      if (request.signal.aborted) return;
+      if (result.listing.status !== 'complete' || (!result.indexed && !result.listing.partial)) {
+        cancelFolderSelectionMeasurement(); setFolderError(true); return;
+      }
+      handoffPartialSelection(result.listing);
+      router.navigate({ pathname: '/', params: { rootChanged: '1' } });
     } catch (error) {
+      cancelFolderSelectionMeasurement();
+      if (request.signal.aborted) return;
       reportException('settings', 'selectRoot', error);
       setFolderError(true);
     } finally {
-      selectingFolder.current = false;
+      progress?.remove();
+      if (folderRequest.current === request) {
+        folderRequest.current = null;
+        if (!request.signal.aborted) setOptimization(null);
+        selectingFolder.current = false;
+      }
     }
+  }
+
+  function cancelOptimization() {
+    cancelFolderSelectionMeasurement();
+    folderRequest.current?.abort();
+    folderRequest.current = null;
+    selectingFolder.current = false;
+    setOptimization(null);
   }
 
   return (
@@ -76,6 +128,8 @@ export default function Screen() {
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={styles.content}
     >
+      <FolderOptimizationModal progress={optimization} title={text.optimizingFolder} checking={text.checkingFolder}
+        cancelLabel={text.cancel} onCancel={optimizationCancellable ? cancelOptimization : undefined} />
       <Text accessibilityRole="header" testID="screen.settings" style={[ui.heading, { color: colors.text }]}>
         {text.settings}
       </Text>

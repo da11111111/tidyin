@@ -6,13 +6,16 @@ import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { readAlbum } from './albumCover';
+import { readPreviewDirectory } from './previewDirectory';
 import { readAlbumCover } from './mediaIndex';
-import { getThumbnail, readDirectory } from './rootFiles';
+import { getThumbnail } from './rootFiles';
+import { createThumbnailRequests } from './thumbnailRequests';
 import type { FileKind, ScannedEntry } from './scanPlan';
 
 const symbols: Record<FileKind, SFSymbol> = {
   folder: 'folder', photo: 'photo', video: 'play.rectangle', archive: 'archivebox', other: 'doc',
 };
+const requestThumbnail = createThumbnailRequests(getThumbnail);
 
 type PreviewSource = {
   rootId: string;
@@ -43,19 +46,19 @@ export function useLibraryPreview({ rootId, address, item, revision = 0, enabled
         const manual = stableIdentity ? await readAlbumCover(db, rootId, address, stableIdentity).catch((error) => { reportException('LibraryPreview', 'readCover', error); return null; }) : null;
         if (signal.aborted) return;
         if (manual) publish({ uri: 'data:image/jpeg;base64,' + manual });
-        const album = await readAlbum(readDirectory, rootId, address.split('/'), signal, (photos, videos) => {
+        const album = await readAlbum((path) => readPreviewDirectory(db, rootId, path, signal), rootId, address.split('/'), signal, (photos, videos) => {
           publish({ counts: { photos, videos } });
-        });
+        }, !!manual);
         if (signal.aborted || manual || !album?.item.stableIdentity) return;
         const { item, parent } = album;
-        const thumbnail = await getThumbnail(rootId, [...parent, item.name].join('/'), album.item.stableIdentity, item.kind === 'video');
+        const thumbnail = await requestThumbnail([rootId, [...parent, item.name].join('/'), album.item.stableIdentity, item.kind === 'video', 0], signal);
         publish({ uri: thumbnail });
       } else if (stableIdentity && (kind === 'photo' || kind === 'video')) {
-        const thumbnail = await getThumbnail(rootId, address, stableIdentity, kind === 'video');
+        const thumbnail = await requestThumbnail([rootId, address, stableIdentity, kind === 'video', 0], signal);
         publish({ uri: thumbnail });
       }
     }
-    void resolve().catch((error) => { reportException('LibraryPreview', 'preview', error); });
+    void resolve().catch((error) => { if (!signal.aborted) reportException('LibraryPreview', 'preview', error); });
     return () => controller.abort();
   }, [address, db, enabled, key, kind, rootId, stableIdentity]);
 

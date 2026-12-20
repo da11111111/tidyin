@@ -89,9 +89,10 @@ export async function indexListing(
   db: SQLiteDatabase,
   listing: CompleteListing,
   path: readonly string[],
+  signal?: AbortSignal,
 ): Promise<boolean> {
   if (listing.partial) return false;
-  return recordDirectoryListing(db, listing, path);
+  return recordDirectoryListing(db, listing, path, signal);
 }
 
 export async function addIndexedDates(
