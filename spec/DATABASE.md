@@ -10,7 +10,7 @@ PK=主キー、FK=外部キー。IDはアプリ生成の安定した文字列。
 | テーブル | 主なカラム（型） | 用途・制約 |
 |---|---|---|
 | roots | id TEXT PK, locator TEXT, provider TEXT, label TEXT, access_state TEXT, created_at INTEGER, last_scan_at INTEGER NULL | 管理ルート履歴。現在有効なルートは設定で1つ指定。権限トークンはOS安全領域を利用 |
-| items | id TEXT PK, root_id TEXT FK, parent_id TEXT FK NULL, kind TEXT, name TEXT, relative_path TEXT, provider_id TEXT NULL, size_bytes INTEGER NULL, modified_at INTEGER NULL, added_at INTEGER, content_hash TEXT NULL, fingerprint TEXT NULL, state TEXT, scan_generation INTEGER | フォルダ・写真・動画・圧縮・その他。kind/stateは列挙値。root_id+relative_pathは有効項目で一意（プロバイダの大文字小文字規則を考慮） |
+| items | id TEXT PK, root_id TEXT FK, parent_id TEXT FK NULL, kind TEXT, name TEXT, display_name TEXT NULL, relative_path TEXT, provider_id TEXT NULL, size_bytes INTEGER NULL, modified_at INTEGER NULL, added_at INTEGER, content_hash TEXT NULL, fingerprint TEXT NULL, state TEXT, scan_generation INTEGER | フォルダ・写真・動画・圧縮・その他。kind/stateは列挙値。root_id+relative_pathは有効項目で一意（プロバイダの大文字小文字規則を考慮）。display_name はフォルダの表示専用で、未取得時は name を使う。アクセス・識別・操作には name と relative_path を使用する。 |
 | favorites | item_id TEXT PK FK, created_at INTEGER | 写真・動画・フォルダ |
 | playback_histories | item_id TEXT PK FK, position_ms INTEGER, duration_ms INTEGER NULL, last_played_at INTEGER, completed INTEGER | 0秒も保存。個別・一括消去、上限設定 |
 | covers | owner_id TEXT PK FK, source_id TEXT FK NULL, mode TEXT, frame_ms INTEGER NULL, asset_key TEXT NULL, jpeg_base64 TEXT NULL | 手動表紙/動画フレーム。iOSのv4では縮小したJPEGをSQLiteに保存し、再生成キャッシュと分離 |
@@ -28,6 +28,8 @@ items(root_id,parent_id,state,name)、items(root_id,kind,state,added_at)、items
 
 ## 状態と更新
 items: active / trashed / inaccessible / missing_pending。走査が完全成功し権限も有効な範囲だけ欠落を確定。外部改名はOS ID等で確実に同一と判定できる場合のみメタデータを継承。別ファイルへの置換は新ID。アプリ内移動・改名は同IDを維持し子孫パスも更新。ごみ箱中は履歴・表紙・お気に入りを保持。完全削除成功後は索引とごみ箱管理行を物理削除する。復元成功後は索引を有効化してごみ箱管理行を物理削除する。いずれも関連DB更新を同一トランザクションで行う。旧版の復元・削除済みごみ箱行はDB更新時に削除する。
+
+DBバージョン7で nullable な display_name を追加する。走査時に更新し、改名で実名が変わった場合は古い表示名を破棄する。既存の実名・相対パス・お気に入りは移行時に保持する。
 
 操作状態: planned → running → destination_verified → source_removed（必要な場合）→ committed。失敗・取消・復旧待ちを別管理。ファイル操作の前にジャーナルをコミットし、各段階の結果も永続化。再起動時は現物と記録を照合。コピー先の検証なしで元を消さない。曖昧な状態は保留・ユーザー通知。DB内の関連更新は短いトランザクションで実施し、長いファイルI/OをDBトランザクション内に保持しない。
 

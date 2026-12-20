@@ -33,7 +33,19 @@ UI → ユースケース → リポジトリ/OSアダプター。ファイル�
 4. 検証成功後にのみアプリ専用領域の登録を原子的に置換する。取消・失敗時は既存登録とその表示位置を変更しない。直接読み取りだけの成功を登録成功としない。
 5. 最後に表示に成功したディレクトリの相対パスを管理ルートに対応付けて保持する。明示的な新規ルート選択時は直下を開く。起動時と初回失敗後の再試行時は復元したルートに対してのみ適用し、ルート外の参照を拒否する。通信断・共有元停止では再試行を可能にし、再試行でも同じ場所を開く。権限失効とディレクトリ消失は復元できない理由に応じて案内する。
 
+選択URLで一覧取得またはブックマーク生成が対象不明で失敗した場合は、親一覧から名前をNFCで照合する。一意な実フォルダのURLを取得できる場合に限り再試行する。候補が曖昧、親を参照できない、または権限・復元を確認できない場合は登録を変更しない。ブックマークからの復元と一覧取得を検証してから登録し、元のフォルダ名と内容は変更しない。
+
+iOSの表示名とアクセス先を分離する。ピッカー・ファイル調整・ブックマーク復元から得たURLはアクセスと権限管理に使用する。表示名はURLの localizedName、name、lastPathComponent の順で取得し、未取得または空の場合は次の候補を使う。表示名をパスの構築、識別、移動・削除に使用しない。プロバイダ固有の接頭辞を推測して削除せず、実名と原本を変更しない。表示名の取得値・取得エラー・採用方法の追加ログは不要とする。
+
 ### 診断（T28）
+
+ルート選択のピッカー取得直後、NSFileCoordinator のコールバック、ブックマーク復元後に、URL・lastPathComponent・localizedName を比較する。各値の取得可否、前段階からの変化、表示名と末尾成分の一致・接頭辞関係を記録して、接頭辞が初めて現れた段階を判別できるようにする。URLや名前の生値、共有名、認証情報はログに記録しない。取得失敗は段階を記録し、選択や復元の成否を変えない。
+
+調査時点では、アプリ側に `Fj6n4A` を生成・付加する処理はない。Apple は、ファイル調整のコールバックに渡されるURLが入力URLと異なる場合があると説明している。表示名はURL末尾と異なる場合がある。接頭辞の生成規則と発生箇所は公開資料から確認できていない。`localizedName` が取得できない場合も含めて実機の段階比較で判定する。[Apple のファイル調整](https://developer.apple.com/documentation/foundation/nsfilecoordinator/coordinate%28readingitemat%3Aoptions%3Aerror%3Abyaccessor%3A%29)・[表示名の定義](https://developer.apple.com/documentation/foundation/urlresourcekey/localizednamekey)・[File Provider の保存先](https://developer.apple.com/documentation/fileprovider/nsfileprovidermanager/documentstorageurl)
+
+Cocoa 260 は対象を読み取れない「存在しない」エラーを示す。接頭辞や日本語の正規化が原因かどうかは、260だけでは確定できない。同じ試行のURL・名前の変化と下位エラーを照合する。Windows のファイルAPIは名前を不透明な文字列として扱うため、保存形式を一律NFCと仮定しない。[Apple のエラー定義](https://developer.apple.com/documentation/foundation/1448136-nserror-codes)・[Microsoft のファイル名の扱い](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation)
+
+既存の診断ログでは、アクセス取得は成功し、一覧取得とブックマーク生成に Cocoa 260、一覧取得の下位に POSIX 2 が記録された。直接一覧のファイル調整URLは当時の比較で同一と記録された。名前と正規化形式の記録はなく、接頭辞の発生段階と260との関係は判定できない。
 
 selectRoot の access・coordinate・bookmark・prepare・write の各段階に加え、直接読み取り、復元と再読み取り、権限の解放を追跡する。例外のないアクセス拒否も記録する。選択後の読み取りではファイル調整、一覧取得、項目の属性取得を区別し、調整処理が返したエラーも保持する。各段階の成否・時刻・所要時間・試行回数、URLの種類と調整前後の差異、到達可否・属性・ボリューム種別、iOSとビルドの識別情報を個人情報なしで確認可能にする。URL本体、共有名、認証情報、ファイル名、パス、ブックマークデータは出力しない。
 

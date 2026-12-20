@@ -2,6 +2,54 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-21-DISPLAY-NAME-FALLBACK",
+      "decision": "F01・T01。iOSの表示名は localizedName → name → lastPathComponent の順に使用する。取得不可・空値では次の候補を使い、表示名の取得値・取得エラー・採用方法の追加ログは不要とする。アクセスURLと実ファイル名を表示目的で変更しない。",
+      "decision_date": "2026-12-21",
+      "grounds": "ユーザーが提示した優先順位の不足分を実装し、追加ログは不要と明示した。日本語・英語のケースを検証し、接頭辞の正体は断定しない。",
+      "source": {
+        "system": "Codex conversation",
+        "excerpts": [
+          "表示名はlocalizedName → name → lastPathComponentの優先順で取得する。",
+          "不足分やって。ログには出さなくていい"
+        ]
+      },
+      "formal_targets": [
+        "spec/DESIGN.md",
+        "spec/DATABASE.md",
+        "spec/TEST_SPEC.md",
+        "product/modules/tidyin-files/ios/FolderBookmark.swift"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
+    },
+    {
+      "id": "DEC-2026-12-21-PROVIDER-DISPLAY-NAMES",
+      "decision": "F01・T01・T28。iOSのアクセスURLと表示名を分離する。ピッカー取得直後・ファイル調整後・ブックマーク復元後のURL、lastPathComponent、localizedNameを比較し、接頭辞が現れる段階を診断する。接頭辞を決め打ちで除去しない。",
+      "decision_date": "2026-12-21",
+      "grounds": "ユーザーがSMB上の表示名の差異を報告し、段階比較とアクセスURLの分離を明示した。発生段階は実機結果を待つ。",
+      "source": {
+        "system": "Codex conversation",
+        "excerpts": [
+          "SMB上のtestsmbフォルダがFj6n4Atestsmbと表示される問題も調査してください。ピッカー取得直後・NSFileCoordinator処理後・Bookmark復元後のURL、lastPathComponent、localizedNameを比較し、接頭辞が付与される段階を特定すること。アクセス用URLと表示名は分離し、接頭辞を決め打ちで除去しないこと。"
+        ]
+      },
+      "formal_targets": [
+        "spec/DESIGN.md",
+        "spec/DATABASE.md",
+        "spec/TEST_SPEC.md",
+        "product/modules/tidyin-files/ios/FolderBookmark.swift",
+        "product/modules/tidyin-files/ios/RootSelectionTrace.swift"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
+    },
+    {
       "id": "DEC-2026-12-18-RELEASE-BRANCH",
       "decision": "リリース時は main からリリースブランチを作り、develop の対象コミットをチェリーピックする。main への反映はユーザー本人が明示的にリリース判定した場合に限る。",
       "decision_date": "2026-12-18",
