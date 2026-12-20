@@ -4,6 +4,16 @@
 
 公式仕様: https://developers.openai.com/plugins/build/plugins
 
+## Subagent の運用
+
+既存の `tidyin-development` Skill が各開発依頼の `specification`・`implementation` への並列委譲と統合確認を案内します。役割定義は Plugin キャッシュではなく、作業リポジトリの `.codex/agents/` から Codex が読み込みます。対象リポジトリを信頼済みプロジェクトとして開き、新規セッションで両役割が利用できることを確認してください。旧ブランチに定義がない場合は、承認済みの定義があるブランチを利用します。
+
+Plugin manifest は Subagent の自動起動を宣言しません。メインが Codex の Subagent 機能で同じ要件を両担当へ渡します。Hook は指示ごとの両担当の起動・完了を記録し、対応経路で両担当の起動前の書込みと完了前のコミット・push・終了を制限します。子のターンIDが親と異なる場合はセッションIDと担当IDで記録を関連づけます。信頼設定と実行経路に依存し、すべての操作や起動を保証しません。詳細は [開発手順](skills/tidyin-development/SKILL.md) と [管理設計](../spec/AI_DEVELOPMENT_GOVERNANCE.md) を参照してください。公式仕様は https://learn.chatgpt.com/docs/agent-configuration/subagents です。
+
+## CI起動Skillと運用Skill
+
+`ai/skills/tidyin-ci-start/SKILL.md` はCIの目的・対象コミット・workflow_dispatch入力を決め、正しい設定で起動する独立Skillです。IPAが必要な場合は `device_ipa=true` を必須とします。既存の `ai/skills/tidyin-ci-operations/SKILL.md` は公開範囲、run監視、Artifact取得、失敗調査を担当し、新規起動前にはCI起動Skillを参照します。二つのSkillを重複登録せず、両方とも同じPlugin内の `ai/skills/` から読み込みます。
+
 ## Windowsでの登録
 前提: Git、Node.js 22.13以上、Plugin対応Codex CLIとデスクトップ。git --version、node --version、codex --version、codex plugin marketplace --help を確認する。
 通常の作業cloneとは別に管理cloneを用意する。以下のPowerShellで両PRの差分を統合した検証コミット、または正式承認済みの統合コミットの完全SHAを指定する（検証段階ではレビュー対象SHAを明示する）。
@@ -33,7 +43,7 @@ Codex CLI 0.179.0のhelpと公式ガイドを照合済み。実際のWindowsク�
 
 ## 削除前の受入試験
 - 旧ブランチで5 Skillが利用可能、SessionStartと禁止操作検知が機能する。
-- developで既存Skill/Hookとの重複を確認する。両方有効な場合は並行実行されるため、専用の検証cloneで既存 `.codex/hooks.json` と `.agents/skills/` を一時的にclone外へ退避し、新規セッションでPluginのみを検証する。5 Skillそれぞれの表示元がインストール済みPluginであることを確認し、各Skillを実際に呼び出して結果を記録する。表示元を確認できない場合は不合格とする。退避先はGUID付きの新規一時ディレクトリとし、既存ファイルを上書きしない。検証はtry/finallyで囲み、失敗時もfinallyで元のファイルを復元し、git statusで差分がないことを確認して検証用Pluginを無効化する。正式移行時は承認済みSHAのPluginを再有効化し、ハッシュ・信頼状態・5 Skill・両Hookを再確認する。通常作業cloneでは変更しない。正式移行はPluginを正本とし、旧Hookの削除と品質検査の変更を別PRで行う。
+- developで既存Skill/Hookとの重複を確認する。両方有効な場合は並行実行されるため、専用の検証cloneで既存 `.codex/hooks.json` と `.agents/skills/` を一時的にclone外へ退避し、新規セッションでPluginのみを検証する。現行の7 Skillそれぞれの表示元がインストール済みPluginであることを確認し、各Skillを実際に呼び出して結果を記録する。表示元を確認できない場合は不合格とする。退避先はGUID付きの新規一時ディレクトリとし、既存ファイルを上書きしない。検証はtry/finallyで囲み、失敗時もfinallyで元のファイルを復元し、git statusで差分がないことを確認して検証用Pluginを無効化する。正式移行時は承認済みSHAのPluginを再有効化し、ハッシュ・信頼状態・7 Skill・両Hookを再確認する。通常作業cloneでは変更しない。正式移行はPluginを正本とし、旧Hookの削除と品質検査の変更を別PRで行う。
 - 無関係repoではrouterが起動しても対象処理をスキップする。Skillはユーザー単位で見える可能性があるため対象repo確認を必須とする。
 - 更新・復旧、Windowsパス、既存品質ゲートを確認する。
 - node --test ai/tests/*.test.mjs と product の npm run check:build の結果、Codexバージョン、SHA、実機結果を記録する。
@@ -46,13 +56,13 @@ RulesのPlugin自動登録は未確認のため .codex/rules を維持する。�
 
 | 対象 | 合格条件 |
 |---|---|
-| Skill | 専用検証cloneの旧ブランチとdevelopでPlugin由来の5件を個別に呼び出せる。旧構成との重複がなく、無関係repoでは対象確認により適用しない |
+| Skill | 専用検証cloneの旧ブランチとdevelopでPlugin由来の7件を個別に呼び出せる。旧構成との重複がなく、無関係repoでは対象確認により適用しない |
 | Hook | 新規CodexセッションでSessionStartの案内を確認し、PreToolUseがno-verify、force、force-with-lease、-f、一時hooksPath変更を伴うpushを拒否する。通常のgit statusは許可し、無関係repoでは対象処理をスキップする |
 | Rules | 統合対象で既存Rulesの内容が維持され、既存の禁止パターンをexecpolicy checkで確認する。Rulesがない旧ブランチへの復元は合格条件に含めない |
 | Git Hook | core.hooksPathが.githooksであり、専用検証環境で通常のpre-pushが品質検査を実行し、検査失敗時に非ゼロ終了する |
 | CI | 両PRの最新差分を統合した状態でcheck:build、関連テスト、governanceチェックが合格する。対象SHAとrun URLを記録する |
 | GitHub保護 | develop・mainのPR必須、governance必須、strict、管理者適用、force push禁止、削除禁止をAPI出力で再確認する。mainのチェック提供元も記録する |
-| 更新・復旧 | 承認済みSHAへの更新と旧SHAへの復旧の双方でキャッシュ照合、信頼状態、5 Skill、両Hookを確認する |
+| 更新・復旧 | 承認済みSHAへの更新と旧SHAへの復旧の双方でキャッシュ照合、信頼状態、7 Skill、両Hookを確認する |
 
 禁止操作の検証は外部への実pushを伴わないテスト、または外部書込み不能な専用環境で行う。保護設定確認のためにdevelop・mainへの直接pushや削除を試みない。サーバー保護の設定確認と実際の拒否試験は区別して記録する。旧ブランチのRules欠落、Hookのfail-open、保護対象外のブランチ、CI合格後の無断マージは残存リスクであり、全操作の同等性を保証しない。全項目の合格とユーザーの明示的なマージ承認まで正式移行しない。
 

@@ -2,9 +2,11 @@
 
 製品仕様の唯一の正本は [`spec/`](spec/INDEX.md) です。変更前に本ファイル、索引、対象IDの仕様・テストを確認してください。仕様の優先順位と未決定事項の扱いは [`spec/AGENTS.md`](spec/AGENTS.md) に従います。
 
+各開発依頼ではメインエージェントが要件を確定し、`specification` と `implementation` に同じブリーフを渡して並列に開始します。仕様担当は仕様・決定記録、実装担当はコード・テスト・セルフレビューを担当します。両担当の完了後にメインが仕様と実装の整合を確認します。Hook は指示ごとに両担当の起動・完了を記録し、対応する実行経路で両担当の起動前の書込み、完了前のコミット・push・終了を制限します。詳細と制約は [tidyin-development Skill](ai/skills/tidyin-development/SKILL.md) に従います。
+
 作業ブランチは `develop` から目的別に作成します。仕様・指示書の変更は `phaseNN_<purpose>_docs`、コード・検査・CIの変更は `phaseNN_<purpose>_implementation` に分離します。統合時に両方を合わせて検証します。詳細は [`spec/BRANCH_STRATEGY.md`](spec/BRANCH_STRATEGY.md) を参照してください。
 
-PRを作成してCIを確認した後も、ユーザーが明示的にマージを許可するまではマージしません。ブランチ操作は [tidyin-branch-strategy Skill](ai/skills/tidyin-branch-strategy/SKILL.md)、PR作成は [tidyin-pr-creation Skill](ai/skills/tidyin-pr-creation/SKILL.md)、GitHub Actionsの実行・公開範囲・監視は [tidyin-ci-operations Skill](ai/skills/tidyin-ci-operations/SKILL.md)、工数見積もりと進捗報告は [tidyin-progress-reporting Skill](ai/skills/tidyin-progress-reporting/SKILL.md) に従います。
+PRを作成してCIを確認した後も、ユーザーが明示的にマージを許可するまではマージしません。ブランチ操作は [tidyin-branch-strategy Skill](ai/skills/tidyin-branch-strategy/SKILL.md)、PR作成は [tidyin-pr-creation Skill](ai/skills/tidyin-pr-creation/SKILL.md)、GitHub Actions起動時のworkflow_dispatch入力は [tidyin-ci-start Skill](ai/skills/tidyin-ci-start/SKILL.md)、公開範囲・監視・Artifact取得は [tidyin-ci-operations Skill](ai/skills/tidyin-ci-operations/SKILL.md)、工数見積もりと進捗報告は [tidyin-progress-reporting Skill](ai/skills/tidyin-progress-reporting/SKILL.md) に従います。
 
 AndroidはiOSがApp Storeで一般公開された後に再開します。iOSのフェーズ最終確認はGitHub ActionsとSimulatorを用い、実機確認結果と分けて記録します。追加課金上限を変更しません。
 

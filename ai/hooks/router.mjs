@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 export function route(event, name, run = spawnSync) {
-  if (!['session-start','pre-tool-use'].includes(name)) throw new Error('unknown hook');
+  if (!['session-start','pre-tool-use','user-prompt-submit','subagent-start','subagent-stop','stop'].includes(name)) throw new Error('unknown hook');
   if (!event || typeof event.cwd !== 'string' || !path.isAbsolute(event.cwd)) throw new Error('invalid cwd');
   const workdir = name === 'pre-tool-use' ? event.tool_input?.workdir : undefined;
   if (workdir !== undefined && (typeof workdir !== 'string' || !workdir.trim())) throw new Error('invalid tool workdir');
@@ -18,7 +18,11 @@ export function route(event, name, run = spawnSync) {
   if (remote.status === 2 || (remote.status !== 0 && /No such remote/i.test(remote.stderr ?? ''))) return 0;
   if (remote.status !== 0) throw new Error('git origin lookup failed');
   if (!/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)da11111111\/tidyin(?:\.git)?\/?$/i.test(remote.stdout.trim())) return 0;
-  const result = run(process.execPath,[fileURLToPath(new URL('./'+name+'.mjs',import.meta.url))],{cwd,input:JSON.stringify(event),stdio:['pipe','inherit','inherit']});
+  const lifecycle = ['user-prompt-submit','subagent-start','subagent-stop','stop'].includes(name);
+  const args = lifecycle
+    ? [fileURLToPath(new URL('./workflow-event.mjs',import.meta.url)), name]
+    : [fileURLToPath(new URL('./'+name+'.mjs',import.meta.url))];
+  const result = run(process.execPath,args,{cwd,input:JSON.stringify(event),stdio:['pipe','inherit','inherit']});
   if (result.error) throw result.error;
   return result.status ?? 1;
 }
