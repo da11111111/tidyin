@@ -14,61 +14,90 @@ const symbols: Record<FileKind, SFSymbol> = {
   folder: 'folder', photo: 'photo', video: 'play.rectangle', archive: 'archivebox', other: 'doc',
 };
 
-export function LibraryPreview({
-  rootId, address, item, ratio, photoLabel, videoLabel,
-}: {
+type PreviewSource = {
   rootId: string;
   address: string;
   item: ScannedEntry;
-  ratio?: number;
-  photoLabel: string;
-  videoLabel: string;
-}) {
-  const { colors } = useTheme();
+  revision?: number;
+  enabled?: boolean;
+};
+type PreviewData = { uri: string | null; counts?: { photos: number; videos: number } };
+
+// Resolve each entry once. The list and the context preview share this data.
+export function useLibraryPreview({ rootId, address, item, revision = 0, enabled = true }: PreviewSource): PreviewData {
   const db = useSQLiteContext();
   const { kind, stableIdentity, modifiedAt, sizeBytes } = item;
-  const [uri, setUri] = useState<string | null>(null);
-  const [counts, setCounts] = useState<{ photos: number; videos: number }>();
+  const key = JSON.stringify([rootId, address, kind, stableIdentity, modifiedAt, sizeBytes, revision]);
+  const [state, setState] = useState<PreviewData & { key: string }>({ key, uri: null });
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     const { signal } = controller;
+    const publish = (patch: Partial<PreviewData>) => {
+      if (signal.aborted) return;
+      setState((previous) => ({ ...(previous.key === key ? previous : { key, uri: null }), ...patch }));
+    };
     async function resolve() {
       if (kind === 'folder') {
         const manual = stableIdentity ? await readAlbumCover(db, rootId, address, stableIdentity).catch((error) => { reportException('LibraryPreview', 'readCover', error); return null; }) : null;
         if (signal.aborted) return;
-        if (manual) setUri('data:image/jpeg;base64,' + manual);
+        if (manual) publish({ uri: 'data:image/jpeg;base64,' + manual });
         const album = await readAlbum(readDirectory, rootId, address.split('/'), signal, (photos, videos) => {
-          if (!signal.aborted) setCounts({ photos, videos });
+          publish({ counts: { photos, videos } });
         });
         if (signal.aborted || manual || !album?.item.stableIdentity) return;
         const { item, parent } = album;
         const thumbnail = await getThumbnail(rootId, [...parent, item.name].join('/'), album.item.stableIdentity, item.kind === 'video');
-        if (!signal.aborted) setUri(thumbnail);
+        publish({ uri: thumbnail });
       } else if (stableIdentity && (kind === 'photo' || kind === 'video')) {
         const thumbnail = await getThumbnail(rootId, address, stableIdentity, kind === 'video');
-        if (!signal.aborted) setUri(thumbnail);
+        publish({ uri: thumbnail });
       }
     }
-    void resolve().catch((error) => { reportException('LibraryPreview', 'preview', error);});
+    void resolve().catch((error) => { reportException('LibraryPreview', 'preview', error); });
     return () => controller.abort();
-  }, [address, db, kind, modifiedAt, rootId, sizeBytes, stableIdentity]);
+  }, [address, db, enabled, key, kind, rootId, stableIdentity]);
 
+  return enabled && state.key === key ? state : { uri: null };
+}
+
+type PreviewViewProps = {
+  item: ScannedEntry;
+  data: PreviewData;
+  ratio?: number;
+  photoLabel: string;
+  videoLabel: string;
+  selected?: boolean;
+};
+
+export function LibraryPreviewView({ item, data: { uri, counts }, ratio, photoLabel, videoLabel, selected = false }: PreviewViewProps) {
+  const { colors } = useTheme();
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const [loadedUri, setLoadedUri] = useState<string | null>(null);
+  const showImage = !!uri && failedUri !== uri;
   return (
     <View accessible={false} style={[styles.preview, { backgroundColor: colors.card },
       ratio ? { aspectRatio: ratio, width: '100%' } : { width: 38, height: 38 }]}>
-      {uri
-        ? <Image accessible={false} source={{ uri }} style={StyleSheet.absoluteFill} onError={() => setUri(null)} />
-        : <SymbolView name={symbols[kind]} size={20} tintColor={colors.text} />}
+      {(!showImage || loadedUri !== uri) && <SymbolView name={symbols[item.kind]} size={20} tintColor={colors.text} />}
+      {showImage && <Image accessible={false} source={{ uri }} style={StyleSheet.absoluteFill} fadeDuration={0}
+        onLoad={() => { setLoadedUri(uri); }} onError={() => { setFailedUri(uri); }} />}
       {counts && <Text style={[styles.count, { color: colors.text, backgroundColor: colors.card }]}
         accessibilityLabel={`${photoLabel} ${counts.photos}, ${videoLabel} ${counts.videos}`}>
         {`${counts.photos}/${counts.videos}`}
       </Text>}
+      {selected && <View pointerEvents="none" style={[styles.selectionBorder, { borderColor: colors.primary }]} />}
     </View>
   );
+}
+
+export function LibraryPreview({ rootId, address, item, revision, enabled, ...view }: PreviewSource & Omit<PreviewViewProps, 'item' | 'data'>) {
+  const data = useLibraryPreview({ rootId, address, item, revision, enabled });
+  return <LibraryPreviewView item={item} data={data} {...view} />;
 }
 
 const styles = StyleSheet.create({
   preview: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 12 },
   count: { position: 'absolute', bottom: 0, right: 0, fontSize: 10, paddingHorizontal: 2 },
+  selectionBorder: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderWidth: 3, borderRadius: 12 },
 });

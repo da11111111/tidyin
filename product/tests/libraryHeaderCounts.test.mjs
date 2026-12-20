@@ -18,3 +18,21 @@ test('library header shows folder, video and photo counts without available spac
   assert.match(counts, /item\.kind === 'photo'/);
   assert.doesNotMatch(source, /listing\.availableBytes/);
 });
+
+test('keeps search and add in the header during selection', () => {
+  const start = source.indexOf('<View style={styles.header}>');
+  const end = source.indexOf('{!moving && listing.status', start);
+  assert.ok(start >= 0 && end > start);
+  const header = source.slice(start, end);
+  assert.match(header, /<IconButton symbol="magnifyingglass"/);
+  assert.match(header, /\{!moving && <IconButton symbol="plus"/);
+  assert.doesNotMatch(header, /\bselected\b(?!\s*=\{searchOpen\})/);
+  const menuStart = source.indexOf('function addMenu()');
+  const menuEnd = source.indexOf('return (', menuStart);
+  assert.ok(menuStart >= 0 && menuEnd > menuStart);
+  const menu = source.slice(menuStart, menuEnd);
+  assert.doesNotMatch(menu, /!selected/);
+  assert.match(menu, /requestFolder/);
+  assert.match(menu, /pickImportFiles/);
+  assert.match(menu, /pickImportPhotos/);
+});
