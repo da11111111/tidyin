@@ -17,14 +17,38 @@ description: tidyinリポジトリで実装、リファクタリング、不具�
 
 管理検査ツールは文書リンク、索引収録、要件ID対応表の構造、決定記録の必須項目を検査します。コードとテストの対応が内容上妥当かどうかまでは判定しないため、対応表を確認し、影響する動作をテストします。
 
-## 仕様担当と実装担当の並列作業
+## 仕様担当と実装担当の段階承認
 
-1. メインは各開発依頼で対象リポジトリと既存指示を確認し、ユーザーの依頼、確定要件、対象ID、変更範囲、禁止事項、合格条件、基準SHAと作業ブランチを共通ブリーフにまとめます。未決定事項は確定要件に含めません。
-2. `specification` と `implementation` を同一セッションで起動し、同じブリーフを渡して並列に開始します。仕様担当は関連仕様・決定記録を読み、必要な文書更新を `_docs` ブランチで行います。変更不要なら根拠と確認先を返します。実装担当は現行コードを調査し、`_implementation` ブランチで製品コード・テストを変更してセルフレビューします。互いのファイルを編集せず、同じファイルが必要になった場合はメインが担当を割り当てます。
-3. 各担当は差分、対象ID、実施した検査と結果、未検証事項、ブロッカーをメインへ返します。仕様判断が必要な箇所は保留し、独立して進められる調査・作業を続けます。追加要件が確定したらメインが両担当に同じ更新を共有します。
-4. メインは両担当の完了を待ち、仕様・決定記録・コード・テストの整合と未解決事項を確認します。不一致や失敗は該当担当へ戻し、必要な修正と再検査後に統合状態で `npm run check:build` を実行します。未検証を合格とせず、PR・push・マージは既存の許可手順に従います。
-5. 役割定義はプロジェクトの `.codex/agents/` にある `specification` と `implementation` です。Plugin manifest に Subagent 定義を登録する公式欄は確認されていません。委譲はメインが Codex の Subagent 機能で行います。利用できない場合はその旨を報告し、並列実行したと記録しません。
+1. メインは依頼、対象ID、基準SHA、変更範囲、合格条件を共有し、既存の specification と implementation を利用します。
+2. specification は仕様・コード・関連資料を調査し、根拠、影響範囲、検証項目を含む修正案を提出します。
+3. implementation は技術的根拠、影響範囲、既存仕様との整合性を独立して確認します。指摘があれば差し戻し、修正案の再提出と再レビューを繰り返します。
+4. 承認後、specification が設計書・決定事項・追跡表を更新し、修正案との整合を確認して設計を確定します。
+5. implementation は確定設計に従い実装、テスト、セルフレビューを行い、検証結果を提出します。
+6. specification は差分、設計との整合、テスト結果を独立してレビューします。差し戻し時は implementation が修正・再検証し、承認まで繰り返します。
+7. メインは両レビューと検証結果、未検証事項を確認し、既存の承認手順に従ってコミット・pushします。マージとリリースには従来どおりユーザーの明示許可が必要です。
 
-Hook は `UserPromptSubmit` で指示ごとの `turn_id` に新しい記録を開始します。子の `turn_id` は親と異なる場合があるため、`session_id` と `agent_id` を使って `SubagentStart`・`SubagentStop` を親の記録に関連づけます。`PreToolUse` は両担当が未起動のとき対応する書込みを拒否し、両担当の完了前は `git commit`・`git push` を拒否します。`Stop` は両担当の完了記録がない場合に継続を要求します。担当は最終報告に定められた完了記号を単独行で返します。メインは再開時に不足分を確認し、両担当の結果と仕様・実装・検査結果を照合してから完了します。終了記録だけで成功とは判断しません。
+仕様用と実装用のブランチは既存の命名規則で分けます。段階承認は両方の差分を確認できる統合作業ツリーで管理し、最終検査は統合状態で行います。
 
-公式仕様は [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) と [Hooks](https://learn.chatgpt.com/docs/hooks) を参照します。`SubagentStart` は起動後に発火し、Hook 自体は担当を起動できません。非管理 Hook の信頼、対応するツール経路、プロジェクトの検出に依存します。シェル内の間接操作・非対応ツール・Hook 障害では阻止できない場合があります。Git pre-push、CI、ブランチ保護を維持し、メインが実行記録を照合します。`Stop` の継続要求は新しいプロンプトを生成し得るため、継続時も元の未完了作業を確認します。
+## Hook と承認記録
+
+Hook は指示ごとに状態を作り、担当IDを起動記録と照合します。対応する編集経路では修正案の承認前の設計変更、設計確定前の実装、最終承認前のコミット・pushを拒否します。修正案または設計の内容が変わると関連承認を失効させます。実装差分が変わった場合も実装承認と最終承認を失効させます。
+
+記録は作業ツリーの無視対象 .codex/workflow/ に置きます。各担当が JSON を作成し、リポジトリ直下から以下のコマンドを実行します。コマンドは対応する担当の Hook によって検査されます。
+
+| 操作 | 担当 | 記録ファイルと必須項目 |
+|---|---|---|
+| node ai/hooks/workflow-command.mjs propose | specification | proposal.json の proposal、sources、impact、checks |
+| node ai/hooks/workflow-command.mjs review-proposal | implementation | review-proposal.json の verdict と evidence |
+| node ai/hooks/workflow-command.mjs seal | specification | seal.json の evidence |
+| node ai/hooks/workflow-command.mjs verify | implementation | check:build を実行し verification.json を生成 |
+| node ai/hooks/workflow-command.mjs submit | implementation | submit.json の selfReview |
+| node ai/hooks/workflow-command.mjs review-implementation | specification | review-implementation.json の verdict と evidence |
+| node ai/hooks/workflow-command.mjs finalize | メイン | finalize.json の evidence |
+
+proposal は文章、sources・impact・checks とレビューの evidence は空でない文字列配列です。verdict は approve または changes を指定し、根拠に確認したファイル、判断理由、指摘と未検証事項を記載します。レビューには checks と unverified も記録します。修正案の checks は technical、impact、consistency、実装の checks は diff、design、tests を持ちます。各項目に result（pass、fail、unverified）と evidence を指定します。承認には全必須項目の pass が必要です。unverified は未検証事項の文字列配列で、ない場合は空配列です。seal と finalize の evidence、selfReview は文章です。承認・差し戻し・失効は audit.json に記録し、検証結果は verification.json と verification-history.jsonl に保存します。記録はローカルに残るため、必要な証跡は最終報告に要約してください。未実施や失敗した検証は承認条件を満たしません。
+
+Hook は信頼設定と対応ツール経路に依存します。担当IDが取得できない環境では子のターンIDによる照合を試み、識別できない操作を拒否します。Hook障害、同一権限による記録改変、非対応経路は完全には防げません。Git Hook、CI、ブランチ保護を維持し、実際のCodex環境でも確認してください。
+
+## 仕様と実装の公開
+
+両方を変更した場合は、共通の基準SHAから作った独立した統合作業ツリーで承認と検証を行います。対応する docs・implementation 作業ツリーは同じ基準SHAでクリーンな状態にし、Git Hook と依存関係を準備します。メインは最終承認後に .codex/workflow/publish.json に docsBranch、implementationBranch、message を記録し、統合作業ツリーで node ai/hooks/workflow-command.mjs publish を実行します。Hook は最終承認の指紋を照合し、処理は差分を分けて通常のコミットとpushを行います。途中失敗時は publish-history.json を確認してください。既存の変更がある公開先では停止します。単一種別の変更は対応する作業ブランチで通常のコミット・pushを行えます。
