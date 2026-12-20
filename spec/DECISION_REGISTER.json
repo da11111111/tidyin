@@ -862,6 +862,29 @@
       "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
+    },
+    {
+      "id": "DEC-2026-12-22-SMB-ATTRIBUTE-DIAGNOSTICS",
+      "decision": "F01・T01・T28。iOSの対象属性失敗は中止し、子属性の一部失敗のみ該当項目を除外する。子属性全件失敗はエラーとし、部分一覧を完全走査として索引更新しない。URL診断は匿名の固定分類のみとする。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーが部分一覧の保護、診断段階の分離、匿名化を含む最終プランを承認した。",
+      "source": {
+        "system": "Codex conversation",
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234"
+      },
+      "formal_targets": [
+        "spec/DESIGN.md",
+        "spec/REQUIREMENTS.md",
+        "spec/TEST_SPEC.md",
+        "product/modules/tidyin-files/ios/FolderBookmark.swift",
+        "product/modules/tidyin-files/ios/RootSelectionTrace.swift",
+        "product/src/libraryRefresh.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
     }
   ]
 }
