@@ -136,7 +136,7 @@ function physicalPath(file) {
     if (parent === current) throw new Error('パスを解決できません。');
     tail.unshift(path.basename(current)); current = parent;
   }
-  return path.join(realpathSync(current), ...tail);
+  return path.join(realpathSync.native(current), ...tail);
 }
 function writePaths(event) {
   const input = event.tool_input ?? {};
@@ -186,8 +186,8 @@ export function workflowDenial(event, state, cwd = event.cwd) {
   if (!/^(?:apply_patch|Edit|Write)$/i.test(tool)) return 'このツールでの変更は許可されていません。';
   let paths;
   try {
-    const realRoot = realpathSync(cwd);
-    const eventRoot = realpathSync(event.cwd);
+    const realRoot = realpathSync.native(cwd);
+    const eventRoot = realpathSync.native(event.cwd);
     paths = writePaths(event).flatMap((file) => {
       let absolute = path.resolve(eventRoot, file);
       if (path.isAbsolute(file)) {
