@@ -762,6 +762,36 @@
       "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-21-SMB-RESTORE",
+      "decision": "F01・T01・T28。SMBを含む管理ルートで直接一覧とブックマーク復元後の読み取りを検証して登録し、再起動後は最後のディレクトリを自動復元する。通信断時は登録と位置を保持し再試行を可能にする。開発版から段階別診断を可能にする。",
+      "decision_date": "2026-12-21",
+      "grounds": "ユーザーが再起動時の復元を指定し、改訂プランSMB-01〜06の実施を指示した。SMBでの永続アクセス可否はV01の実機検証事項。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "以前SMB接続先のディレクトリを開いて終了、再度アプリを開いた時はそのディレクトリにいるべき",
+          "６までやって　なるはやで頼みます"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/TBD.md",
+        "spec/TRACEABILITY.json",
+        "spec/DATABASE.md",
+        "product/modules/tidyin-files/ios/FolderBookmark.swift",
+        "product/app/index.tsx",
+        "product/src/rootFiles.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
     }
   ]
 }

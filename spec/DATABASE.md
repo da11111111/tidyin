@@ -19,7 +19,7 @@ PK=主キー、FK=外部キー。IDはアプリ生成の安定した文字列。
 | trash_members | trash_id TEXT FK, item_id TEXT FK, previous_state TEXT | フォルダを含む退避対象と復元前の状態。主キーは trash_id と item_id |
 | operations | id TEXT PK, kind TEXT, root_id TEXT FK, state TEXT, created_at INTEGER, updated_at INTEGER, cancel_requested INTEGER | 操作単位のジャーナル |
 | operation_items | id TEXT PK, operation_id TEXT FK, order INTEGER, item_id TEXT FK NULL, source_locator TEXT, destination_locator TEXT, temporary_locator TEXT NULL, expected_fingerprint TEXT NULL, verified INTEGER, state TEXT, error_code TEXT NULL | 実ファイル処理単位。UNIQUE(operation_id,order) |
-| settings | key TEXT PK, value_json TEXT, updated_at INTEGER | テーマ、列数、履歴設定、アクティブルート等。PINそのものは保存しない |
+| settings | key TEXT PK, value_json TEXT, updated_at INTEGER | テーマ、列数、履歴設定、アクティブルート、最後に表示したディレクトリ等。表示位置はrootIdごとに相対パスを1件上書きし、ルート直下への移動成功時は該当行を削除する。読取失敗では変更しない。PINそのものは保存しない |
 | ad_daily | local_date TEXT PK, state TEXT, attempt_at INTEGER, shown_at INTEGER NULL | 同日表示の重複防止。SDKの表示イベントを使う |
 | entitlements | product_id TEXT PK, store TEXT, state TEXT, verified_at INTEGER NULL | ストア購入状態のキャッシュ。ストア検証が正、秘密情報は別管理 |
 
