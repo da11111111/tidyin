@@ -341,14 +341,13 @@ export default function Library() {
               {currentDirectoryName(listing.label, path)}
             </Text>}
             {!moving && <><View style={styles.folderStats}>
+              <SymbolView name="folder" size={15} tintColor={colors.text} />
+              <Text style={{ color: colors.text }}>{listing.entries.filter((item) => item.kind === 'folder').length}</Text>
               <SymbolView name="video" size={15} tintColor={colors.text} />
               <Text style={{ color: colors.text }}>{listing.entries.filter((item) => item.kind === 'video').length}</Text>
               <SymbolView name="photo" size={15} tintColor={colors.text} />
               <Text style={{ color: colors.text }}>{listing.entries.filter((item) => item.kind === 'photo').length}</Text>
             </View>
-            {listing.availableBytes !== undefined && <Text numberOfLines={1} style={{ color: colors.text, fontSize: 13 }}>
-              {text.availableSpace} {new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(listing.availableBytes / 1e9)} GB
-            </Text>}
             </>}
           </View>
           {restoringTrash.length > 0 && <View style={styles.fileRow}>
