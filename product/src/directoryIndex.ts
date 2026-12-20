@@ -96,17 +96,19 @@ export async function applyDirectoryScanInTransaction(
   for (const { id, entry } of plan.unchanged) {
     await tx.runAsync(
       `UPDATE items SET name = ?, relative_path = ?, state = 'active', scan_generation = ?,
-           size_bytes = ?, modified_at = ? WHERE root_id = ? AND id = ?;`,
-      entry.name, prefix + entry.name, generation, entry.sizeBytes ?? null, entry.modifiedAt ?? null, rootId, id,
+           size_bytes = ?, modified_at = ?, display_name = ? WHERE root_id = ? AND id = ?;`,
+      entry.name, prefix + entry.name, generation, entry.sizeBytes ?? null, entry.modifiedAt ?? null,
+      entry.displayName ?? null, rootId, id,
     );
   }
   for (const entry of plan.discovered) {
     await tx.runAsync(
       `INSERT INTO items (id, root_id, parent_id, kind, name, relative_path, provider_id, added_at, state,
-                          scan_generation, size_bytes, modified_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?);`,
+                          scan_generation, size_bytes, modified_at, display_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?);`,
       options.createId(), rootId, parentId, entry.kind, entry.name,
       prefix + entry.name, entry.stableIdentity, options.now, generation, entry.sizeBytes ?? null, entry.modifiedAt ?? null,
+      entry.displayName ?? null,
     );
   }
   return { status: 'applied', present: listing.entries.length, added: plan.discovered.length, missing: plan.missing.length };

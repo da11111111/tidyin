@@ -1,11 +1,14 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { useTheme } from 'expo-router/react-navigation';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { useMemo, useRef, useState, type ElementRef } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { useCallback, useEffect, useId, useRef, useState, type ElementRef } from 'react';
+import { Animated, Platform, Pressable, Text, View, type HostInstance } from 'react-native';
 
-import { LibraryPreview } from './LibraryPreview';
+import { useLibraryContextOverlay } from './LibraryContextOverlay';
+import { LibraryPreviewView, useLibraryPreview } from './LibraryPreview';
+import { contextLongPressDelay, contextPreviewPlacement, type ContextRect } from './contextMenuLayout';
+import { animateContextPreview, createContextPreviewAnimation, setContextPreviewDestination } from './contextPreviewAnimation';
+import { createContextPreviewTimeline } from './contextPreviewTimeline';
 import { reportException } from './diagnostics';
 import type { useLabels } from './labels';
 import { libraryStyles as styles } from './libraryStyles';
@@ -31,7 +34,15 @@ type LibraryEntryContext = {
   currentColumns: 1 | 2 | 3 | 4;
   colors: ReturnType<typeof useTheme>['colors'];
   dark: boolean;
+  reduceMotion: boolean;
   width: number;
+  windowHeight: number;
+  listViewportRef: { current: HostInstance | null };
+  listGeometryRevision: { current: number };
+  previewIndex: number;
+  previewActive: boolean;
+  setPreviewLayer: (index: number, active: boolean) => void;
+  setContextMenuOpen: (owner: symbol, open: boolean) => void;
   text: ReturnType<typeof useLabels>;
   coverRevision: number;
   selection: (item: Entry) => ZipSelection | null;
@@ -54,26 +65,96 @@ type MenuAction = { id: 'select' | 'rename' | 'move' | 'extract' | 'compress' | 
   title: string; symbol: SFSymbol; destructive?: boolean };
 
 export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryContext }) {
-  const [menu, setMenu] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
-  const [targetSize, setTargetSize] = useState({ width: 0, height: 0 });
-  const [forceActivated, setForceActivated] = useState(false);
+  const [menuOwner] = useState(() => Symbol('library-context-menu'));
+  const overlayId = useId();
+  const overlay = useLibraryContextOverlay();
+  const pressedGeometry = useRef<{ target: ElementRef<typeof View>; rect: ContextRect; viewport: ContextRect;
+    revision: number; width: number; height: number } | null>(null);
+  const pressStartedAt = useRef<number | null>(null);
+  const [previewTimeline] = useState(() => createContextPreviewTimeline({
+    now: () => performance.now(),
+    set: (callback, delay) => setTimeout(callback, delay),
+    clear: (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle),
+  }));
+  const previewStarted = useRef(false);
+  const overlayPrepared = useRef(false);
+  const overlayReady = useRef(false);
+  const animationVersion = useRef(0);
+  const cancelPreviewTimer = useCallback(() => previewTimeline.cancel(), [previewTimeline]);
+  const menuVersion = useRef(0);
+  const pressVersion = useRef(0);
+  const longPressActivated = useRef(false);
+  const [previewValues] = useState(createContextPreviewAnimation);
+  const previewTransform = [
+    { translateX: previewValues.x },
+    { translateY: previewValues.y },
+    { scale: previewValues.scale },
+  ];
   const entryRef = useRef<ElementRef<typeof View>>(null);
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-  const { db, path, expand, moving, selected, loading, listing, files, currentColumns, colors, dark,
-    width, text, coverRevision, selection, setFilter, setMoving, setNotice, setCoverRevision,
+  const { db, path, expand, moving, selected, loading, listing, files, currentColumns, colors, dark, reduceMotion,
+    width, windowHeight, listViewportRef, listGeometryRevision, previewIndex, previewActive, setPreviewLayer, setContextMenuOpen, text, coverRevision, selection, setFilter, setMoving, setNotice, setCoverRevision,
     requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight: inFlightRef, setLoading, load,
     rememberMedia } = ctx;
+  const menuLocked = useRef(false);
+  const setOwnMenuLock = useCallback((open: boolean) => {
+    if (menuLocked.current === open) return;
+    menuLocked.current = open;
+    setContextMenuOpen(menuOwner, open);
+  }, [menuOwner, setContextMenuOpen]);
+  const resetOverlay = useCallback(() => {
+    cancelPreviewTimer();
+    ++pressVersion.current;
+    ++menuVersion.current;
+    ++animationVersion.current;
+    pressedGeometry.current = null;
+    pressStartedAt.current = null;
+    previewStarted.current = false;
+    overlayPrepared.current = false;
+    overlayReady.current = false;
+    longPressActivated.current = false;
+    previewValues.progress.stopAnimation();
+    previewValues.progress.setValue(0);
+    overlay.dismiss(overlayId);
+    setOwnMenuLock(false);
+    setPreviewLayer(previewIndex, false);
+  }, [cancelPreviewTimer, overlay, overlayId, previewValues, previewIndex, setOwnMenuLock, setPreviewLayer]);
+  useEffect(() => () => {
+    cancelPreviewTimer();
+    ++pressVersion.current;
+    ++menuVersion.current;
+    ++animationVersion.current;
+    previewValues.progress.stopAnimation();
+    overlay.dismiss(overlayId);
+    setOwnMenuLock(false);
+    setPreviewLayer(previewIndex, false);
+  }, [cancelPreviewTimer, overlay, overlayId, previewValues, previewIndex, setOwnMenuLock, setPreviewLayer]);
+  useEffect(() => {
+    if (overlayPrepared.current && (listing.status !== 'complete' || moving || selected || loading)) resetOverlay();
+  }, [listing.status, moving, selected, loading, resetOverlay]);
+  const previousWindow = useRef({ width, height: windowHeight });
+  useEffect(() => {
+    if (previousWindow.current.width === width && previousWindow.current.height === windowHeight) return;
+    previousWindow.current = { width, height: windowHeight };
+    resetOverlay();
+  }, [width, windowHeight, resetOverlay]);
   const folder = item.kind === 'folder';
   const parent = 'parentPath' in item ? item.parentPath : path;
   const address = [...parent, item.name].join('/');
-  const prefix = 'parentPath' in item ? (expand ? parent.slice(path.length) : parent) : [];
+  const displayParent = 'parentDisplayPath' in item ? item.parentDisplayPath ?? parent : parent;
+  const prefix = 'parentPath' in item ? (expand ? displayParent.slice(path.length) : displayParent) : [];
   const mediaKind = item.kind === 'photo' || item.kind === 'video' ? item.kind : null;
   const canEdit = selection(item) !== null;
+  const previewEnabled = listing.status === 'complete' && !moving;
+  const previewData = useLibraryPreview({
+    rootId: listing.status === 'complete' ? listing.rootId : '', address, item,
+    revision: folder ? coverRevision : 0, enabled: previewEnabled,
+  });
+  const displayedPreview = previewData;
   const label = (
     <Text numberOfLines={1} testID={mediaKind ? undefined : `library.item.${item.name}`}
       style={{ color: colors.text, paddingRight: currentColumns !== 1 && !selected && !moving && canEdit ? 26 : 0 }}>
       {prefix.length > 0 && <Text style={{ color: dark ? '#A3A3A3' : '#737373' }}>{prefix.join('/') + '/'}</Text>}
-      {item.name}
+      {item.displayName || item.name}
     </Text>
   );
   const row = [styles.row, { borderBottomColor: colors.border }];
@@ -165,71 +246,184 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     }
   };
 
-  const openContextMenu = (target: ElementRef<typeof View> | null) => {
-    if (!target || loading || moving || selected || !canEdit || listing.status !== 'complete') return;
-    target.measureInWindow((x, y, measuredWidth, measuredHeight) => {
-      setMenu({ x, y, width: measuredWidth, height: measuredHeight });
+  const startPrepared = (token: number) => {
+    if (token !== menuVersion.current || !overlayPrepared.current || !overlayReady.current || previewStarted.current) return;
+    // Reduced motion must not reveal the menu before the long press is recognized.
+    if (reduceMotion && pressStartedAt.current !== null && !menuLocked.current) return;
+    previewTimeline.schedule(pressStartedAt.current, menuLocked.current, (duration) => {
+      if (token !== menuVersion.current || !overlayPrepared.current) return;
+      previewStarted.current = true;
+      animateContextPreview(previewValues, 1, duration, reduceMotion);
     });
   };
-  const forcePressGesture = useMemo(() => Gesture.ForceTouch()
-    .minForce(0.6)
-    .feedbackOnActivation(true)
-    .runOnJS(true)
-    .onStart((event) => {
-      setForceActivated(true);
-      setMenu({ x: event.absoluteX - targetSize.width / 2, y: event.absoluteY - targetSize.height / 2,
-        width: targetSize.width, height: targetSize.height });
-    }), [targetSize]);
-  const preview = listing.status === 'complete' && !moving ? (
-    <LibraryPreview key={JSON.stringify([listing.rootId, address, item.stableIdentity, item.sizeBytes, item.modifiedAt, folder ? coverRevision : 0])}
-      rootId={listing.rootId} address={address} item={item}
-      ratio={aspectRatios[currentColumns]} photoLabel={text.photo} videoLabel={text.video} />
+  const closeContextMenu = (token = menuVersion.current) => {
+    if (token !== menuVersion.current) return;
+    cancelPreviewTimer();
+    ++pressVersion.current;
+    ++menuVersion.current;
+    const closing = ++animationVersion.current;
+    longPressActivated.current = false;
+    overlay.update(overlayId, { interactive: false });
+    if (!previewStarted.current) { resetOverlay(); return; }
+    animateContextPreview(previewValues, 0, 100, reduceMotion, () => {
+      if (closing === animationVersion.current) resetOverlay();
+    });
+  };
+  const onMenuAction = (token: number, id: string) => {
+    if (token !== menuVersion.current) return;
+    const action = actions.find((candidate) => candidate.id === id);
+    if (!action) return;
+    closeContextMenu(token);
+    executeAction(action.id, Date.now());
+  };
+  const prepareOverlay = (rect: ContextRect, viewport: ContextRect, token: number, interactive: boolean) => {
+    if (token !== menuVersion.current) return;
+    const placement = contextPreviewPlacement(rect, viewport);
+    setContextPreviewDestination(previewValues, placement);
+    setPreviewLayer(previewIndex, true);
+    overlayPrepared.current = true;
+    overlayReady.current = false;
+    overlay.present({
+      id: overlayId, target: rect, placement, values: previewValues, interactive, actions,
+      dismissLabel: text.cancel, background: dark ? '#252529' : '#F4F4F6', border: colors.border, text: colors.text,
+      onReady: () => {
+        if (token !== menuVersion.current || !overlayPrepared.current) return;
+        overlayReady.current = true;
+        startPrepared(token);
+      },
+      onCancel: () => closeContextMenu(token),
+      onAction: (id) => onMenuAction(token, id),
+    });
+  };
+  const measurePreview = (target: ElementRef<typeof View>, callback: (target: ContextRect, viewport: ContextRect) => void,
+    unavailable?: () => void) => {
+    // Request both measurements together. The preview wrapper itself is not transformed.
+    if (!listViewportRef.current) { unavailable?.(); return; }
+    let viewport: ContextRect | null = null;
+    let item: ContextRect | null = null;
+    let failed = false;
+    const finish = () => { if (!failed && item && viewport) callback(item, viewport); };
+    const fail = () => { if (!failed) { failed = true; unavailable?.(); } };
+    listViewportRef.current.measureInWindow((vx, vy, vw, vh) => {
+      if (vw <= 0 || vh <= 0) { fail(); return; }
+      viewport = { x: vx, y: vy, width: vw, height: vh };
+      finish();
+    });
+    target.measureInWindow((x, y, width, height) => {
+      if (width <= 0 || height <= 0) { fail(); return; }
+      item = { x, y, width, height };
+      finish();
+    });
+  };
+  const openContextMenu = (target: ElementRef<typeof View> | null, reusePress = false) => {
+    if (!target || loading || moving || selected || !canEdit || listing.status !== 'complete') {
+      if (reusePress) closeContextMenu();
+      return;
+    }
+    if (!reusePress) resetOverlay();
+    const token = reusePress ? menuVersion.current : ++menuVersion.current;
+    ++pressVersion.current;
+    const revision = listGeometryRevision.current;
+    const show = (rect: ContextRect, viewport: ContextRect) => {
+      if (token !== menuVersion.current) return;
+      if (revision !== listGeometryRevision.current) { resetOverlay(); return; }
+      cancelPreviewTimer();
+      setOwnMenuLock(true);
+      if (overlayPrepared.current) {
+        // Once recognized, the preview stays at its final size while the menu is open.
+        if (overlayReady.current && previewStarted.current && pressStartedAt.current !== null) {
+          previewValues.progress.stopAnimation();
+          previewValues.progress.setValue(1);
+        }
+        overlay.update(overlayId, { interactive: true, actions, onAction: (id) => onMenuAction(token, id) });
+        startPrepared(token);
+      } else prepareOverlay(rect, viewport, token, true);
+    };
+    const cached = pressedGeometry.current;
+    if (reusePress && cached?.target === target && cached.revision === revision && cached.width === width && cached.height === windowHeight) {
+      show(cached.rect, cached.viewport);
+      return;
+    }
+    measurePreview(target, show, () => { if (token === menuVersion.current) resetOverlay(); });
+  };
+  const handleLongPress = () => {
+    longPressActivated.current = true;
+    openContextMenu(entryRef.current, true);
+  };
+  const onContextLongPress = Platform.OS === 'ios' && canEdit && !selected && !moving && listing.status === 'complete'
+    ? handleLongPress : undefined;
+  const onPressIn = () => {
+    resetOverlay();
+    const token = ++menuVersion.current;
+    const version = ++pressVersion.current;
+    pressStartedAt.current = performance.now();
+    const revision = listGeometryRevision.current;
+    const target = entryRef.current;
+    if (onContextLongPress && target) measurePreview(target, (rect, viewport) => {
+      if (version !== pressVersion.current || token !== menuVersion.current ||
+        revision !== listGeometryRevision.current || target !== entryRef.current) return;
+      pressedGeometry.current = { target, rect, viewport, revision, width, height: windowHeight };
+      prepareOverlay(rect, viewport, token, false);
+    });
+  };
+  const onPressOut = () => {
+    cancelPreviewTimer();
+    if (!longPressActivated.current) closeContextMenu();
+  };
+  const shouldSkipPress = () => {
+    return longPressActivated.current;
+  };
+  const preview = previewEnabled ? (
+    <LibraryPreviewView item={item} data={displayedPreview}
+      ratio={aspectRatios[currentColumns]} photoLabel={text.photo} videoLabel={text.video}
+      selected={!!selected && !moving && !!marked} />
   ) : null;
+  const animatedPreview = preview && (
+    <View ref={entryRef} collapsable={false} style={[
+      currentColumns !== 1 && { width: '100%' }, previewActive && styles.previewLayer,
+    ]}>
+      <Animated.View style={{ transform: previewTransform }}>{preview}</Animated.View>
+    </View>
+  );
   const content = currentColumns === 1
-    ? <View style={[styles.fileRow, styles.caption]}>{preview}{label}</View>
-    : <>{preview}{label}</>;
+    ? <View style={[styles.fileRow, styles.caption]}>{animatedPreview}{label}</View>
+    : <>{animatedPreview}{label}</>;
   const entry = selected && !moving ? (
     <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!marked, disabled: !canEdit }}
-      accessibilityLabel={item.name} disabled={!canEdit} onPress={() => toggleSelection(item)} style={styles.fileName}>
+      accessibilityLabel={item.displayName || item.name} disabled={!canEdit} onPress={() => toggleSelection(item)} style={styles.fileName}>
       {content}
     </Pressable>
   ) : mediaKind && !moving ? (
     <Pressable testID={`library.media.${item.name}`} accessibilityRole="button" disabled={loading}
-      style={styles.fileName} onPressIn={() => setForceActivated(false)}
+      style={styles.fileName} delayLongPress={contextLongPressDelay} onPressIn={onPressIn} onPressOut={onPressOut}
+      onLongPress={onContextLongPress}
       onPress={() => {
-        if (forceActivated) { setForceActivated(false); return; }
+        if (shouldSkipPress()) return;
         playMedia();
       }}>{content}</Pressable>
   ) : folder || 'parentPath' in item ? (
     <Pressable accessibilityRole="button" testID={`library.folder.${item.name}`} disabled={loading} style={styles.fileName}
-      onPressIn={() => setForceActivated(false)}
+      delayLongPress={contextLongPressDelay} onPressIn={onPressIn} onPressOut={onPressOut} onLongPress={onContextLongPress}
       onPress={() => {
-        if (forceActivated) { setForceActivated(false); return; }
+        if (shouldSkipPress()) return;
         void load(folder ? [...parent, item.name] : parent);
       }}>
       {content}
     </Pressable>
-  ) : <Pressable style={styles.fileName} onPressIn={() => setForceActivated(false)}>{content}</Pressable>;
+  ) : <Pressable style={styles.fileName} delayLongPress={contextLongPressDelay} onPressIn={onPressIn} onPressOut={onPressOut}
+    onLongPress={onContextLongPress}>{content}</Pressable>;
 
   return (
-    <View style={currentColumns === 1 ? [row, styles.fileRow] : {
-      width: (width - 32) / currentColumns, padding: 4, position: 'relative',
-    }}>
-      <View ref={entryRef} collapsable={false} style={styles.fileName}
-        onLayout={({ nativeEvent: { layout } }) => setTargetSize({ width: layout.width, height: layout.height })}>
-        {Platform.OS === 'ios' && canEdit && !selected && !moving && listing.status === 'complete'
-          ? <GestureDetector gesture={forcePressGesture}>{entry}</GestureDetector>
-          : entry}
-      </View>
+    <View collapsable={false} style={[currentColumns === 1 ? [row, styles.fileRow] : {
+      width: (width - 32) / currentColumns, padding: 4, position: 'relative' as const,
+    }, previewActive && styles.previewLayer]}>
+      <View collapsable={false} style={[styles.fileName, previewActive && styles.previewLayer]}>{entry}</View>
       {canEdit && selected && !moving && currentColumns === 1 && (
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!marked }}
           onPress={() => toggleSelection(item)} style={styles.selectBox}>
           <Text style={{ color: colors.text }}>{marked ? '✓' : text.selectItem}</Text>
         </Pressable>
       )}
-      {canEdit && selected && !moving && currentColumns !== 1 && <View pointerEvents="none" style={styles.mark}>
-        <SymbolView name={marked ? 'checkmark.circle.fill' : 'circle'} size={24} tintColor={marked ? colors.primary : '#FFFFFF'} />
-      </View>}
       {canEdit && !selected && !moving && (currentColumns === 1 ? (
         <>
           <Pressable accessibilityRole="button" testID={`library.rename.${item.name}`} disabled={loading}
@@ -250,40 +444,6 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
         style={[styles.cardAction, { backgroundColor: colors.background }]}>
         <SymbolView name="ellipsis" size={16} tintColor={colors.text} />
       </Pressable>)}
-      <Modal visible={!!menu} transparent animationType="fade" onRequestClose={() => setMenu(null)}>
-        {menu && listing.status === 'complete' && <View style={styles.contextOverlay}>
-          <Pressable accessibilityLabel={text.cancel} style={styles.contextBackdrop} onPress={() => setMenu(null)} />
-          <View style={[
-            styles.contextTarget,
-            { left: Math.max(12, Math.min(menu.x, screenWidth - menu.width - 12)),
-              top: Math.max(12, Math.min(menu.y, screenHeight - menu.height - 12)),
-              width: menu.width, minHeight: menu.height, borderColor: colors.border, backgroundColor: colors.card,
-              transform: [{ scale: 1.1 }] },
-          ]} pointerEvents="none">
-            <View>
-              <LibraryPreview rootId={listing.rootId} address={address} item={item}
-                ratio={aspectRatios[currentColumns]} photoLabel={text.photo} videoLabel={text.video} />
-              <Text numberOfLines={1} style={{ color: colors.text, marginTop: 5 }}>{item.name}</Text>
-            </View>
-          </View>
-          <ScrollView style={[
-            styles.contextMenu,
-            { left: Math.max(12, Math.min(menu.x, screenWidth - 252)),
-              top: Math.max(12, Math.min(menu.y + menu.height * 1.1 + 8, screenHeight - Math.min(actions.length, 7) * 48 - 28)),
-              maxHeight: screenHeight - 32, backgroundColor: dark ? '#252529' : '#F4F4F6', borderColor: colors.border },
-          ]}>
-            {actions.map((action) => <Pressable key={action.title} accessibilityRole="button" onPress={() => {
-              setMenu(null);
-              executeAction(action.id, Date.now());
-            }} style={styles.contextAction}>
-              <SymbolView name={action.symbol} size={19} tintColor={action.destructive ? '#FF453A' : colors.text} />
-              <Text numberOfLines={1} style={{ flex: 1, color: action.destructive ? '#FF453A' : colors.text, fontSize: 16 }}>
-                {action.title}
-              </Text>
-            </Pressable>)}
-          </ScrollView>
-        </View>}
-      </Modal>
     </View>
   );
 }

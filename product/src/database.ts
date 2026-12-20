@@ -49,7 +49,7 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
     const version = await tx.getFirstAsync<{ user_version: number }>(
       'PRAGMA user_version;',
     );
-    if (!version || version.user_version > 6) {
+    if (!version || version.user_version > 7) {
       throw new Error('Unsupported tidyin database version');
     }
     if (version.user_version === 0) {
@@ -81,6 +81,9 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
     if (version.user_version < 6) {
       await tx.execAsync(removeLegacyFinishedTrash);
       await tx.execAsync('PRAGMA user_version = 6;');
+    }
+    if (version.user_version < 7) {
+      await tx.execAsync('ALTER TABLE items ADD COLUMN display_name TEXT; PRAGMA user_version = 7;');
     }
   });
 }

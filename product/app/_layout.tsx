@@ -10,6 +10,7 @@ import { AppearanceProvider } from '../src/appearance';
 import { migrate } from '../src/database';
 import { LanguageProvider } from '../src/language';
 import { useLabels } from '../src/labels';
+import { LibraryContextOverlayProvider } from '../src/LibraryContextOverlay';
 import { TrashMaintenance } from '../src/TrashMaintenance';
 import { StorageProvider } from '../src/storage';
 import { SecurityProvider } from '../src/security';
@@ -34,7 +35,7 @@ function TabLayout() {
   };
 
   return (
-    <>
+    <LibraryContextOverlayProvider>
         <TrashMaintenance />
         <Tabs screenOptions={{ headerShown: false, sceneStyle: { paddingTop: top, backgroundColor: colors.background },
           tabBarActiveTintColor: colors.primary,
@@ -49,6 +50,6 @@ function TabLayout() {
           <Tabs.Screen name="security" options={{ title: text.security, href: null, tabBarStyle: { display: 'none' } }} />
           <Tabs.Screen name="playback" options={{ title: text.playbackSettings, href: null, tabBarStyle: { display: 'none' } }} />
         </Tabs>
-    </>
+    </LibraryContextOverlayProvider>
   );
 }

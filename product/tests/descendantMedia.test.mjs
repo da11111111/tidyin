@@ -30,3 +30,13 @@ test('does not traverse the root and avoids results after cancellation', async (
   for await (const batch of descendantMedia(fail, scope, order, cancel.signal)) values.push(batch);
   assert.deepEqual(values, []);
 });
+
+test('descendants preserve physical paths while showing folder display names', async () => {
+  const result = [];
+  for await (const batch of descendantMedia(async (path) => ({
+    status: 'complete', rootId: 'selected', label: 'root', entries: path.length === 1
+      ? [{ ...item('provider-testsmb', 'folder'), displayName: 'testsmb' }] : [item('photo.jpg', 'photo')],
+  }), scope, order, new AbortController().signal)) result.push(...batch.entries);
+  assert.deepEqual(result, [{ ...item('photo.jpg', 'photo'), parentPath: ['city', 'provider-testsmb'],
+    parentDisplayPath: ['city', 'testsmb'] }]);
+});

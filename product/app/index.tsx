@@ -10,10 +10,15 @@ import { SymbolView } from 'expo-symbols';
 import { ActionSheetIOS, ActivityIndicator, Button, FlatList, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type HostInstance } from 'react-native';
 
 import { LibraryEntry } from '../src/LibraryEntry';
+import { useLibraryContextOverlay } from '../src/LibraryContextOverlay';
+import { updateContextMenuOwners } from '../src/contextMenuScrollLock';
+import { LibraryCell, LibraryCellLayer } from '../src/LibraryCell';
+import { useReduceMotion } from '../src/useReduceMotion';
 import { LibrarySortPopover } from '../src/LibrarySortPopover';
 import { gridColumns, LibraryGridPopover, type GridColumns } from '../src/LibraryGridPopover';
 import type { PopoverAnchor } from '../src/AnchoredPopover';
 import { libraryStyles as styles } from '../src/libraryStyles';
+import { rememberDirectory, restoreDirectory } from '../src/directoryRestore';
 import { readAndIndex } from '../src/libraryRefresh';
 import { readSetting, saveSetting } from '../src/database';
 import { useLabels } from '../src/labels';
@@ -36,6 +41,8 @@ import { openLibraryMedia, type LibraryMediaSession } from '../src/openLibraryMe
 import { activeRootId, observeFile } from '../src/rootFiles';
 
 export default function Library() {
+  const { cancel: cancelContextOverlay } = useLibraryContextOverlay();
+  useFocusEffect(useCallback(() => () => cancelContextOverlay(), [cancelContextOverlay]));
   const db = useSQLiteContext();
   const router = useRouter();
   const params = useLocalSearchParams<{ restoreTrash?: string; rootChanged?: string; openFolder?: string }>();
@@ -44,7 +51,8 @@ export default function Library() {
   const text = useLabels();
   const { language } = useLanguage();
   const { colors, dark } = useTheme();
-  const { width } = useWindowDimensions();
+  const { width, height: windowHeight } = useWindowDimensions();
+  const reduceMotion = useReduceMotion();
   const [columns, setColumns] = useState<GridColumns>(3);
   const [sortAnchor, setSortAnchor] = useState<PopoverAnchor | null>(null);
   const [gridAnchor, setGridAnchor] = useState<PopoverAnchor | null>(null);
@@ -57,9 +65,29 @@ export default function Library() {
   const forward = useRef<DirectoryHistory>([]);
   const lastMedia = useRef<LibraryMediaSession | null>(null);
   const listRef = useRef<FlatList<ScannedEntry | LibraryMatch>>(null);
+  const listViewportRef = useRef<HostInstance>(null);
+  const listGeometryRevision = useRef(0);
+  const listLayout = useRef('');
+  const listScrollY = useRef<number | null>(null);
+  const [menuOwners, setMenuOwners] = useState<ReadonlySet<symbol>>(() => new Set());
+  const setContextMenuOpen = useCallback((owner: symbol, open: boolean) => {
+    setMenuOwners((current) => updateContextMenuOwners(current, owner, open));
+  }, []);
+  const contextMenuOpen = menuOwners.size > 0;
+  useEffect(() => {
+    // Stop any remaining native deceleration after scrolling is disabled.
+    if (contextMenuOpen && listScrollY.current !== null) {
+      listRef.current?.scrollToOffset({ offset: listScrollY.current, animated: false });
+    }
+  }, [contextMenuOpen]);
+  const [previewIndex, setActivePreviewIndex] = useState<number | null>(null);
+  const setPreviewLayer = useCallback((index: number, active: boolean) => {
+    setActivePreviewIndex((current) => active ? index : current === index ? null : current);
+  }, []);
   const scrollOffsets = useRef(new Map<string, number>());
   const pendingOffset = useRef<number | null>(null);
-  const firstFocus = useRef(true);
+  const restorePending = useRef(true);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [listing, setListing] = useState<DirectoryListing>({ status: 'unselected' });
   const [loading, setLoading] = useState(true);
   const [selectionFailed, setSelectionFailed] = useState(false);
@@ -110,8 +138,11 @@ export default function Library() {
   const load = useCallback(async (segments: readonly string[], selecting = false) => {
     if (inFlight.current) return;
     inFlight.current = true;
+    let selectionCommitted = false;
     try {
       if (selecting && !await selectRoot()) return;
+      selectionCommitted = selecting;
+      restorePending.current = false;
       setRetryImport([]);
       setKeepSource([]);
       releaseImportSources();
@@ -136,9 +167,15 @@ export default function Library() {
       setListing(next.listing);
       setIndexed(next.indexed);
       setRecoveryPending(next.recoveryPending);
+      await rememberDirectory(db, next.listing, segments).catch((error) => {
+        reportException('index', 'saveDirectory', error);
+        setNotice(text.saveError);
+      });
     } catch (error) { reportException('index', 'refresh', error);
-      if (selecting) setSelectionFailed(true);
+      if (selecting && !selectionCommitted) setSelectionFailed(true);
       else {
+        focusPath.current = segments;
+        setPath(segments);
         setIndexed(false);
         setListing({ status: 'incomplete' });
       }
@@ -146,7 +183,7 @@ export default function Library() {
       inFlight.current = false;
       setLoading(false);
     }
-  }, [db, setKeepSource, setRetryImport, setGlobalMatches, setQuery, setShowDescendants]);
+  }, [db, setKeepSource, setRetryImport, setGlobalMatches, setQuery, setShowDescendants, text.saveError]);
 
   useEffect(() => {
     if (loading || pendingOffset.current === null) return;
@@ -223,38 +260,40 @@ export default function Library() {
   }, [params.openFolder, load, router, text.folderUnavailable]);
 
   useFocusEffect(useCallback(() => {
-    if (firstFocus.current) { firstFocus.current = false; return; }
-    if (inFlight.current) return;
+    if (inFlight.current || params.rootChanged === '1' || typeof params.openFolder === 'string') return;
     let active = true;
     const opened = focusPath.current;
-    void readAndIndex(db, opened).then((next) => {
-      if (!active || inFlight.current || focusPath.current !== opened) return;
+    const restoring = restorePending.current;
+    const current = () => active && !inFlight.current && focusPath.current === opened
+      && restorePending.current === restoring;
+    const refresh = async () => {
+      if (restoring) {
+        setLoading(true);
+        if (restoreAttempt > 0) setSelectionFailed(false);
+      }
+      const { path: target, next } = restoring
+        ? await restoreDirectory(db, await activeRootId(), (segments, root) => readAndIndex(db, segments, root))
+        : { path: opened, next: await readAndIndex(db, opened) };
+      if (!current()) return;
+      if (restoring) {
+        restorePending.current = next.listing.status !== 'complete';
+        focusPath.current = target;
+        setPath(target);
+        setLoading(false);
+      }
       setListing(next.listing);
       setIndexed(next.indexed);
       setRecoveryPending(next.recoveryPending);
-    }).catch((error) => {
-      reportException('index', 'focusRefresh', error);
-      if (active) { setIndexed(false); setRecoveryPending(true); }
+    };
+    void refresh().catch((error) => {
+      reportException('index', restoring ? 'restoreDirectory' : 'focusRefresh', error);
+      if (!current()) return;
+      setIndexed(false);
+      setListing({ status: 'incomplete' });
+      setLoading(false);
     });
     return () => { active = false; };
-  }, [db]));
-
-  useEffect(() => {
-    let active = true;
-    readAndIndex(db, []).then(
-      (next) => {
-        if (active) {
-          setListing(next.listing);
-          setIndexed(next.indexed);
-          setRecoveryPending(next.recoveryPending);
-        }
-      },
-      () => { if (active) setListing({ status: 'incomplete' }); },
-    ).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
-  }, [db]);
+  }, [db, params.rootChanged, params.openFolder, restoreAttempt]));
 
   function chooseSort() {
     sortButton.current?.measureInWindow((x, y, width, height) => setSortAnchor({ x, y, width, height }));
@@ -271,7 +310,7 @@ export default function Library() {
   function addMenu() {
     const actions = [
       { title: text.chooseFolder, run: () => { void load([], true); } },
-      ...(indexed && !moving && !selected && !globalMatches && !expanding ? [
+      ...(indexed && !moving && !globalMatches && !expanding ? [
         { title: text.createFolder, run: requestFolder },
         { title: text.importFiles, run: () => { void importFiles(pickImportFiles, false, true); } },
         { title: text.importPhotos, run: () => { void importFiles(pickImportPhotos); } },
@@ -289,16 +328,19 @@ export default function Library() {
         <Text accessibilityRole="header" testID="screen.library" style={[ui.heading, moving ? styles.movingTitle : styles.brand, { color: colors.text }]}>
           {moving ? text.move : 'tidyin'}
         </Text>
-        {(!selected || !!moving) && <>
-          <IconButton symbol="magnifyingglass" label={text.search} selected={searchOpen} onPress={() => {
-            if (searchOpen) { search.current?.abort(); setQuery(''); setGlobalMatches(null); }
-            setSearchOpen(!searchOpen);
-          }} />
-          {!moving && <IconButton symbol="plus" label={text.add} onPress={addMenu} disabled={loading} />}
-          {moving && <Button title={text.cancel} onPress={() => setMoving(null)} />}
-        </>}
+        <IconButton symbol="magnifyingglass" label={text.search} selected={searchOpen} onPress={() => {
+          if (searchOpen) { search.current?.abort(); setQuery(''); setGlobalMatches(null); }
+          setSearchOpen(!searchOpen);
+        }} />
+        {!moving && <IconButton symbol="plus" label={text.add} onPress={addMenu} disabled={loading} />}
+        {moving && <Button title={text.cancel} onPress={() => setMoving(null)} />}
       </View>
       {!moving && listing.status !== 'complete' && <Button title={text.chooseFolder} disabled={loading} onPress={() => { void load([], true); }} />}
+      {!loading && listing.status !== 'complete' && listing.status !== 'unselected' &&
+        <Button title={text.retry} testID="library.retry" onPress={() => {
+          if (restorePending.current) setRestoreAttempt((n) => n + 1);
+          else void load(path);
+        }} />}
       {!loading && listing.status !== 'complete' && path.length > 0 && <Pressable accessibilityRole="button"
         accessibilityLabel={text.parentFolder} testID="library.back" onPress={() => { void load(path.slice(0, -1)); }}
         style={styles.folderBack}>
@@ -338,17 +380,16 @@ export default function Library() {
               <Text numberOfLines={2} style={[styles.breadcrumbText, { color: colors.text }]}>{listing.label}</Text>
               <SymbolView name="chevron.right" size={13} tintColor={colors.text} />
             </Pressable> : <Text numberOfLines={2} style={[styles.breadcrumbText, { color: colors.text }]}>
-              {currentDirectoryName(listing.label, path)}
+              {listing.directoryLabel || currentDirectoryName(listing.label, path)}
             </Text>}
             {!moving && <><View style={styles.folderStats}>
+              <SymbolView name="folder" size={15} tintColor={colors.text} />
+              <Text style={{ color: colors.text }}>{listing.entries.filter((item) => item.kind === 'folder').length}</Text>
               <SymbolView name="video" size={15} tintColor={colors.text} />
               <Text style={{ color: colors.text }}>{listing.entries.filter((item) => item.kind === 'video').length}</Text>
               <SymbolView name="photo" size={15} tintColor={colors.text} />
               <Text style={{ color: colors.text }}>{listing.entries.filter((item) => item.kind === 'photo').length}</Text>
             </View>
-            {listing.availableBytes !== undefined && <Text numberOfLines={1} style={{ color: colors.text, fontSize: 13 }}>
-              {text.availableSpace} {new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(listing.availableBytes / 1e9)} GB
-            </Text>}
             </>}
           </View>
           {restoringTrash.length > 0 && <View style={styles.fileRow}>
@@ -406,20 +447,30 @@ export default function Library() {
           {(searching || expanding) && <ActivityIndicator />}
           {currentTree?.partial && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.searchPartial}</Text>}
           <GestureDetector gesture={directorySwipes}>
-          <View style={{ flex: 1 }}>
+          <View ref={listViewportRef} collapsable={false} style={{ flex: 1 }} onLayout={(event) => {
+            const { x, y, width, height } = event.nativeEvent.layout;
+            const next = [x, y, width, height].join(',');
+            if (listLayout.current !== next) { listLayout.current = next; ++listGeometryRevision.current; }
+          }}>
+          <LibraryCellLayer.Provider value={previewIndex === null ? null : Math.floor(previewIndex / currentColumns)}>
           <GestureFlatList ref={listRef} simultaneousWith={directorySwipes} key={currentColumns} testID={`library.layout.${currentColumns}`} numColumns={currentColumns} data={files}
+            CellRendererComponent={LibraryCell} extraData={previewIndex} scrollEnabled={!contextMenuOpen}
             refreshing={loading} onRefresh={() => { void load(path); }}
             scrollEventThrottle={16} onScroll={(event) => {
-              if (pendingOffset.current === null) scrollOffsets.current.set(JSON.stringify(path), event.nativeEvent.contentOffset.y);
+              const y = event.nativeEvent.contentOffset.y;
+              if (listScrollY.current !== y) { listScrollY.current = y; ++listGeometryRevision.current; }
+              if (pendingOffset.current === null) scrollOffsets.current.set(JSON.stringify(path), y);
             }}
             keyExtractor={(item) => 'parentPath' in item ? [...item.parentPath, item.name].join('/') : item.name}
-            renderItem={({ item }) => <LibraryEntry item={item} ctx={{
-              db, path, expand, moving, selected, loading, listing, files, currentColumns, colors, dark,
-              width, text, coverRevision, selection, setFilter, setMoving, setNotice, setCoverRevision,
+            renderItem={({ item, index }) => <LibraryEntry item={item} ctx={{
+              db, path, expand, moving, selected, loading, listing, files, currentColumns, colors, dark, reduceMotion,
+              width, windowHeight, listViewportRef, listGeometryRevision, previewIndex: index, previewActive: previewIndex === index, setPreviewLayer, setContextMenuOpen,
+              text, coverRevision, selection, setFilter, setMoving, setNotice, setCoverRevision,
               requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, setLoading, load, rememberMedia,
             }} />}
             keyboardShouldPersistTaps="handled"
             ListEmptyComponent={expanding ? undefined : <Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
+          </LibraryCellLayer.Provider>
           </View>
           </GestureDetector>
           {selected && !moving && <View style={[styles.selectionBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -435,7 +486,8 @@ export default function Library() {
       ) : (
         <Text style={{ color: colors.text }}>
           {listing.status === 'unselected' ? text.chooseFolderHint
-            : listing.status === 'needs_access' ? text.folderAccess : text.folderUnavailable}
+            : listing.status === 'needs_access' ? text.folderAccess
+              : listing.status === 'missing' ? text.folderMissing : text.folderUnavailable}
         </Text>
       )}
     </View>

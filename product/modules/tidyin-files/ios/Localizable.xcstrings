@@ -367,6 +367,22 @@
         }
       }
     },
+    "folderMissing": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダが見つかりません。接続先やフォルダ名を確認してください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder not found. Check the connection and folder name."
+          }
+        }
+      }
+    },
     "folderUnavailable": {
       "localizations": {
         "ja": {

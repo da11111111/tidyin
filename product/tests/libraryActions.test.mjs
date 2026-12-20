@@ -33,6 +33,30 @@ test('searches descendants and preserves verified results when a folder is inacc
   assert.deepEqual(search, { matches: [{ ...expected, parentPath: ['available'] }], partial: true });
 });
 
+test('search keeps display-only folder names separate from provider paths', async () => {
+  const folder = { ...entry('provider-testsmb', 'folder', 'folder'), displayName: 'testsmb' };
+  const photo = entry('photo.jpg', 'photo');
+  const result = await searchLibrary(async (path) => {
+    if (!path.length) return listing([folder]);
+    assert.deepEqual(path, ['provider-testsmb']);
+    return listing([photo]);
+  }, 'local', 'photo', new AbortController().signal);
+  assert.deepEqual(result.matches, [{ ...photo, parentPath: ['provider-testsmb'], parentDisplayPath: ['testsmb'] }]);
+});
+
+test('Japanese and English folder display names never replace provider paths', async () => {
+  for (const displayName of ['新しいフォルダー(3)', 'testsmb']) {
+    const folder = { ...entry('provider-' + displayName, 'folder', 'folder'), displayName };
+    const photo = entry('photo.jpg', 'photo');
+    const result = await searchLibrary(async (path) => {
+      if (!path.length) return listing([folder]);
+      assert.deepEqual(path, [folder.name]);
+      return listing([photo]);
+    }, 'local', 'photo', new AbortController().signal);
+    assert.deepEqual(result.matches, [{ ...photo, parentPath: [folder.name], parentDisplayPath: [displayName] }]);
+  }
+});
+
 test('discards results if the root changes during the scan and exits on cancellation', async () => {
   const result = await searchLibrary(async (path) => path.length
     ? listing([], 'new') : listing([entry('match.jpg', 'photo'), entry('folder', 'folder')]),

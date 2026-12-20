@@ -99,6 +99,7 @@
     "CommonCrypto",
     "CryptoKit",
     "Darwin",
+    "FileProvider",
     "Foundation",
     "ImageIO",
     "LocalAuthentication",

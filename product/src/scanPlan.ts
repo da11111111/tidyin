@@ -2,6 +2,8 @@ export type FileKind = 'folder' | 'photo' | 'video' | 'archive' | 'other';
 
 export type ScannedEntry = {
   name: string;
+  // Presentation only. Filesystem operations always use name.
+  displayName?: string | null;
   kind: FileKind;
   // Supply this only when the adapter can attest the identity is stable within the selected root.
   stableIdentity: string | null;

@@ -1,13 +1,14 @@
 import { requireOptionalNativeModule } from 'expo';
 import { setDiagnosticSink } from './diagnostics.ts';
+import { createRootProbe, type ProbeCheck, type ProbeRow } from './rootProbe.ts';
 
 import type { ScannedEntry } from './scanPlan';
 import type { FileObservation } from './moveRecovery';
 import type { StageFailure } from './operationFailures';
 
 export type DirectoryListing =
-  | { status: 'complete'; label: string; rootId: string; entries: ScannedEntry[]; availableBytes?: number }
-  | { status: 'unselected' | 'needs_access' | 'incomplete' | 'unavailable' };
+  | { status: 'complete'; label: string; directoryLabel?: string; rootId: string; entries: ScannedEntry[]; availableBytes?: number }
+  | { status: 'unselected' | 'needs_access' | 'missing' | 'incomplete' | 'unavailable' };
 
 type RootFilesModule = {
   backupPolicy: () => Promise<'eligible' | 'excluded' | 'unknown'>;
@@ -39,6 +40,7 @@ type RootFilesModule = {
   };
   descendantAccessibilityLabel: (language: string) => string | null;
   selectRoot: () => Promise<boolean>;
+  probeRoot?: (check: ProbeCheck, attempts: number, intervalMs: number) => Promise<ProbeRow[]>;
   readDirectory: (segments: readonly string[]) => Promise<DirectoryListing>;
   activeRootId: () => Promise<string | null>;
   thumbnail: (rootId: string, path: string, identity: string, video: boolean, timeMs: number) => Promise<string | null>;
@@ -57,6 +59,10 @@ type MediaResult =
         photoIndex?: number; action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover' };
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
+if (__DEV__) {
+  // React Native DevTools console. Never request a directory on startup.
+  Object.assign(globalThis, { tidyinProbeRoot: createRootProbe(rootFiles) });
+}
 setDiagnosticSink((operation, stage, category, nativeCode) => rootFiles?.recordDiagnostic?.(operation, stage, category, nativeCode));
 
 export function clearDiagnostics() {

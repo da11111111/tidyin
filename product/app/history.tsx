@@ -91,7 +91,7 @@ export default function History() {
               if (!opened) setNotice(text.mediaUnavailable);
               else await reload(scope);
             })}>
-              <Text numberOfLines={1} style={{ color: colors.text }}>{item.name}</Text>
+              <Text numberOfLines={1} style={{ color: colors.text }}>{item.display_name || item.name}</Text>
               <Text testID={`history.position.${item.name}`} style={{ color: colors.text }}>{time}</Text>
             </Pressable>
             <Button title={text.removeHistory} onPress={() => perform(async (scope) => {

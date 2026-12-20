@@ -104,9 +104,10 @@ async function settleRestore(db: SQLiteDatabase, rootId: string, task: SavedRest
         );
         if (existing) return;
         const updated = await tx.runAsync(
-          `UPDATE items SET parent_id = ?, name = ?, relative_path = ?, state = 'active'
+          `UPDATE items SET parent_id = ?, display_name = CASE WHEN name = ? THEN display_name ELSE NULL END,
+             name = ?, relative_path = ?, state = 'active'
            WHERE id = ? AND root_id = ? AND state = 'trashed';`,
-          parent?.id ?? null, name, task.destination, source.item_id, rootId,
+          parent?.id ?? null, name, name, task.destination, source.item_id, rootId,
         );
         if (updated.changes !== 1) return;
         const prefix = source.original_locator + '/';
