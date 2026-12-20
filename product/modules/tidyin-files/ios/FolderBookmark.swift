@@ -121,11 +121,12 @@ final class FolderBookmark {
         return folder.appendingPathComponent("root.bookmark")
     }
 
-    private func coordinatedBookmark(_ url: URL) throws -> Data {
+    private func coordinatedBookmark(_ url: URL, trace: RootSelectionTrace) throws -> Data {
         var coordinationError: NSError?
         var bookmark: Result<Data, Error>?
         NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges,
                                        error: &coordinationError) { coordinated in
+            trace.record("coordinatedURL", value: coordinated == url ? "same" : "changed")
             bookmark = Result {
                 try diagnosticStep("bookmark") {
                     try coordinated.bookmarkData(options: .minimalBookmark,
@@ -141,16 +142,82 @@ final class FolderBookmark {
     func select(_ url: URL) throws {
         lock.lock()
         defer { lock.unlock() }
-        try diagnosticStep("access") {
-            guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
+        let trace = RootSelectionTrace("selectRoot")
+        let bookmark: Data
+        do {
+            trace.record("url", value: url.isFileURL ? "file" : "other")
+            try trace.measure("access") {
+                try diagnosticStep("access") {
+                    guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
+                }
+            }
+            defer { trace.record("release") }
+            defer { url.stopAccessingSecurityScopedResource() }
+            trace.attributes(url)
+            let direct = Result { try trace.list(url, stage: "directList") }
+            do {
+                bookmark = try trace.measure("bookmark") { try coordinatedBookmark(url, trace: trace) }
+            } catch {
+                try direct.get()
+                guard let failure = error as? DiagnosticFailure,
+                      failure.stage == "bookmark",
+                      (failure.cause as NSError).domain == NSCocoaErrorDomain,
+                      (failure.cause as NSError).code == NSFileReadNoSuchFileError else { throw error }
+                trace.attempt = 2
+                Thread.sleep(forTimeInterval: 0.2)
+                bookmark = try trace.measure("bookmark") { try coordinatedBookmark(url, trace: trace) }
+            }
+            try direct.get()
         }
-        defer { url.stopAccessingSecurityScopedResource() }
-        let bookmark = try coordinatedBookmark(url)
-        let destination = try diagnosticStep("prepare") { try storage() }
-        try diagnosticStep("write") {
-            try bookmark.write(to: destination, options: [.atomic, .completeFileProtection])
+        // Drop the picker lease before testing whether the bookmark stands alone.
+        try trace.verify(bookmark)
+        let destination = try trace.measure("prepare") {
+            try diagnosticStep("prepare") { try storage() }
+        }
+        try trace.measure("write") {
+            try diagnosticStep("write") {
+                try bookmark.write(to: destination, options: [.atomic, .completeFileProtection])
+            }
         }
     }
+
+#if DEBUG
+    func probe(_ url: URL, check: String, attempts: Int, intervalMs: Int) -> [[String: Any]] {
+        let trace = RootSelectionTrace("probeRoot")
+        for attempt in 1...attempts {
+            if attempt > 1 { Thread.sleep(forTimeInterval: Double(intervalMs) / 1000) }
+            trace.attempt = attempt
+            trace.record("url", value: url.isFileURL ? "file" : "other")
+            if check == "url" { continue }
+            do {
+                let bookmark: Data
+                do {
+                    try trace.measure("access") {
+                        guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
+                    }
+                    defer {
+                        url.stopAccessingSecurityScopedResource()
+                        trace.record("release")
+                    }
+                    if check == "access" { continue }
+                    if check == "all" || check == "attributes" { trace.attributes(url) }
+                    if check == "attributes" { continue }
+                    if check == "all" || check == "list" {
+                        do { try trace.list(url, stage: "directList") }
+                        catch { trace.record("listUnavailable", value: "yes") }
+                    }
+                    if check == "list" { continue }
+                    bookmark = try trace.measure("bookmark") { try coordinatedBookmark(url, trace: trace) }
+                }
+                if check != "bookmark" { try trace.verify(bookmark) }
+            } catch {
+                // measure already captured the failing stage and native chain.
+                trace.record("attemptFailed", value: "yes")
+            }
+        }
+        return trace.rows
+    }
+#endif
 
     func read(segments: [String]) throws -> [String: Any] {
         lock.lock()

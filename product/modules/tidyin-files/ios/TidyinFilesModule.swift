@@ -240,6 +240,46 @@ public final class TidyinFilesModule: Module {
             return label == key ? nil : label
         }
 
+#if DEBUG
+        AsyncFunction("probeRoot") { (check: String, attempts: Int, intervalMs: Int, promise: Promise) in
+            guard ["all", "url", "access", "attributes", "list", "bookmark", "resolve"].contains(check),
+                  (1...3).contains(attempts), (0...3000).contains(intervalMs) else {
+                promise.reject("ERR_PROBE_OPTIONS", "Invalid folder diagnostics options")
+                return
+            }
+            Task { @MainActor in
+                guard self.selection == nil,
+                      let parent = self.appContext?.utilities?.currentViewController(),
+                      parent.presentedViewController == nil else {
+                    promise.reject("ERR_PICKER_UNAVAILABLE", "The folder picker is unavailable")
+                    return
+                }
+                let controller = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+                let delegate = FolderPicker { [weak self] urls in
+                    guard let self else { promise.resolve([]); return }
+                    guard let url = urls.first else {
+                        self.selection = nil
+                        promise.resolve([])
+                        return
+                    }
+                    // File coordination can wait on a network provider. Keep the
+                    // picker guard until it finishes, without blocking the UI.
+                    self.bookmarkQueue.async { [self] in
+                        let rows = self.bookmark.probe(url, check: check, attempts: attempts, intervalMs: intervalMs)
+                        DispatchQueue.main.async { [self] in
+                            self.selection = nil
+                            promise.resolve(rows)
+                        }
+                    }
+                }
+                self.selection = delegate
+                controller.delegate = delegate
+                controller.modalPresentationStyle = .fullScreen
+                parent.present(controller, animated: true)
+            }
+        }
+
+#endif
         AsyncFunction("selectRoot") { (promise: Promise) in
             Task { @MainActor in
                 guard self.selection == nil,
@@ -375,6 +415,13 @@ public final class TidyinFilesModule: Module {
             catch FolderError.requiresAccess { return ["status": "needs_access"] }
             catch let failure as DiagnosticFailure {
                 tidyinDiagnostic("readDirectory", "read", failure)
+                // Attribute lookup on a child is distinct from resolving the saved root.
+                let cause = failure.cause as NSError
+                if !segments.isEmpty, failure.stage == "attributes",
+                   (cause.domain == NSCocoaErrorDomain && cause.code == NSFileReadNoSuchFileError)
+                    || (cause.domain == NSPOSIXErrorDomain && cause.code == Int(ENOENT)) {
+                    return ["status": "missing"]
+                }
                 if let folderError = failure.cause as? FolderError, case .requiresAccess = folderError {
                     return ["status": "needs_access"]
                 }

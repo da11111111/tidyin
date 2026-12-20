@@ -9,13 +9,13 @@ const diagnostics = source('../modules/tidyin-files/ios/NativeDiagnostics.swift'
 const store = source('../modules/tidyin-files/ios/DiagnosticStore.swift');
 
 test('folder selection identifies each phase and balances security access', () => {
-  const select = bookmark.slice(bookmark.indexOf('func select(_ url:'), bookmark.indexOf('func read(segments:'));
+  const select = bookmark.slice(bookmark.indexOf('func select(_ url:'), bookmark.indexOf('func probe(_ url:'));
   for (const stage of ['access', 'prepare', 'write']) {
     assert.equal(select.split('diagnosticStep("' + stage + '")').length - 1, 1, stage);
   }
   assert.match(select, /startAccessingSecurityScopedResource\(\)/);
   assert.match(select, /defer \{ url\.stopAccessingSecurityScopedResource\(\) \}/);
-  assert.match(select, /let bookmark = try coordinatedBookmark\(url\)/);
+  assert.match(select, /bookmark = try trace\.measure\("bookmark"\) \{ try coordinatedBookmark\(url, trace: trace\)/);
   assert.match(select, /diagnosticStep\("prepare"\)[\s\S]*?storage\(\)/);
   assert.match(select, /diagnosticStep\("write"\)[\s\S]*?bookmark\.write/);
   assert.match(module, /tidyinDiagnostic\("selectRoot", "save", error\)/);
@@ -70,4 +70,27 @@ test('diagnostics retain safe domain, code and bounded underlying errors without
     assert.ok(store.includes('record["' + field + '"]'), field);
   }
   assert.doesNotMatch(store, /native\.domain|underlying\.domain|localizedDescription|userInfo/);
+});
+
+const trace = source('../modules/tidyin-files/ios/RootSelectionTrace.swift');
+test('verify the selected directory independently before replacing the previous bookmark', () => {
+  const select = bookmark.slice(bookmark.indexOf('func select(_ url:'), bookmark.indexOf('func probe(_ url:'));
+  assert.match(select, /trace\.attributes\(url\)[\s\S]*?trace\.list\(url, stage: "directList"\)[\s\S]*?coordinatedBookmark[\s\S]*?try direct\.get\(\)\s*\}[\s\S]*?try trace\.verify\(bookmark\)[\s\S]*?try storage\(\)[\s\S]*?bookmark\.write[\s\S]*?\.atomic/);
+  assert.match(select, /try direct\.get\(\)\s*guard let failure[\s\S]*?NSCocoaErrorDomain[\s\S]*?NSFileReadNoSuchFileError[\s\S]*?trace\.attempt = 2[\s\S]*?Thread\.sleep/);
+  assert.equal(select.match(/coordinatedBookmark\(/g)?.length, 2);
+  assert.match(trace, /resolvingBookmarkData:[\s\S]*?guard !stale[\s\S]*?root\.startAccessingSecurityScopedResource[\s\S]*?defer[\s\S]*?root\.stopAccessingSecurityScopedResource[\s\S]*?try list\(root, stage: "verifyList"\)/);
+});
+
+test('root probes are debug only, bounded, and cannot change the stored selection', () => {
+  assert.match(module, /#if DEBUG\s*AsyncFunction\("probeRoot"\)[\s\S]*?1\.\.\.3[\s\S]*?0\.\.\.3000[\s\S]*?self\.bookmarkQueue\.async[\s\S]*?self\.bookmark\.probe[\s\S]*?#endif/);
+  const probe = bookmark.slice(bookmark.indexOf('func probe(_ url:'), bookmark.indexOf('func read(segments:'));
+  assert.doesNotMatch(probe, /storage\(|\.write\(|\.select\(/);
+  for (const check of ['url', 'access', 'attributes', 'list', 'bookmark', 'resolve']) {
+    assert.ok(module.includes('"' + check + '"'));
+  }
+  assert.match(trace, /TidyinBuildID/);
+  assert.match(trace, /tidyinDiagnostic\(operation, stage, error\)/);
+  assert.doesNotMatch(trace, /absoluteString|lastPathComponent|localizedDescription|userInfo/);
+  assert.match(trace, /contains\(type\) \? type : "other"/);
+  assert.match(trace, /"elapsedMs": elapsed/);
 });

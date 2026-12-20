@@ -22,6 +22,7 @@ module.exports = ({ config }) => {
         TidyinAdsApproved: adsApproved,
         TidyinAdsTest: adsTest,
         ...(deviceDevelopment ? {
+          ...(/^\d{1,20}$/.test(process.env.GITHUB_RUN_ID ?? '') ? { TidyinBuildID: process.env.GITHUB_RUN_ID } : {}),
           NSLocalNetworkUsageDescription: 'Connect to the local development server for tidyin.',
           NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
         } : {}),
