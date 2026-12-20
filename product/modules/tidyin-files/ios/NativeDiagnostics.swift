@@ -4,7 +4,7 @@ import Foundation
 
 // Never persist an arbitrary NSError domain. Providers can embed private
 // identifiers in domains as well as in error messages and userInfo.
-enum DiagnosticDomain: String {
+enum DiagnosticDomain: String, Hashable {
     case cocoa, posix, url, osStatus, mach, fileProvider, other
 
     static func classify(_ domain: String) -> DiagnosticDomain {

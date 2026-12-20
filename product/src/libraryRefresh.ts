@@ -11,6 +11,10 @@ export async function readAndIndex(db: SQLiteDatabase, path: readonly string[], 
   if (expectedRoot && listing.status === 'complete' && listing.rootId !== expectedRoot) {
     return { listing, indexed: false, recoveryPending: false };
   }
+  // A partial provider response cannot establish that missing indexed items were deleted.
+  if (listing.status === 'complete' && listing.partial) {
+    return { listing, indexed: false, recoveryPending: false };
+  }
   let importRecoveryPending = false;
   if (listing.status === 'complete') {
     try { await reconcileImports(db, listing.rootId); }

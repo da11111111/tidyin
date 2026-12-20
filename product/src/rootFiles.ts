@@ -7,7 +7,8 @@ import type { FileObservation } from './moveRecovery';
 import type { StageFailure } from './operationFailures';
 
 export type DirectoryListing =
-  | { status: 'complete'; label: string; directoryLabel?: string; rootId: string; entries: ScannedEntry[]; availableBytes?: number }
+  | { status: 'complete'; label: string; directoryLabel?: string; rootId: string; entries: ScannedEntry[];
+      availableBytes?: number; partial?: boolean; skippedCount?: number }
   | { status: 'unselected' | 'needs_access' | 'missing' | 'incomplete' | 'unavailable' };
 
 type RootFilesModule = {

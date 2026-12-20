@@ -1,5 +1,4 @@
 import Foundation
-import Darwin
 
 // One instance per picker request. Only closed classifications and numbers
 // cross the bridge. No file names, volume labels, or provider text.
@@ -14,8 +13,9 @@ final class RootSelectionTrace {
     var attempt = 1
     private(set) var rows = [[String: Any]]()
 
-    init(_ operation: String) {
+    init(_ operation: String, includeEnvironment: Bool = true) {
         self.operation = operation
+        guard includeEnvironment else { return }
         if let id = Bundle.main.infoDictionary?["TidyinBuildID"] as? String, let run = UInt64(id) {
             record("build", value: "run\(run)")
         }
@@ -24,19 +24,96 @@ final class RootSelectionTrace {
         record("environment", value: "smb2Ios\(os.majorVersion)v\(os.minorVersion)v\(os.patchVersion)b\(build)")
     }
 
-    func record(_ stage: String, value: String? = nil, started: TimeInterval? = nil, error: Error? = nil) {
+    // Report only fixed classifications and depths, never URL or name text.
+    func inspectTarget(root: URL, target: URL) {
+        let rootParts = root.pathComponents
+        let targetParts = target.pathComponents
+        let underRoot = root.scheme == target.scheme && root.host == target.host
+            && targetParts.count >= rootParts.count
+            && zip(rootParts, targetParts).allSatisfy { pair in pair.0.utf8.elementsEqual(pair.1.utf8) }
+        record("isTargetUnderRoot", measurement: .flag(.isTargetUnderRoot, underRoot))
+        record("rootDepth", measurement: .depth(.rootDepth, rootParts.count))
+        record("targetDepth", measurement: .depth(.targetDepth, targetParts.count))
+        let hasNonASCII = targetParts.contains { $0.utf8.contains(where: { $0 > 127 }) }
+        record("hasNonASCII", measurement: .flag(.hasNonASCII, hasNonASCII))
+    }
+
+    struct ChildFailureCounts {
+        struct Key: Hashable {
+            let stage: String
+            let domain: DiagnosticDomain
+            let code: Int
+            let nonASCII: Bool
+            let dotPrefixed: Bool
+            let knownSystemName: Bool
+        }
+        struct Group {
+            var count: Int
+            let error: Error
+        }
+        var nonASCII = 0
+        var dotPrefixed = 0
+        var knownSystemName = 0
+        var groups: [Key: Group] = [:]
+        var overflow = 0
+
+        mutating func add(_ url: URL, stage: String, error: Error) {
+            let name = url.lastPathComponent
+            let known = [".ds_store", "__macosx", "desktop.ini", "thumbs.db", "system volume information", "$recycle.bin"]
+            let nonASCII = name.utf8.contains(where: { $0 > 127 })
+            let dotPrefixed = name.hasPrefix(".")
+            let knownSystemName = known.contains(name.lowercased())
+            if nonASCII { self.nonASCII += 1 }
+            if dotPrefixed { self.dotPrefixed += 1 }
+            if knownSystemName { self.knownSystemName += 1 }
+            let native = ((error as? DiagnosticFailure)?.cause ?? error) as NSError
+            let key = Key(stage: stage, domain: .classify(native.domain), code: native.code,
+                          nonASCII: nonASCII, dotPrefixed: dotPrefixed, knownSystemName: knownSystemName)
+            if var group = groups[key] {
+                group.count += 1
+                groups[key] = group
+            } else if groups.count < 16 {
+                groups[key] = Group(count: 1, error: error)
+            } else {
+                overflow += 1
+            }
+        }
+    }
+
+    func recordChildFailures(_ counts: ChildFailureCounts, total: Int) {
+        record("childAttributeFailures", value: "count\(total)")
+        guard total > 0 else { return }
+        record("isNonASCII", value: "count\(counts.nonASCII)")
+        record("isDotPrefixed", value: "count\(counts.dotPrefixed)")
+        record("isKnownSystemName", value: "count\(counts.knownSystemName)")
+        for (key, group) in counts.groups {
+            let flags = (key.nonASCII ? "nonASCII" : "ascii")
+                + (key.dotPrefixed ? "Dot" : "Plain") + (key.knownSystemName ? "Known" : "Other")
+            record(key.stage, value: flags + "Count\(group.count)", error: group.error)
+        }
+        if counts.overflow > 0 { record("childFailureOverflow", value: "count\(counts.overflow)") }
+    }
+
+    func record(_ stage: String, value: String? = nil, started: TimeInterval? = nil, error: Error? = nil,
+                measurement: DiagnosticMeasurement? = nil) {
         let elapsed = started.map { Int((ProcessInfo.processInfo.systemUptime - $0) * 1000) } ?? 0
         var row: [String: Any] = ["stage": stage, "attempt": attempt, "ok": error == nil, "elapsedMs": elapsed]
+        var domain: DiagnosticDomain?
+        var code: Int?
         if let value { row["value"] = value }
+        measurement?.apply(to: &row)
         if let error {
             let native = ((error as? DiagnosticFailure)?.cause ?? error) as NSError
-            row["domain"] = DiagnosticDomain.classify(native.domain).rawValue
+            domain = DiagnosticDomain.classify(native.domain)
+            code = native.code
+            row["domain"] = domain?.rawValue
             row["code"] = native.code
             tidyinDiagnostic(operation, stage, error)
         }
         rows.append(row)
-        DiagnosticStore.shared.append(operation, stage, error == nil ? "success" : "failure", nil,
-                                      attempt: attempt, elapsedMs: elapsed, value: value)
+        DiagnosticStore.shared.append(operation, stage, error == nil ? "success" : "failure", code,
+                                      domain: domain, attempt: attempt, elapsedMs: elapsed, value: value,
+                                      measurement: measurement)
     }
 
     func measure<T>(_ stage: String, _ action: () throws -> T) throws -> T {
@@ -75,8 +152,7 @@ final class RootSelectionTrace {
         func compareURL(_ a: URL, _ b: URL) -> String {
             if a.absoluteString.utf8.elementsEqual(b.absoluteString.utf8) { return "same" }
             guard a.scheme == b.scheme, a.host == b.host, a.port == b.port else { return "changed" }
-            let paths = comparison(a.path, b.path)
-            return paths == "same" ? "samePath" : paths
+            return a == b ? "equivalentURL" : "changed"
         }
         record(stage + "URL", value: previousName.map { compareURL($0.url, current.url) } ?? "initial")
         record(stage + "Component", value: previousName.map { comparison($0.component, component) } ?? "initial")
@@ -102,26 +178,71 @@ final class RootSelectionTrace {
         previousName = current
     }
 
-    // The diagnostic is optional. A provider may support enumeration without stat.
+    // The selected directory must be identifiable before reading its children.
+    func targetAttributes(_ url: URL, requireNonSymlink: Bool = false) throws {
+        try measure("targetAttributes") {
+            var keys: Set<URLResourceKey> = [.isDirectoryKey]
+            if requireNonSymlink { keys.insert(.isSymbolicLinkKey) }
+            let values = try url.resourceValues(forKeys: keys)
+            record("directory", value: flag(values.isDirectory))
+            guard values.isDirectory == true else { throw FolderError.invalidChild }
+            if requireNonSymlink && values.isSymbolicLink != false { throw FolderError.invalidChild }
+        }
+    }
+
+    // Selection probes remain independent of listing and bookmark creation.
     func attributes(_ url: URL) {
         observe("reachability") {
             self.record("exists", value: try url.checkResourceIsReachable() ? "yes" : "no")
         }
-        observe("attributes") {
+        observe("targetAttributes") {
             let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isReadableKey])
             self.record("directory", value: self.flag(values.isDirectory))
             self.record("readable", value: self.flag(values.isReadable))
         }
         observe("volume") {
-            let fd = open(url.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            guard fd >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
-            defer { close(fd) }
-            var info = statfs()
-            guard fstatfs(fd, &info) == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
-            let type = withUnsafeBytes(of: &info.f_fstypename) {
-                String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self).lowercased()
+            guard #available(iOS 16.4, *) else {
+                self.record("volumeKind", value: "unknown")
+                return
             }
-            self.record("volumeKind", value: ["smbfs", "apfs", "nfs", "exfat", "msdos"].contains(type) ? type : "other")
+            do {
+                let type = try url.resourceValues(forKeys: [.volumeTypeNameKey]).volumeTypeName?.lowercased()
+                let known = ["smbfs", "apfs", "nfs", "exfat", "msdos"]
+                self.record("volumeKind", value: type.map { known.contains($0) ? $0 : "other" } ?? "unknown")
+            } catch {
+                self.record("volumeKind", value: "unknown")
+                throw error
+            }
+        }
+    }
+
+    // Call only within a file-coordination accessor. An enumerator can report
+    // an error after returning some items, so partial results are discarded.
+    static func children(at url: URL, keys: [URLResourceKey]?, trace: RootSelectionTrace? = nil) throws -> [URL] {
+        func measured<T>(_ stage: String, _ action: () throws -> T) throws -> T {
+            if let trace { return try trace.measure(stage, action) }
+            do { return try action() }
+            catch { throw DiagnosticFailure(stage: stage, cause: error) }
+        }
+        do {
+            return try measured("enumerator") {
+                var failure: Error?
+                guard let enumerator = FileManager.default.enumerator(
+                    at: url, includingPropertiesForKeys: keys,
+                    options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants],
+                    errorHandler: { _, error in failure = error; return false }
+                ) else { throw FolderError.unavailable }
+                var children = [URL]()
+                for case let child as URL in enumerator { children.append(child) }
+                if let failure { throw failure }
+                return children
+            }
+        } catch {
+            if trace == nil { tidyinDiagnostic("readDirectory", "enumerator", error) }
+            return try measured("contents") {
+                try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys,
+                                                            options: [.skipsHiddenFiles])
+            }
         }
     }
 
@@ -146,8 +267,9 @@ final class RootSelectionTrace {
             var result: Result<Void, Error>?
             NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { directory in
                 self.record(stage + "URL", value: directory == url ? "same" : "changed")
+                self.inspectName(directory, stage: stage == "directList" ? "coordinated" : "verifiedCoordinated")
                 result = Result {
-                    _ = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+                    _ = try Self.children(at: directory, keys: nil, trace: self)
                 }
             }
             if let coordinationError { throw DiagnosticFailure(stage: stage + "Coordinate", cause: coordinationError) }

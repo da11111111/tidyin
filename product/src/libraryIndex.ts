@@ -90,6 +90,7 @@ export async function indexListing(
   listing: CompleteListing,
   path: readonly string[],
 ): Promise<boolean> {
+  if (listing.partial) return false;
   return recordDirectoryListing(db, listing, path);
 }
 

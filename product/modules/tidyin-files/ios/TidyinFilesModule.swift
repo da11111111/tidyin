@@ -417,7 +417,7 @@ public final class TidyinFilesModule: Module {
                 tidyinDiagnostic("readDirectory", "read", failure)
                 // Attribute lookup on a child is distinct from resolving the saved root.
                 let cause = failure.cause as NSError
-                if !segments.isEmpty, failure.stage == "attributes",
+                if !segments.isEmpty, failure.stage == "targetAttributes",
                    (cause.domain == NSCocoaErrorDomain && cause.code == NSFileReadNoSuchFileError)
                     || (cause.domain == NSPOSIXErrorDomain && cause.code == Int(ENOENT)) {
                     return ["status": "missing"]

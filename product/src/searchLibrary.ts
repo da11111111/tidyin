@@ -36,6 +36,7 @@ export async function searchLibrary(
       partial = true;
       continue;
     }
+    if (listing.partial) partial = true;
     for (const entry of listing.entries) {
       if (normalize(entry.name).includes(term) || normalize(entry.displayName || entry.name).includes(term)) {
         const displayDiffers = displayPath.some((part, index) => part !== path[index]);

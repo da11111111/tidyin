@@ -1,5 +1,27 @@
 import Foundation
 
+// Only these fixed fields may carry typed diagnostic values.
+enum DiagnosticFlag: String {
+    case isTargetUnderRoot, hasNonASCII
+}
+
+enum DiagnosticDepth: String {
+    case rootDepth, targetDepth
+}
+
+enum DiagnosticMeasurement {
+    case flag(DiagnosticFlag, Bool)
+    case depth(DiagnosticDepth, Int)
+
+    func apply(to record: inout [String: Any]) {
+        switch self {
+        case let .flag(key, value): record[key.rawValue] = value
+        case let .depth(key, value):
+            if value >= 0 { record[key.rawValue] = value }
+        }
+    }
+}
+
 // Only fixed identifiers, classified domains and numeric codes are accepted.
 final class DiagnosticStore {
     static let shared = DiagnosticStore()
@@ -47,7 +69,8 @@ final class DiagnosticStore {
 
     func append(_ operation: String, _ stage: String, _ category: String, _ code: Int?,
                 domain: DiagnosticDomain? = nil, details: DiagnosticDetails? = nil, depth: Int? = nil,
-                attempt: Int? = nil, elapsedMs: Int? = nil, value: String? = nil) {
+                attempt: Int? = nil, elapsedMs: Int? = nil, value: String? = nil,
+                measurement: DiagnosticMeasurement? = nil) {
         let identifier = #"^[A-Za-z][A-Za-z0-9]{0,39}$"#
         guard [operation, stage, category].allSatisfy({
             $0.range(of: identifier, options: .regularExpression) != nil
@@ -64,6 +87,7 @@ final class DiagnosticStore {
                 if let attempt { record["attempt"] = attempt }
                 if let elapsedMs { record["elapsedMs"] = elapsedMs }
                 if let value, value.range(of: identifier, options: .regularExpression) != nil { record["value"] = value }
+                measurement?.apply(to: &record)
                 if let domain { record["domain"] = domain.rawValue }
                 if let message = details?.message { record["message"] = message }
                 if let reason = details?.reason { record["reason"] = reason }
