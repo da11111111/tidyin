@@ -64,3 +64,5 @@ fastlane/test_output
 # Python build tooling
 __pycache__/
 *.pyc
+
+.codex/workflow/

@@ -47,10 +47,12 @@ function withFixture(callback) {
     writeFileSync(path.join(root, 'ai', 'hooks', 'pre-tool-use.mjs'), '');
     writeFileSync(path.join(root, 'ai', 'hooks', 'workflow-event.mjs'), '');
     writeFileSync(path.join(root, 'ai', 'hooks', 'workflow-state.mjs'), '');
+    writeFileSync(path.join(root, 'ai', 'hooks', 'workflow-command.mjs'), '');
+    writeFileSync(path.join(root, 'ai', 'hooks', 'workflow-publish.mjs'), '');
     writeFileSync(path.join(root, '.codex', 'config.toml'), '[agents]\nenabled = true\nmax_concurrent_threads_per_session = 2\n');
     for (const role of ['specification', 'implementation']) {
       writeFileSync(path.join(root, '.codex', 'agents', `tidyin-${role}.toml`),
-        `name = "${role}"\ndescription = "Fixture for ${role}"\ndeveloper_instructions = """\nTIDYIN_${role.toUpperCase()}_COMPLETE\n"""\n`);
+        `name = "${role}"\ndescription = "Fixture for ${role}"\ndeveloper_instructions = """\n独立レビュー\n"""\n`);
     }
     writeFileSync(path.join(root, '.codex', 'rules', 'tidyin.rules'), 'prefix_rule()');
     writeFileSync(path.join(root, 'ai', 'skills', 'tidyin-development', 'SKILL.md'), '---\nname: tidyin-development\ndescription: Use for tidyin work.\n---\n');
