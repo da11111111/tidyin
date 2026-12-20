@@ -9,7 +9,8 @@
       "id": "F01",
       "code_paths": [
         "product/app",
-        "product/src"
+        "product/src",
+        "product/modules/tidyin-files/ios"
       ],
       "status": "pending_audit",
       "evidence_paths": [],
@@ -271,7 +272,11 @@
       "test_paths": [],
       "source": "spec/TBD.md",
       "id": "V01",
-      "code_paths": [],
+      "code_paths": [
+        "product/app",
+        "product/src",
+        "product/modules/tidyin-files/ios"
+      ],
       "status": "pending_audit",
       "evidence_paths": [
         "spec/TBD.md"
@@ -697,7 +702,8 @@
       "id": "T01",
       "code_paths": [
         "product/app",
-        "product/src"
+        "product/src",
+        "product/modules/tidyin-files/ios"
       ],
       "status": "pending_audit",
       "evidence_paths": [],
@@ -1075,7 +1081,8 @@
       "id": "T28",
       "code_paths": [
         "product/app",
-        "product/src"
+        "product/src",
+        "product/modules/tidyin-files/ios"
       ],
       "status": "pending_audit",
       "evidence_paths": [],
@@ -1144,6 +1151,19 @@
       "code_paths": [
         "product/src",
         "product/app"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T32",
+      "code_paths": [
+        "product/app/index.tsx"
       ],
       "status": "pending_audit",
       "evidence_paths": [],

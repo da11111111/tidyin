@@ -2,6 +2,54 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-21-DISPLAY-NAME-FALLBACK",
+      "decision": "F01・T01。iOSの表示名は localizedName → name → lastPathComponent の順に使用する。取得不可・空値では次の候補を使い、表示名の取得値・取得エラー・採用方法の追加ログは不要とする。アクセスURLと実ファイル名を表示目的で変更しない。",
+      "decision_date": "2026-12-21",
+      "grounds": "ユーザーが提示した優先順位の不足分を実装し、追加ログは不要と明示した。日本語・英語のケースを検証し、接頭辞の正体は断定しない。",
+      "source": {
+        "system": "Codex conversation",
+        "excerpts": [
+          "表示名はlocalizedName → name → lastPathComponentの優先順で取得する。",
+          "不足分やって。ログには出さなくていい"
+        ]
+      },
+      "formal_targets": [
+        "spec/DESIGN.md",
+        "spec/DATABASE.md",
+        "spec/TEST_SPEC.md",
+        "product/modules/tidyin-files/ios/FolderBookmark.swift"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
+    },
+    {
+      "id": "DEC-2026-12-21-PROVIDER-DISPLAY-NAMES",
+      "decision": "F01・T01・T28。iOSのアクセスURLと表示名を分離する。ピッカー取得直後・ファイル調整後・ブックマーク復元後のURL、lastPathComponent、localizedNameを比較し、接頭辞が現れる段階を診断する。接頭辞を決め打ちで除去しない。",
+      "decision_date": "2026-12-21",
+      "grounds": "ユーザーがSMB上の表示名の差異を報告し、段階比較とアクセスURLの分離を明示した。発生段階は実機結果を待つ。",
+      "source": {
+        "system": "Codex conversation",
+        "excerpts": [
+          "SMB上のtestsmbフォルダがFj6n4Atestsmbと表示される問題も調査してください。ピッカー取得直後・NSFileCoordinator処理後・Bookmark復元後のURL、lastPathComponent、localizedNameを比較し、接頭辞が付与される段階を特定すること。アクセス用URLと表示名は分離し、接頭辞を決め打ちで除去しないこと。"
+        ]
+      },
+      "formal_targets": [
+        "spec/DESIGN.md",
+        "spec/DATABASE.md",
+        "spec/TEST_SPEC.md",
+        "product/modules/tidyin-files/ios/FolderBookmark.swift",
+        "product/modules/tidyin-files/ios/RootSelectionTrace.swift"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
+    },
+    {
       "id": "DEC-2026-12-18-RELEASE-BRANCH",
       "decision": "リリース時は main からリリースブランチを作り、develop の対象コミットをチェリーピックする。main への反映はユーザー本人が明示的にリリース判定した場合に限る。",
       "decision_date": "2026-12-18",
@@ -294,6 +342,64 @@
       "last_updated": "2026-12-19"
     },
     {
+      "id": "DEC-2026-12-19-CONTEXT-MENU-LONG-PRESS",
+      "decision": "ライブラリ項目の三点リーダータップと300ms長押しで同じコンテキストメニューを開く。長押し開始時に対象項目を少し拡大するアニメーションを始め、メニュー表示中は対象を拡大表示して近くにメニューを配置する。長押しはiOS標準の触覚タッチ／コンテキスト操作に沿って実装し、Gesture.ForceTouchおよび感圧しきい値を削除する。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザーが従来の『長押しでは開かない』仕様を変更し、iOS標準『ファイル』アプリと同じ長押しで開くよう明示的に指示しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "excerpts": [
+          "仕様を変更し、iOS標準の『ファイル』アプリと同じ長押し（触覚タッチ／コンテキストメニュー）でメニューを表示するように修正してください。",
+          "Gesture.ForceTouch() を削除し、長押し（onLongPress / contextMenu などフレームワーク標準のAPI）に置き換える",
+          "感度（forceのしきい値）の調整ロジックは不要なため削除する",
+          "長押しの判定が長すぎ",
+          "長押ししたときのアニメーション言ったとおりになってないな。承認した仕様と差分みて。"
+        ],
+        "system": "Codex conversation"
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/TBD.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx",
+        "product/tests/context-menu.test.mjs"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_device_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-19-LIBRARY-HEADER-COUNTS",
+      "decision": "ライブラリヘッダーに空き容量を表示しない。現在フォルダ直下のフォルダ数・動画数・写真数を、各種類のアイコンと件数で表示する。",
+      "decision_date": "2026-12-19",
+      "grounds": "ユーザーが空き容量表示を不要とし、動画・写真に加えてフォルダのアイコンと件数を表示するよう明示しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "excerpts": [
+          "空き容量もいらない その代わりファイルマーク 動画マーク 写真マーク にして",
+          "ファイルマークというより、フォルダマークで 対象もフォルダを数えて"
+        ],
+        "system": "Codex conversation"
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/TRACEABILITY.json",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/app/index.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-19"
+    },
+    {
       "id": "DEC-2026-12-20-SUBAGENT-WORKFLOW",
       "decision": "各開発依頼でメインが仕様担当と実装担当に同じ要件を渡して並列に作業し、両者の完了後に仕様と実装の整合を確認する。Hook は指示ごとに両担当の起動・完了を記録し、子のターンIDが異なる場合はセッションIDと担当IDで親の作業に関連づける。対応経路では両担当の起動前の書込み、完了前のコミット・push・作業終了を制限する。",
       "decision_date": "2026-12-20",
@@ -320,6 +426,420 @@
       "git_status": "uncommitted_in_docs_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-CONTEXT-MENU-SCALE-HOLD",
+      "decision": "ライブラリ項目の長押し時の拡大を従来より大きくする。メニュー表示確定時に対象を縮小せず、長押し中と同じ拡大率を維持する。三点リーダー起点も同じ拡大表示を使う。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーが長押しの拡大不足とメニュー確定時の縮小を指摘し、拡大率の引き上げと同一サイズの維持を明示しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "長押しで拡大←もう少し拡大して　たりない",
+          "長押ししたらロックしてメニュー表示してると思うけど　ロック時、縮小せず長押ししたときと同じ大きさにして"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx",
+        "product/tests/context-menu.test.mjs"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-CONTEXT-MENU-POSITION-HOLD",
+      "decision": "長押しからメニュー表示が確定する際、対象アイコンの画面上の位置と拡大率を長押し中と同じに保つ。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーが長押しのロック時に対象アイコンの座標が若干ずれると指摘し、修正を指示しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "長押ししてロックされたときのアイコンの座標が若干ズレてる　修正を"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx",
+        "product/tests/context-menu.test.mjs"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-SELECTION-HEADER-ACTIONS",
+      "decision": "ライブラリの選択モードでも右上の検索・追加ボタンを表示し、通常時と同じ位置・寸法を維持する。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーが選択モードで右上の2ボタンを消す必要はないと指示しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "選択モードのとき（〼押した時）、画面右上のボタン２つ消す必要ない"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/app/index.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-SELECTION-BLUE-BORDER",
+      "decision": "選択モードの項目右上の丸印を廃止し、選択済みのアイコン・サムネイルを青い枠で囲む。未選択時は枠を表示しない。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーが選択時の右上の丸印を廃止し、アイコンを青で囲む表示を指示しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "選択したとき、アイコン右上に●するのは廃止",
+          "アイコンを囲むようなデザインっていえばいいのかな。青で"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-SELECTION-BORDER-WIDTH",
+      "decision": "選択済みアイコンの青枠を2ptから3ptに変更する。色・位置・他の挙動を維持する。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーが青枠を少し太くするよう3ptを指定しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "選択済みアイコンの青枠を現状2ptから少し太い3ptにする。色・位置・他の挙動は維持。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-CONTEXT-PREVIEW-ICON-130",
+      "decision": "長押し開始からロック後までアイコン・サムネイルのみを130%に拡大する。拡大プレビューにファイル名を表示せず、通常一覧の名前は維持する。",
+      "decision_date": "2026-12-20",
+      "grounds": "長押しの拡大対象、倍率、ファイル名表示を指定しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "長押し開始からロック後の拡大プレビューはアイコン・サムネイルのみ130%とし、ファイル名は拡大プレビューに表示しない。通常一覧の名前は維持。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-CONTEXT-PREVIEW-ICON-170",
+      "decision": "直前の130%指定を170%に変更する。長押し開始からロック後までアイコン・サムネイルのみを拡大し、同じ位置と倍率を維持する。拡大プレビューのファイル名は表示せず、通常一覧の名前は維持する。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーが拡大率を130%から170%へ変更し、名前なしとロック時の位置・倍率維持を継続するよう指定しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "拡大率を130%から170%に変更。名前なし、ロック時同位置・同倍率は維持。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-CONTEXT-PREVIEW-FIT-WIDTH",
+      "decision": "170%拡大時に左右が見切れるプレビューは画面の横中央へ移動する。拡大幅が画面幅を超える場合のみ、全体が収まる倍率へ縮小する。ロック後も調整後の位置と倍率を維持する。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーが拡大プレビューの左右の見切れを解消する配置と倍率の条件を指定しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "170%拡大時に左右が見切れるプレビューは画面の横中央へ移動し、画面幅を超える場合だけ全体が収まる倍率にする。ロック後も同じ位置・倍率を維持。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-CONTEXT-PREVIEW-MINIMUM-SHIFT",
+      "decision": "直前の横中央配置の指定を訂正する。170%拡大時に写真・動画が左右に見切れる場合は、画面内に収まる位置まで横方向に最小限移動する。170%の幅が画面幅を超える場合のみ収まる倍率へ縮小する。ロック後も調整済みの位置と倍率を維持し、拡大プレビューにファイル名は表示しない。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーが横中央への移動は不要で、見切れを解消する最小限の移動を指定しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "プレビューの横移動は写真・動画が見切れない位置までの最小限とし、中央への移動は不要。170%で画面幅を超える場合のみ収まる倍率にする。ロック後の位置・倍率維持、名前非表示は継続。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-CONTEXT-PREVIEW-VISUAL-CONTINUITY",
+      "decision": "長押しからメニュー表示への切替時にちらつきを起こさず、拡大プレビューの角丸を一貫させる。170%の拡大、名前非表示、見切れ防止、ロック時の位置・倍率維持を継続する。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーが長押しからメニューへの表示切替と角丸の見え方を指定しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "長押し→メニュー切替時にちらつかず、拡大プレビューの角丸を一貫させること。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-CONTEXT-PREVIEW-LIST-BOUNDS",
+      "decision": "拡大プレビューを画面全幅ではなく一覧の実際の表示領域の縦横境界に収める。見切れる場合は必要な分だけ移動し、170%で収まらない場合のみ縮小する。ロック後も調整済みの位置・倍率を維持する。既存のページ左右16ptの余白を維持し、新しい余白値は追加しない。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーが一覧の表示領域を境界とする修正を了承しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "長押し・メニューのプレビューを画面全幅ではなく、一覧の実際の表示領域の縦横境界に収める。必要な分だけ移動、170%で入らない場合のみ縮小。ロック後の位置倍率維持。既存ページの左右16pt余白は維持し、新規の余白値は追加しない。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-CONTEXT-PREVIEW-FIRST-MEASUREMENT",
+      "decision": "初回の長押しでも2回目以降と同様に一覧の表示領域内にプレビューを収める。初期測定待ちなどで未補正の拡大を表示しない。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーが初回長押し時の見切れを指摘し、未補正の拡大を表示しないよう指定しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "初回長押しも2回目以降と同様に見切れないこと。初期測定待ちなどで未補正の拡大を表示しない。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-CONTEXT-PREVIEW-LAYERING",
+      "decision": "拡大プレビューの名前非表示という直前の指定を訂正する。ファイル名と三点リーダーの表示は維持し、長押し拡大プレビューを前面に描画して重なる部分だけを覆う。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーがHTMLのz-index相当の重なり順を指定しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "長押し拡大プレビューをファイル名・三点リーダーより前面に描画し、重なる部分だけ覆う。名前の表示自体は維持し、非表示にはしない。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_tests_and_iOS_UI_check",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-CONTEXT-MENU-SYNCHRONIZATION",
+      "decision": "表示済みプレビューの画像再読み込み完了を待たず、操作メニューと背景暗転を同じ切替で表示する。有効な計測済み位置を再利用し、長押し成立時に拡大位置と倍率を引き継ぐ。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーが長押しからメニュー表示までのラグ改善を実機で確認し、仕様への反映を許可しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "一旦それで　okだったら仕様更新して",
+          "ラグの件、OKだから仕様書更新していいよ"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "device_checked_pending_local_and_integration_checks",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-20-CONTEXT-MENU-REVEAL-95",
+      "decision": "DEC-2026-12-20-CONTEXT-MENU-SYNCHRONIZATION の暗転とメニューを同時に切り替える指定を更新する。拡大と背景暗転の濃度を同じ進行値で同期し、メニューは拡大進行値95%から100%まで表示する。操作は長押し成立後に有効化し、成立後の一覧スクロール禁止を維持する。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーが95%からのメニュー表示を実機で確認し、フェーズ17の未コミット変更の反映を許可しました。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "95％にして",
+          "ok プッシュまでしていいよ",
+          "95%だけでなくフェーズ17の未コミット分"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "product/src/LibraryEntry.tsx",
+        "product/src/LibraryContextOverlay.tsx",
+        "product/src/ContextMenuShade.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "device_checked_pending_integration_checks",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
+    },
+    {
+      "id": "DEC-2026-12-21-SMB-RESTORE",
+      "decision": "F01・T01・T28。SMBを含む管理ルートで直接一覧とブックマーク復元後の読み取りを検証して登録し、再起動後は最後のディレクトリを自動復元する。通信断時は登録と位置を保持し再試行を可能にする。開発版から段階別診断を可能にする。",
+      "decision_date": "2026-12-21",
+      "grounds": "ユーザーが再起動時の復元を指定し、改訂プランSMB-01〜06の実施を指示した。SMBでの永続アクセス可否はV01の実機検証事項。",
+      "source": {
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "system": "Codex conversation",
+        "excerpts": [
+          "以前SMB接続先のディレクトリを開いて終了、再度アプリを開いた時はそのディレクトリにいるべき",
+          "６までやって　なるはやで頼みます"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/TBD.md",
+        "spec/TRACEABILITY.json",
+        "spec/DATABASE.md",
+        "product/modules/tidyin-files/ios/FolderBookmark.swift",
+        "product/app/index.tsx",
+        "product/src/rootFiles.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
     }
   ]
 }
