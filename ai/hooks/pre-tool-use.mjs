@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { processWorkflowEvent } from './workflow-state.mjs';
 
 const bypassPatterns = [
   { expression: /\bgit(?:\.exe)?\b[^\r\n;]*\bpush\b[^\r\n;]*--no-verify\b/i, reason: 'git push --no-verify は品質ゲートを迂回するため禁止です。pre-pushを通してください。' },
@@ -11,7 +12,8 @@ const bypassPatterns = [
 export function inspectToolCall(event) {
   const tool = String(event?.tool_name ?? '');
   if (!/^(?:Bash|exec_command)$/i.test(tool)) return null;
-  const command = typeof event?.tool_input?.command === 'string' ? event.tool_input.command : '';
+  const command = event?.tool_input?.command ?? event?.tool_input?.cmd ?? '';
+  if (typeof command !== 'string') return null;
   for (const item of bypassPatterns) {
     if (item.expression.test(command)) return item.reason;
   }
@@ -23,7 +25,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   for await (const chunk of process.stdin) eventText += chunk;
   try {
     const event = JSON.parse(eventText);
-    const reason = inspectToolCall(event);
+    const reason = inspectToolCall(event) ?? processWorkflowEvent(event, 'pre-tool-use');
     if (reason) {
       console.log(JSON.stringify({
         hookSpecificOutput: {

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { route } from '../hooks/router.mjs';
 import { inspectToolCall } from '../hooks/pre-tool-use.mjs';
+import { processWorkflowEvent, isReadOnlyShell } from '../hooks/workflow-state.mjs';
 import { readFileSync,readdirSync,writeFileSync,existsSync } from 'node:fs';
 import path from 'node:path';
 const cwd=path.resolve('fixture with spaces');
@@ -60,4 +61,130 @@ test('CI start skill requires the IPA input and delegates CI operations',()=>{
  assert.match(start,/既定値は `false` です/);
  assert.match(start,/tidyin-ci-operations/);
  assert.match(operations,/\[tidyin-ci-start Skill\]\(\.\.\/tidyin-ci-start\/SKILL\.md\)/);
+});
+
+test('workflow denies writes until both roles start and commits until both roles finish', () => {
+ const dir = mkdtempSync(path.join(tmpdir(), 'tidyin workflow '));
+ const run = (kind, fields = {}) => processWorkflowEvent({ turn_id: 'turn-a', session_id: 'session', ...fields }, kind, dir);
+ const tool = (tool_name, command) => run('pre-tool-use', { tool_name, tool_input: { command } });
+ try {
+  assert.equal(run('user-prompt-submit', { prompt: '依頼A' }).hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+  assert.ok(tool('apply_patch'));
+  assert.equal(tool('exec_command', 'git status'), null);
+  run('subagent-start', { agent_type: 'implementation', agent_id: 'impl-1' });
+  assert.ok(tool('exec_command', 'npm run test'));
+  assert.ok(tool('apply_patch'));
+  run('subagent-start', { agent_type: 'specification', agent_id: 'spec-1' });
+  assert.equal(tool('apply_patch'), null);
+  for (const command of ['git status; git push', 'git status && git push', 'git status\ngit commit -m test',
+   'git status; & git.exe push', 'git -C . push', 'git status | git commit -m test']) {
+   assert.ok(tool('exec_command', command), command);
+  }
+  assert.ok(tool('exec_command', 'git commit -m test'));
+  assert.ok(tool('exec_command', 'git push origin HEAD'));
+  run('subagent-stop', { agent_type: 'specification', agent_id: 'spec-1', last_assistant_message: '調査中です' });
+  assert.ok(tool('exec_command', 'git commit -m test'));
+  run('subagent-stop', { agent_type: 'specification', agent_id: 'other', last_assistant_message: 'TIDYIN_SPECIFICATION_COMPLETE' });
+  assert.ok(tool('exec_command', 'git push'));
+  assert.equal(run('stop').decision, 'block');
+  run('subagent-stop', { agent_type: 'specification', agent_id: 'spec-1', last_assistant_message: '確認済み\nTIDYIN_SPECIFICATION_COMPLETE' });
+  assert.ok(tool('exec_command', 'git commit -m test'));
+  run('subagent-stop', { agent_type: 'implementation', agent_id: 'impl-1', last_assistant_message: '実装途中' });
+  assert.equal(run('stop').decision, 'block');
+  run('subagent-stop', { agent_type: 'implementation', agent_id: 'impl-1', last_assistant_message: '検査済み\nTIDYIN_IMPLEMENTATION_COMPLETE' });
+  assert.equal(tool('exec_command', 'git commit -m test'), null);
+  assert.equal(tool('exec_command', 'git push'), null);
+  assert.equal(run('stop'), null);
+ } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('continuation carries state only once and unrelated prompts start a new turn', () => {
+ const dir = mkdtempSync(path.join(tmpdir(), 'tidyin continuation '));
+ const run = (kind, turn_id, fields = {}) => processWorkflowEvent({ turn_id, session_id: 'session', ...fields }, kind, dir);
+ const write = (turn_id) => run('pre-tool-use', turn_id, { tool_name: 'apply_patch' });
+ try {
+  run('user-prompt-submit', 'a', { prompt: '依頼A' });
+  run('subagent-start', 'a', { agent_type: 'specification', agent_id: 's' });
+  run('subagent-start', 'a', { agent_type: 'implementation', agent_id: 'i' });
+  const blocked = run('stop', 'a');
+  assert.equal(blocked.decision, 'block');
+  run('user-prompt-submit', 'b', { prompt: blocked.reason });
+  assert.equal(write('b'), null);
+  run('user-prompt-submit', 'c', { prompt: blocked.reason });
+  assert.ok(write('c'));
+  const blockedAgain = run('stop', 'b');
+  run('user-prompt-submit', 'd', { prompt: '別の依頼' });
+  assert.ok(write('d'));
+  run('user-prompt-submit', 'e', { prompt: blockedAgain.reason });
+  assert.ok(write('e'));
+ } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('read-only commands do not allow chained or redirected operations', () => {
+ for (const command of ['git status', 'git diff --stat', 'Get-Content AGENTS.md', 'rg pattern src']) assert.ok(isReadOnlyShell(command), command);
+ for (const command of ['git status; git push', 'git diff > file', 'cat file | node', 'npm test', 'git diff --ext-diff']) assert.equal(isReadOnlyShell(command), false, command);
+});
+
+test('status-only prompts can finish without agents but cannot change files or push', () => {
+ const dir = mkdtempSync(path.join(tmpdir(), 'tidyin status '));
+ const run = (kind, fields = {}) => processWorkflowEvent({ turn_id: 'status', session_id: 'session', ...fields }, kind, dir);
+ try {
+  run('user-prompt-submit', { prompt: '進捗は？' });
+  assert.equal(run('stop'), null);
+  assert.ok(run('pre-tool-use', { tool_name: 'apply_patch' }));
+  assert.ok(run('pre-tool-use', { tool_name: 'exec_command', tool_input: { cmd: 'git push' } }));
+  run('user-prompt-submit', { prompt: '進捗を教えて。コードを修正して' });
+  assert.equal(run('stop').decision, 'block');
+ } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('child prompts without agent_id do not reset the parent workflow', () => {
+ const dir = mkdtempSync(path.join(tmpdir(), 'tidyin legacy prompt '));
+ const run = (kind, turn_id, fields = {}) => processWorkflowEvent({ turn_id, session_id: 'session', ...fields }, kind, dir);
+ try {
+  run('user-prompt-submit', 'root', { prompt: '実装してください' });
+  // Legacy payload arrives before SubagentStart.
+  run('user-prompt-submit', 'spec-child', { prompt: '仕様を確認' });
+  run('subagent-start', 'spec-child', { agent_type: 'specification', agent_id: 's' });
+  run('subagent-start', 'impl-child', { agent_type: 'implementation', agent_id: 'i' });
+  // Legacy payload arrives after SubagentStart.
+  assert.deepEqual(run('user-prompt-submit', 'impl-child', { prompt: '実装担当' }), {});
+  assert.equal(run('pre-tool-use', 'root', { tool_name: 'apply_patch' }), null);
+  assert.equal(run('pre-tool-use', 'impl-child', { tool_name: 'apply_patch' }), null);
+  run('subagent-stop', 'spec-child', { agent_type: 'specification', agent_id: 's', last_assistant_message: 'TIDYIN_SPECIFICATION_COMPLETE' });
+  run('subagent-stop', 'impl-child', { agent_type: 'implementation', agent_id: 'i', last_assistant_message: 'TIDYIN_IMPLEMENTATION_COMPLETE' });
+  assert.equal(run('stop', 'root'), null);
+  run('user-prompt-submit', 'next', { prompt: '別の依頼' });
+  assert.ok(run('pre-tool-use', 'next', { tool_name: 'apply_patch' }));
+ } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('lifecycle hook subprocesses return valid JSON and enforce a routed turn', () => {
+ const dir = mkdtempSync(path.join(tmpdir(), 'tidyin hook lifecycle '));
+ const env = { ...cleanGitEnvironment, TEMP: dir, TMP: dir, TMPDIR: dir };
+ try {
+  for (const args of [['init'], ['remote', 'add', 'origin', 'https://github.com/da11111111/tidyin.git']]) {
+   const result = spawnSync('git', args, { cwd: dir, encoding: 'utf8', env });
+   assert.equal(result.status, 0, result.stderr);
+  }
+  const hook = (kind, fields = {}) => {
+   const result = spawnSync(process.execPath, [fileURLToPath(new URL('../hooks/router.mjs', import.meta.url)), kind], {
+    input: JSON.stringify({ cwd: dir, turn_id: 'real-turn', session_id: 'real-session', ...fields }), encoding: 'utf8', env,
+   });
+   assert.equal(result.status, 0, result.stderr);
+   return kind === 'pre-tool-use' && !result.stdout.trim() ? {} : JSON.parse(result.stdout);
+  };
+  assert.equal(hook('user-prompt-submit', { prompt: '実装してください' }).hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+  assert.equal(hook('pre-tool-use', { tool_name: 'apply_patch' }).hookSpecificOutput.permissionDecision, 'deny');
+  assert.deepEqual(hook('subagent-start', { turn_id: 'spec-turn', agent_type: 'specification', agent_id: 's' }), {});
+  assert.deepEqual(hook('subagent-start', { turn_id: 'impl-turn', agent_type: 'implementation', agent_id: 'i' }), {});
+  assert.deepEqual(hook('user-prompt-submit', { turn_id: 'spec-turn', agent_id: 's', agent_type: 'specification', prompt: '担当要件' }), {});
+  assert.deepEqual(hook('pre-tool-use', { turn_id: 'impl-turn', agent_id: 'i', tool_name: 'apply_patch' }), {});
+  assert.deepEqual(hook('pre-tool-use', { tool_name: 'apply_patch' }), {});
+  assert.equal(hook('stop').decision, 'block');
+  assert.deepEqual(hook('subagent-stop', { turn_id: 'spec-turn', agent_type: 'specification', agent_id: 's', last_assistant_message: 'TIDYIN_SPECIFICATION_COMPLETE' }), {});
+  assert.equal(hook('stop').decision, 'block');
+  assert.deepEqual(hook('subagent-stop', { turn_id: 'impl-turn', agent_type: 'implementation', agent_id: 'i', last_assistant_message: 'TIDYIN_IMPLEMENTATION_COMPLETE' }), {});
+  assert.deepEqual(hook('stop'), {});
+ } finally { rmSync(dir, { recursive: true, force: true }); }
 });

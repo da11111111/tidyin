@@ -220,11 +220,20 @@ export function checkGovernance(root = defaultRoot) {
   } else {
     try {
       const hooksConfig = JSON.parse(readFileSync(hooksConfigPath, 'utf8').replace(/^\uFEFF/, ''));
-      for (const eventName of ['SessionStart', 'PreToolUse']) {
+      for (const eventName of ['SessionStart', 'PreToolUse', 'UserPromptSubmit', 'SubagentStart', 'SubagentStop', 'Stop']) {
         if (!Array.isArray(hooksConfig.hooks?.[eventName]) || hooksConfig.hooks[eventName].length === 0) {
           errors.push(`ai/hooks/hooks.json: ${eventName} Hookがありません`);
         } else {
-          const expected = {"SessionStart":{"matcher":"*","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" session-start","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') session-start\""},"PreToolUse":{"matcher":"Bash|exec_command","command":"node \"${PLUGIN_ROOT}/hooks/router.mjs\" pre-tool-use","commandWindows":"powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') pre-tool-use\""}}[eventName];
+          const hookNames = { SessionStart: 'session-start', PreToolUse: 'pre-tool-use', UserPromptSubmit: 'user-prompt-submit',
+            SubagentStart: 'subagent-start', SubagentStop: 'subagent-stop', Stop: 'stop' };
+          const matchers = { SessionStart: '*', PreToolUse: 'Bash|exec_command|apply_patch|Edit|Write|mcp__.*',
+            SubagentStart: 'specification|implementation', SubagentStop: 'specification|implementation' };
+          const hookName = hookNames[eventName];
+          const expected = {
+            matcher: matchers[eventName],
+            command: 'node "${PLUGIN_ROOT}/hooks/router.mjs" ' + hookName,
+            commandWindows: 'powershell -NoProfile -Command "node (Join-Path $env:PLUGIN_ROOT \'hooks/router.mjs\') ' + hookName + '"',
+          };
           const groups = hooksConfig.hooks[eventName];
           if (groups.length !== 1 || groups[0].matcher !== expected.matcher || !Array.isArray(groups[0].hooks) || groups[0].hooks.length !== 1 || !groups[0].hooks.every((hook) => hook.type === 'command' && hook.command === expected.command && hook.commandWindows === expected.commandWindows && (hook.async === undefined || hook.async === false) && hook.timeout === 5)) {
             errors.push(`ai/hooks/hooks.json: ${eventName} router設定が不整合です`);
@@ -235,8 +244,29 @@ export function checkGovernance(root = defaultRoot) {
       errors.push(`ai/hooks/hooks.json: JSONが不正です (${error.message})`);
     }
   }
-  for (const relative of ['ai/hooks/session-start.mjs', 'ai/hooks/pre-tool-use.mjs', '.codex/rules/tidyin.rules']) {
+  for (const relative of ['ai/hooks/session-start.mjs', 'ai/hooks/pre-tool-use.mjs', 'ai/hooks/workflow-event.mjs',
+    'ai/hooks/workflow-state.mjs', '.codex/rules/tidyin.rules', '.codex/config.toml']) {
     if (!existsSync(path.join(absoluteRoot, relative))) errors.push(`${relative}: ファイルがありません`);
+  }
+  const codexConfigPath = path.join(absoluteRoot, '.codex/config.toml');
+  if (existsSync(codexConfigPath)) {
+    const config = readFileSync(codexConfigPath, 'utf8');
+    const agents = config.split(/^\[/m).find((section) => /^agents\][ \t]*\r?\n/.test(section)) ?? '';
+    if (!/^enabled\s*=\s*true\s*$/m.test(agents) || !/^max_concurrent_threads_per_session\s*=\s*2\s*$/m.test(agents)) {
+      errors.push('.codex/config.toml: 2担当の並列実行設定が不整合です');
+    }
+  }
+  for (const role of ['specification', 'implementation']) {
+    const relative = `.codex/agents/tidyin-${role}.toml`;
+    const file = path.join(absoluteRoot, relative);
+    if (!existsSync(file)) { errors.push(`${relative}: 担当定義がありません`); continue; }
+    const definition = readFileSync(file, 'utf8');
+    if (!new RegExp(`^name\\s*=\\s*"${role}"\\s*$`, 'm').test(definition)
+      || !/^description\s*=\s*"\S.+"/m.test(definition)
+      || !/^developer_instructions\s*=\s*"""/m.test(definition)
+      || !definition.includes(role === 'specification' ? 'TIDYIN_SPECIFICATION_COMPLETE' : 'TIDYIN_IMPLEMENTATION_COMPLETE')) {
+      errors.push(`${relative}: 担当定義が不整合です`);
+    }
   }
   const skillPath = path.join(absoluteRoot, 'ai', 'skills', 'tidyin-development', 'SKILL.md');
   if (!existsSync(skillPath)) {
