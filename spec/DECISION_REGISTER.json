@@ -864,6 +864,33 @@
       "last_updated": "2026-12-21"
     },
     {
+      "id": "DEC-2026-12-21-FOLDER-PERFORMANCE",
+      "decision": "フェーズ19でフォルダ選択・一覧・索引・プレビューの性能改善を扱う。完全取得済み一覧の再訪時利用と明示更新、権限・対象の確認、最適化中の進捗表示を含む。",
+      "decision_date": "2026-12-21",
+      "grounds": "フォルダ選択の待ち時間と再訪時の重複取得についてのユーザー指示に基づく。技術設計と実機での性能は別途検証する。",
+      "source": {
+        "system": "Codex conversation",
+        "excerpts": [
+          "フェーズ19で",
+          "選択した時一個画面というかモーダルを挟め",
+          "最適化中 その下にパーセンテージとバー"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/DESIGN.md",
+        "spec/DATABASE.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/INDEX.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_and_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
+    },
+    {
       "id": "DEC-2026-12-22-SMB-ATTRIBUTE-DIAGNOSTICS",
       "decision": "F01・T01・T28。iOSの対象属性失敗は中止し、子属性の一部失敗のみ該当項目を除外する。子属性全件失敗はエラーとし、部分一覧を完全走査として索引更新しない。URL診断は匿名の固定分類のみとする。",
       "decision_date": "2026-12-22",

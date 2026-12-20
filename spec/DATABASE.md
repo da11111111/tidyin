@@ -41,3 +41,8 @@ REQUIREMENTS.md第7章を正とする。設定欠損は既定値で復旧。DB�
 
 ## 2026-12-17 広告・バックグラウンド追加仕様
 詳細・優先仕様は [addenda/tidyin_ads_background_spec.md](addenda/tidyin_ads_background_spec.md) を参照する。
+
+
+## フェーズ19 完全一覧の記録
+
+完全取得マーカーは対応する root・パスの索引と同じトランザクションで更新する。部分取得時は完全索引を保護し、対象変更時は関連マーカーを失効させる。詳細は [フェーズ19仕様](PHASE19_PERFORMANCE.md) に従う。

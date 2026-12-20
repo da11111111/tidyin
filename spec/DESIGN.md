@@ -96,3 +96,8 @@ OS生体認証、PINは安全な検証情報として保存し試行制限（具
 
 ## 2026-12-17 広告・バックグラウンド追加仕様
 詳細・優先仕様は [addenda/tidyin_ads_background_spec.md](addenda/tidyin_ads_background_spec.md) を参照する。
+
+
+## フェーズ19 フォルダ性能
+
+選択・再訪・索引・プレビューの処理と安全条件は [フェーズ19仕様](PHASE19_PERFORMANCE.md) に従う。

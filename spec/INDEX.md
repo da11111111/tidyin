@@ -42,6 +42,7 @@
 | [addenda/tidyin_localization_spec.md](addenda/tidyin_localization_spec.md) | 多言語化の追加仕様 | F17–F19、U13、T22 |
 | [addenda/tidyin_ads_background_spec.md](addenda/tidyin_ads_background_spec.md) | 2026-12-17承認の広告・課金・バックグラウンド仕様 | F06、F08、U16、T24–T27 |
 | [addenda/ui-approved-decisions.md](addenda/ui-approved-decisions.md) | 会話で明示されたUI操作と表示の決定 | F09–F19、U02、U05–U15、T17、T19–T21、T30 |
+| [PHASE19_PERFORMANCE.md](PHASE19_PERFORMANCE.md) | フェーズ19のフォルダ性能改善 | F01、F03、F05、U02、T01、T05、T30 |
 | [reference/MEDIASHELF_SPEC.md](reference/MEDIASHELF_SPEC.md) | 引き継ぎ元の参考情報。tidyin仕様より優先しない | 参考のみ |
 
 ## 読み込み範囲

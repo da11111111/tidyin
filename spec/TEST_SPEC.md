@@ -66,3 +66,8 @@ F01・T01・T28では、対象属性の取得失敗で処理を中止するこ�
 詳細・優先仕様は [addenda/tidyin_ads_background_spec.md](addenda/tidyin_ads_background_spec.md) を参照する。
 
 フェーズ10の合成データ測定、実機測定手順、T01〜T30と公開条件の証拠台帳は [PHASE10_VALIDATION.md](PHASE10_VALIDATION.md) を参照する。合成データ測定の結果は実機試験の合格には使用しない。
+
+
+## フェーズ19 性能と安全性
+
+[フェーズ19仕様](PHASE19_PERFORMANCE.md) の選択・再訪・一括索引・権限失効・部分取得・変更・取消・ログ・プレビューの条件を検証する。合成データと実機SMBの測定結果を区別する。
