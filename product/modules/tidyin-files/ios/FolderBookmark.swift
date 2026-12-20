@@ -18,6 +18,11 @@ final class FolderBookmark {
         SHA256.hash(data: bookmark).map { String(format: "%02x", $0) }.joined()
     }
 
+    // The retained picker scope is owned until the selection changes or this instance is released.
+    private var sessionSelection: Selection?
+
+    deinit { sessionSelection?.root.stopAccessingSecurityScopedResource() }
+
     private struct Selection {
         let root: URL
         let id: String
@@ -25,6 +30,7 @@ final class FolderBookmark {
     }
 
     private func currentSelection() throws -> Selection? {
+        if let sessionSelection { return sessionSelection }
 #if targetEnvironment(simulator)
         if let value = ProcessInfo.processInfo.environment["TIDYIN_SIMULATOR_FIXTURE"],
            let fixture = UUID(uuidString: value) {
@@ -102,6 +108,9 @@ final class FolderBookmark {
             return Selection(root: root, id: "simulator-" + fixture.uuidString, securityScoped: false)
         }
 #endif
+        // A previous persistent selection remains on disk for recovery, but is
+        // not implicitly restored after a session-only selection.
+        if try hasSessionMarker() { return nil }
         let bookmark: Data
         do { bookmark = try Data(contentsOf: storage()) }
         catch CocoaError.fileReadNoSuchFile { return nil }
@@ -122,121 +131,80 @@ final class FolderBookmark {
         return folder.appendingPathComponent("root.bookmark")
     }
 
-    private func coordinatedBookmark(_ url: URL, trace: RootSelectionTrace) throws -> Data {
-        var coordinationError: NSError?
-        var bookmark: Result<Data, Error>?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges,
-                                       error: &coordinationError) { coordinated in
-            trace.inspectName(coordinated, stage: "coordinated")
-            bookmark = Result {
-                try diagnosticStep("bookmark") {
-                    try coordinated.bookmarkData(options: .minimalBookmark,
-                                                 includingResourceValuesForKeys: nil, relativeTo: nil)
-                }
-            }
-        }
-        if let coordinationError { throw DiagnosticFailure(stage: "coordinate", cause: coordinationError) }
-        guard let bookmark else { throw DiagnosticFailure(stage: "coordinate", cause: FolderError.unavailable) }
-        return try bookmark.get()
+    private func sessionMarker() throws -> URL {
+        try storage().appendingPathExtension("session-only")
     }
 
-    private func isMissingItem(_ error: Error, depth: Int = 0) -> Bool {
-        guard depth < 6 else { return false }
-        if let failure = error as? DiagnosticFailure { return isMissingItem(failure.cause, depth: depth + 1) }
-        let native = error as NSError
-        if native.domain == NSCocoaErrorDomain && native.code == NSFileReadNoSuchFileError { return true }
-        if native.domain == NSPOSIXErrorDomain && native.code == Int(ENOENT) { return true }
-        if let underlying = native.userInfo[NSUnderlyingErrorKey] as? NSError, underlying !== native {
-            return isMissingItem(underlying, depth: depth + 1)
-        }
-        return false
+    private func hasSessionMarker() throws -> Bool {
+        do { _ = try Data(contentsOf: sessionMarker()); return true }
+        catch CocoaError.fileReadNoSuchFile { return false }
     }
 
-    // A normalized path can name a different directory on a network share.
-    // Only use a unique, actual directory URL returned by its parent. If the
-    // parent is inaccessible or ambiguous, keep the original selection error.
-    private func normalizedDirectory(_ url: URL, trace: RootSelectionTrace) throws -> URL? {
-        guard url.isFileURL else { return nil }
-        let name = url.lastPathComponent
-        let nfc = name.precomposedStringWithCanonicalMapping
-        let parent = url.deletingLastPathComponent()
-        let entries = try manager.contentsOfDirectory(at: parent,
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-        let matches = entries.filter {
-            $0.lastPathComponent.precomposedStringWithCanonicalMapping.utf8.elementsEqual(nfc.utf8)
+    private func removeSessionMarker() throws {
+        do { try manager.removeItem(at: sessionMarker()) }
+        catch CocoaError.fileNoSuchFile { }
+    }
+
+    private func releaseSession() {
+        if let sessionSelection {
+            sessionSelection.root.stopAccessingSecurityScopedResource()
+            self.sessionSelection = nil
         }
-        guard matches.count == 1, let match = matches.first,
-              match.lastPathComponent.utf8.elementsEqual(nfc.utf8) else {
-            trace.record("nfcFallback", value: "noUniqueNFC")
-            return nil
-        }
-        guard !match.absoluteString.utf8.elementsEqual(url.absoluteString.utf8) else {
-            trace.record("nfcFallback", value: "sameURL")
-            return nil
-        }
-        let values = try match.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-        guard values.isDirectory == true, values.isSymbolicLink == false else { return nil }
-        return match
     }
 
     private func selectedBookmark(_ url: URL, trace: RootSelectionTrace) throws -> Data {
-        let direct = Result { try trace.list(url, stage: "directList") }
-        let bookmark: Data
-        do {
-            bookmark = try trace.measure("bookmark") { try coordinatedBookmark(url, trace: trace) }
-        } catch {
-            try direct.get()
-            guard let failure = error as? DiagnosticFailure,
-                  failure.stage == "bookmark", isMissingItem(failure) else { throw error }
-            trace.attempt = 2
-            Thread.sleep(forTimeInterval: 0.2)
-            bookmark = try trace.measure("bookmark") { try coordinatedBookmark(url, trace: trace) }
+        try trace.measure("bookmark") {
+            try diagnosticStep("bookmark") {
+                try url.bookmarkData(options: .minimalBookmark,
+                                     includingResourceValuesForKeys: nil, relativeTo: nil)
+            }
         }
-        try direct.get()
-        return bookmark
     }
 
     func select(_ url: URL) throws {
         lock.lock()
         defer { lock.unlock() }
         let trace = RootSelectionTrace("selectRoot")
-        let bookmark: Data
-        do {
-            trace.record("url", value: url.isFileURL ? "file" : "other")
-            try trace.measure("access") {
-                try diagnosticStep("access") {
-                    guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
-                }
-            }
-            defer { trace.record("release") }
-            defer { url.stopAccessingSecurityScopedResource() }
-            trace.inspectName(url, stage: "picker")
-            trace.attributes(url)
-            do {
-                bookmark = try selectedBookmark(url, trace: trace)
-            } catch {
-                let originalError = error
-                guard isMissingItem(originalError) else { throw originalError }
-                let candidate: URL?
-                do {
-                    candidate = try trace.measure("nfcLookup") { try normalizedDirectory(url, trace: trace) }
-                } catch {
-                    throw originalError
-                }
-                guard let candidate else {
-                    trace.record("nfcFallback", value: "unavailable")
-                    throw originalError
-                }
-                // The original picker scope remains active here. An enumerated
-                // URL may not carry a separate scope of its own.
-                let candidateScoped = candidate.startAccessingSecurityScopedResource()
-                defer { if candidateScoped { candidate.stopAccessingSecurityScopedResource() } }
-                trace.attempt += 1
-                bookmark = try selectedBookmark(candidate, trace: trace)
-                trace.record("nfcFallback", value: "selected")
+        try trace.measure("access") {
+            try diagnosticStep("access") {
+                guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
             }
         }
-        // Drop the picker lease before testing whether the bookmark stands alone.
+        var ownsScope = true
+        defer {
+            if ownsScope {
+                url.stopAccessingSecurityScopedResource()
+                trace.record("release")
+            }
+        }
+        trace.inspectName(url, stage: "picker")
+        trace.attributes(url)
+        // Probe both operations independently, even if listing fails.
+        let listing = Result { try trace.list(url, stage: "directList") }
+        let bookmarkResult = Result { try selectedBookmark(url, trace: trace) }
+        // No selection is committed if the directory cannot be listed.
+        try listing.get()
+        let bookmark: Data
+        do {
+            bookmark = try bookmarkResult.get()
+        } catch {
+            // Retain the original URL and its already-open scope. Keep any old
+            // persistent bookmark intact, and prevent it being auto-restored
+            // as the new selection on a later launch.
+            try trace.measure("sessionMarker") {
+                try Data("session-only".utf8).write(to: sessionMarker(), options: [.atomic, .completeFileProtection])
+            }
+            releaseSession()
+            sessionSelection = Selection(root: url, id: "session-" + UUID().uuidString, securityScoped: true)
+            ownsScope = false
+            trace.record("sessionOnly")
+            return
+        }
+        // Verify without the picker lease so the stored bookmark is tested
+        // independently of the temporary grant.
+        url.stopAccessingSecurityScopedResource()
+        ownsScope = false
+        trace.record("release")
         try trace.verify(bookmark)
         let destination = try trace.measure("prepare") {
             try diagnosticStep("prepare") { try storage() }
@@ -244,8 +212,10 @@ final class FolderBookmark {
         try trace.measure("write") {
             try diagnosticStep("write") {
                 try bookmark.write(to: destination, options: [.atomic, .completeFileProtection])
+                try removeSessionMarker()
             }
         }
+        releaseSession()
     }
 
 #if DEBUG
@@ -275,7 +245,7 @@ final class FolderBookmark {
                         catch { trace.record("listUnavailable", value: "yes") }
                     }
                     if check == "list" { continue }
-                    bookmark = try trace.measure("bookmark") { try coordinatedBookmark(url, trace: trace) }
+                    bookmark = try selectedBookmark(url, trace: trace)
                 }
                 if check != "bookmark" { try trace.verify(bookmark) }
             } catch {
@@ -286,6 +256,39 @@ final class FolderBookmark {
         return trace.rows
     }
 #endif
+
+    private func checkChildBoundary(_ child: URL, in directory: URL) throws {
+        // A coordinator may return a different URL for its requested item.
+        // Validate each enumerated child against that coordinated directory.
+        let boundary = directory.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        let resolved = child.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        guard resolved.count == boundary.count + 1, resolved.starts(with: boundary) else {
+            throw DiagnosticFailure(stage: "boundary", cause: FolderError.invalidChild)
+        }
+    }
+
+    private func selectedChild(_ segment: String, in parent: URL) throws -> URL {
+        guard !segment.isEmpty, segment != ".", segment != "..",
+              !segment.contains("/"), !segment.contains("\0") else { throw FolderError.invalidChild }
+        var error: NSError?
+        var child: Result<URL, Error>?
+        NSFileCoordinator().coordinate(readingItemAt: parent, options: .withoutChanges, error: &error) { directory in
+            child = Result {
+                let entries = try RootSelectionTrace.children(at: directory, keys: [.isDirectoryKey, .isSymbolicLinkKey])
+                let matches = entries.filter { $0.lastPathComponent.utf8.elementsEqual(segment.utf8) }
+                guard matches.count == 1, let match = matches.first else { throw FolderError.invalidChild }
+                let values = try diagnosticStep("attributes") {
+                    try match.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                }
+                guard values.isDirectory == true, values.isSymbolicLink == false else { throw FolderError.invalidChild }
+                try checkChildBoundary(match, in: directory)
+                return match
+            }
+        }
+        if let error { throw DiagnosticFailure(stage: "coordinate", cause: error) }
+        guard let child else { throw DiagnosticFailure(stage: "coordinate", cause: FolderError.unavailable) }
+        return try child.get()
+    }
 
     func read(segments: [String]) throws -> [String: Any] {
         lock.lock()
@@ -299,15 +302,7 @@ final class FolderBookmark {
 
         var target = root
         for segment in segments {
-            guard !segment.isEmpty, segment != ".", segment != "..",
-                  !segment.contains("/"), !segment.contains("\0") else { throw FolderError.invalidChild }
-            target.appendPathComponent(segment, isDirectory: true)
-            let values = try diagnosticStep("attributes") {
-                try target.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            }
-            guard values.isDirectory == true, values.isSymbolicLink == false else {
-                throw FolderError.invalidChild
-            }
+            target = try selectedChild(segment, in: target)
         }
 
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey,
@@ -317,14 +312,9 @@ final class FolderBookmark {
         var directoryLabel: String?
         NSFileCoordinator().coordinate(readingItemAt: target, options: [], error: &error) { directory in
             listing = Result {
-                let boundary = root.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-                let resolved = directory.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-                guard resolved.starts(with: boundary) else {
-                    throw DiagnosticFailure(stage: "boundary", cause: FolderError.invalidChild)
-                }
                 directoryLabel = Self.displayName(directory)
                 let children = try diagnosticStep("list") {
-                    try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))
+                    try RootSelectionTrace.children(at: directory, keys: Array(keys))
                 }
                 let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                 defer { if descriptor >= 0 { close(descriptor) } }
@@ -332,6 +322,7 @@ final class FolderBookmark {
                     let values = try diagnosticStep("attributes") { try child.resourceValues(forKeys: keys) }
                     if values.isSymbolicLink == true { return nil }
                     guard values.isDirectory == true || values.isRegularFile == true else { return nil }
+                    try checkChildBoundary(child, in: directory)
                     let kind: String
                     if values.isDirectory == true { kind = "folder" }
                     else if values.contentType?.conforms(to: .image) == true { kind = "photo" }

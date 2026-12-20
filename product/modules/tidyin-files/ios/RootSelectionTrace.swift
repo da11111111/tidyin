@@ -1,5 +1,4 @@
 import Foundation
-import Darwin
 
 // One instance per picker request. Only closed classifications and numbers
 // cross the bridge. No file names, volume labels, or provider text.
@@ -75,8 +74,7 @@ final class RootSelectionTrace {
         func compareURL(_ a: URL, _ b: URL) -> String {
             if a.absoluteString.utf8.elementsEqual(b.absoluteString.utf8) { return "same" }
             guard a.scheme == b.scheme, a.host == b.host, a.port == b.port else { return "changed" }
-            let paths = comparison(a.path, b.path)
-            return paths == "same" ? "samePath" : paths
+            return a == b ? "equivalentURL" : "changed"
         }
         record(stage + "URL", value: previousName.map { compareURL($0.url, current.url) } ?? "initial")
         record(stage + "Component", value: previousName.map { comparison($0.component, component) } ?? "initial")
@@ -113,15 +111,48 @@ final class RootSelectionTrace {
             self.record("readable", value: self.flag(values.isReadable))
         }
         observe("volume") {
-            let fd = open(url.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            guard fd >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
-            defer { close(fd) }
-            var info = statfs()
-            guard fstatfs(fd, &info) == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
-            let type = withUnsafeBytes(of: &info.f_fstypename) {
-                String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self).lowercased()
+            guard #available(iOS 16.4, *) else {
+                self.record("volumeKind", value: "unknown")
+                return
             }
-            self.record("volumeKind", value: ["smbfs", "apfs", "nfs", "exfat", "msdos"].contains(type) ? type : "other")
+            do {
+                let type = try url.resourceValues(forKeys: [.volumeTypeNameKey]).volumeTypeName?.lowercased()
+                let known = ["smbfs", "apfs", "nfs", "exfat", "msdos"]
+                self.record("volumeKind", value: type.map { known.contains($0) ? $0 : "other" } ?? "unknown")
+            } catch {
+                self.record("volumeKind", value: "unknown")
+                throw error
+            }
+        }
+    }
+
+    // Call only within a file-coordination accessor. An enumerator can report
+    // an error after returning some items, so partial results are discarded.
+    static func children(at url: URL, keys: [URLResourceKey]?, trace: RootSelectionTrace? = nil) throws -> [URL] {
+        func measured<T>(_ stage: String, _ action: () throws -> T) throws -> T {
+            if let trace { return try trace.measure(stage, action) }
+            do { return try action() }
+            catch { throw DiagnosticFailure(stage: stage, cause: error) }
+        }
+        do {
+            return try measured("enumerator") {
+                var failure: Error?
+                guard let enumerator = FileManager.default.enumerator(
+                    at: url, includingPropertiesForKeys: keys,
+                    options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants],
+                    errorHandler: { _, error in failure = error; return false }
+                ) else { throw FolderError.unavailable }
+                var children = [URL]()
+                for case let child as URL in enumerator { children.append(child) }
+                if let failure { throw failure }
+                return children
+            }
+        } catch {
+            if trace == nil { tidyinDiagnostic("readDirectory", "enumerator", error) }
+            return try measured("contents") {
+                try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys,
+                                                            options: [.skipsHiddenFiles])
+            }
         }
     }
 
@@ -146,8 +177,9 @@ final class RootSelectionTrace {
             var result: Result<Void, Error>?
             NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { directory in
                 self.record(stage + "URL", value: directory == url ? "same" : "changed")
+                self.inspectName(directory, stage: stage == "directList" ? "coordinated" : "verifiedCoordinated")
                 result = Result {
-                    _ = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+                    _ = try Self.children(at: directory, keys: nil, trace: self)
                 }
             }
             if let coordinationError { throw DiagnosticFailure(stage: stage + "Coordinate", cause: coordinationError) }
