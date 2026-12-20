@@ -187,9 +187,15 @@ export function workflowDenial(event, state, cwd = event.cwd) {
   let paths;
   try {
     const realRoot = realpathSync(cwd);
+    const eventRoot = realpathSync(event.cwd);
     paths = writePaths(event).flatMap((file) => {
-      const absolute = path.resolve(event.cwd, file);
-      const relative = normalize(path.relative(cwd, absolute));
+      let absolute = path.resolve(eventRoot, file);
+      if (path.isAbsolute(file)) {
+        const fromEvent = path.relative(path.resolve(event.cwd), file);
+        if (fromEvent !== '..' && !fromEvent.startsWith('..' + path.sep) && !path.isAbsolute(fromEvent))
+          absolute = path.resolve(eventRoot, fromEvent);
+      }
+      const relative = normalize(path.relative(realRoot, absolute));
       const physical = normalize(path.relative(realRoot, physicalPath(absolute)));
       return [relative, physical];
     });

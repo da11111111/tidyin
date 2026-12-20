@@ -105,8 +105,20 @@ test('cross-review gates, invalidation, failed verification and final push', () 
   assert.ok(action('B','review-proposal'));
   record('review-proposal',{verdict:'approve',evidence:['現行コードと設計の対応を確認']});
   assert.equal(action('B','review-proposal'),null); assert.equal(patch('A','spec/DESIGN.md'),null);
+  const alias=path.join(dir,'repo-alias'); fs.symlinkSync(repo,alias,'junction');
+  try {
+   for (const name of ['spec/DESIGN.md',path.join(alias,'spec/DESIGN.md')]) {
+    assert.equal(run('pre-tool-use',{cwd:alias,agent_id:'spec',tool_name:'apply_patch',tool_input:{command:'*** Update File: '+name+'\n'}}),null);
+   }
+  } finally { fs.unlinkSync(alias); }
   assert.ok(patch('B','src/app.js')); file('spec/DESIGN.md','approved design');
   record('seal',{evidence:'修正案と設計を照合'}); assert.equal(action('A','seal'),null);
+  const outside=path.join(dir,'outside'), outsideLink=path.join(repo,'src/outside-link'), designLink=path.join(repo,'src/design-link');
+  fs.mkdirSync(outside); fs.symlinkSync(outside,outsideLink,'junction'); fs.symlinkSync(path.join(repo,'spec'),designLink,'junction');
+  try {
+   assert.ok(patch('B','src/outside-link/new.js'));
+   assert.ok(patch('B','src/design-link/DESIGN.md'));
+  } finally { fs.unlinkSync(outsideLink); fs.unlinkSync(designLink); }
   assert.equal(patch('B','src/app.js'),null); assert.ok(patch('B','SPEC/DESIGN.md')); assert.ok(patch('B','.git/config')); file('src/app.js','implementation');
   record('submit',{selfReview:'差分と設計を照合'});
   record('verification',{exitCode:1,snapshot:fingerprint(repo),commands:['npm run check:build']});
