@@ -292,6 +292,34 @@
       "git_status": "uncommitted_in_docs_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-19"
+    },
+    {
+      "id": "DEC-2026-12-20-SUBAGENT-WORKFLOW",
+      "decision": "各開発依頼でメインが仕様担当と実装担当に同じ要件を渡して並列に作業し、両者の完了後に仕様と実装の整合を確認する。Hook は指示ごとに両担当の起動・完了を記録し、子のターンIDが異なる場合はセッションIDと担当IDで親の作業に関連づける。対応経路では両担当の起動前の書込み、完了前のコミット・push・作業終了を制限する。",
+      "decision_date": "2026-12-20",
+      "grounds": "ユーザーが Subagent の分担と Hook の起動・完了ゲート、指示単位の記録、未起動の異常系試験と代替手段の調査を明示しました。",
+      "source": {
+        "system": "Codex conversation",
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "turn_id": "current user message",
+        "excerpts": [
+          "こちらが指示を出したら逐一仕様担当が仕様書確認・更新を実施。実装は並行して現状コードの確認・コード修正・セルフレビュー",
+          "Hooksを利用し、以下の仕組みを構築してください。仕様更新エージェントの起動をSubagentStartで検知する。未起動の場合はPreToolUseで実装操作をブロックする。起動確認後は仕様更新と実装を並列で進める。仕様更新が完了していない場合はコミットおよび作業完了を制限する。起動状態は指示単位で管理し、前回の起動記録を流用しない。実際にエージェントを起動しなかった場合の異常系テストも実施すること。Hookで強制できない部分がある場合は、代替手段を検討すること。"
+        ]
+      },
+      "formal_targets": [
+        "AGENTS.md",
+        "ai/skills/tidyin-development/SKILL.md",
+        "ai/README.md",
+        "spec/AI_DEVELOPMENT_GOVERNANCE.md",
+        ".codex/agents",
+        "ai/hooks"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_Codex_Desktop_trust_runtime_unverified",
+      "git_status": "uncommitted_in_docs_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-20"
     }
   ]
 }
