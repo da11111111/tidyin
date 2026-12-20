@@ -1,9 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { useTheme } from 'expo-router/react-navigation';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { useMemo, useRef, useState, type ElementRef } from 'react';
+import { useRef, useState, type ElementRef } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { LibraryPreview } from './LibraryPreview';
 import { reportException } from './diagnostics';
@@ -55,8 +54,7 @@ type MenuAction = { id: 'select' | 'rename' | 'move' | 'extract' | 'compress' | 
 
 export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryContext }) {
   const [menu, setMenu] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
-  const [targetSize, setTargetSize] = useState({ width: 0, height: 0 });
-  const [forceActivated, setForceActivated] = useState(false);
+  const longPressActivated = useRef(false);
   const entryRef = useRef<ElementRef<typeof View>>(null);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const { db, path, expand, moving, selected, loading, listing, files, currentColumns, colors, dark,
@@ -171,15 +169,18 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
       setMenu({ x, y, width: measuredWidth, height: measuredHeight });
     });
   };
-  const forcePressGesture = useMemo(() => Gesture.ForceTouch()
-    .minForce(0.6)
-    .feedbackOnActivation(true)
-    .runOnJS(true)
-    .onStart((event) => {
-      setForceActivated(true);
-      setMenu({ x: event.absoluteX - targetSize.width / 2, y: event.absoluteY - targetSize.height / 2,
-        width: targetSize.width, height: targetSize.height });
-    }), [targetSize]);
+  const handleLongPress = () => {
+    longPressActivated.current = true;
+    openContextMenu(entryRef.current);
+  };
+  const onContextLongPress = Platform.OS === 'ios' && canEdit && !selected && !moving && listing.status === 'complete'
+    ? handleLongPress : undefined;
+  const onPressIn = () => { longPressActivated.current = false; };
+  const shouldSkipPress = () => {
+    if (!longPressActivated.current) return false;
+    longPressActivated.current = false;
+    return true;
+  };
   const preview = listing.status === 'complete' && !moving ? (
     <LibraryPreview key={JSON.stringify([listing.rootId, address, item.stableIdentity, item.sizeBytes, item.modifiedAt, folder ? coverRevision : 0])}
       rootId={listing.rootId} address={address} item={item}
@@ -195,32 +196,28 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     </Pressable>
   ) : mediaKind && !moving ? (
     <Pressable testID={`library.media.${item.name}`} accessibilityRole="button" disabled={loading}
-      style={styles.fileName} onPressIn={() => setForceActivated(false)}
+      style={styles.fileName} delayLongPress={300} onPressIn={onPressIn} onLongPress={onContextLongPress}
       onPress={() => {
-        if (forceActivated) { setForceActivated(false); return; }
+        if (shouldSkipPress()) return;
         playMedia();
       }}>{content}</Pressable>
   ) : folder || 'parentPath' in item ? (
     <Pressable accessibilityRole="button" testID={`library.folder.${item.name}`} disabled={loading} style={styles.fileName}
-      onPressIn={() => setForceActivated(false)}
+      delayLongPress={300} onPressIn={onPressIn} onLongPress={onContextLongPress}
       onPress={() => {
-        if (forceActivated) { setForceActivated(false); return; }
+        if (shouldSkipPress()) return;
         void load(folder ? [...parent, item.name] : parent);
       }}>
       {content}
     </Pressable>
-  ) : <Pressable style={styles.fileName} onPressIn={() => setForceActivated(false)}>{content}</Pressable>;
+  ) : <Pressable style={styles.fileName} delayLongPress={300} onPressIn={onPressIn}
+    onLongPress={onContextLongPress}>{content}</Pressable>;
 
   return (
     <View style={currentColumns === 1 ? [row, styles.fileRow] : {
       width: (width - 32) / currentColumns, padding: 4, position: 'relative',
     }}>
-      <View ref={entryRef} collapsable={false} style={styles.fileName}
-        onLayout={({ nativeEvent: { layout } }) => setTargetSize({ width: layout.width, height: layout.height })}>
-        {Platform.OS === 'ios' && canEdit && !selected && !moving && listing.status === 'complete'
-          ? <GestureDetector gesture={forcePressGesture}>{entry}</GestureDetector>
-          : entry}
-      </View>
+      <View ref={entryRef} collapsable={false} style={styles.fileName}>{entry}</View>
       {canEdit && selected && !moving && currentColumns === 1 && (
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!marked }}
           onPress={() => toggleSelection(item)} style={styles.selectBox}>
