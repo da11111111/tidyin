@@ -121,6 +121,23 @@ final class FolderBookmark {
         return folder.appendingPathComponent("root.bookmark")
     }
 
+    private func coordinatedBookmark(_ url: URL) throws -> Data {
+        var coordinationError: NSError?
+        var bookmark: Result<Data, Error>?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges,
+                                       error: &coordinationError) { coordinated in
+            bookmark = Result {
+                try diagnosticStep("bookmark") {
+                    try coordinated.bookmarkData(options: .minimalBookmark,
+                                                 includingResourceValuesForKeys: nil, relativeTo: nil)
+                }
+            }
+        }
+        if let coordinationError { throw DiagnosticFailure(stage: "coordinate", cause: coordinationError) }
+        guard let bookmark else { throw DiagnosticFailure(stage: "coordinate", cause: FolderError.unavailable) }
+        return try bookmark.get()
+    }
+
     func select(_ url: URL) throws {
         lock.lock()
         defer { lock.unlock() }
@@ -128,9 +145,7 @@ final class FolderBookmark {
             guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
         }
         defer { url.stopAccessingSecurityScopedResource() }
-        let bookmark = try diagnosticStep("bookmark") {
-            try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
-        }
+        let bookmark = try coordinatedBookmark(url)
         let destination = try diagnosticStep("prepare") { try storage() }
         try diagnosticStep("write") {
             try bookmark.write(to: destination, options: [.atomic, .completeFileProtection])

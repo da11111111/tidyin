@@ -10,16 +10,33 @@ const store = source('../modules/tidyin-files/ios/DiagnosticStore.swift');
 
 test('folder selection identifies each phase and balances security access', () => {
   const select = bookmark.slice(bookmark.indexOf('func select(_ url:'), bookmark.indexOf('func read(segments:'));
-  for (const stage of ['access', 'bookmark', 'prepare', 'write']) {
+  for (const stage of ['access', 'prepare', 'write']) {
     assert.equal(select.split('diagnosticStep("' + stage + '")').length - 1, 1, stage);
   }
   assert.match(select, /startAccessingSecurityScopedResource\(\)/);
   assert.match(select, /defer \{ url\.stopAccessingSecurityScopedResource\(\) \}/);
-  assert.match(select, /diagnosticStep\("bookmark"\)[\s\S]*?url\.bookmarkData/);
+  assert.match(select, /let bookmark = try coordinatedBookmark\(url\)/);
   assert.match(select, /diagnosticStep\("prepare"\)[\s\S]*?storage\(\)/);
   assert.match(select, /diagnosticStep\("write"\)[\s\S]*?bookmark\.write/);
   assert.match(module, /tidyinDiagnostic\("selectRoot", "save", error\)/);
   assert.match(module, /promise\.reject\("ERR_ROOT_ACCESS", .*diagnosticSummary\(error\)/);
+});
+
+test('bookmark creation uses the coordinated URL and propagates coordination errors', () => {
+  const coordinated = bookmark.slice(bookmark.indexOf('private func coordinatedBookmark('), bookmark.indexOf('func select(_ url:'));
+  assert.match(coordinated, /coordinate\(readingItemAt: url, options: \.withoutChanges,/);
+  assert.match(coordinated, /\{ coordinated in[\s\S]*?diagnosticStep\("bookmark"\)[\s\S]*?coordinated\.bookmarkData\(options: \.minimalBookmark/);
+  assert.doesNotMatch(coordinated, /url\.bookmarkData|\.forUploading/);
+  assert.match(coordinated, /if let coordinationError \{ throw DiagnosticFailure\(stage: "coordinate", cause: coordinationError\) \}/);
+  assert.match(coordinated, /guard let bookmark else \{ throw DiagnosticFailure\(stage: "coordinate", cause: FolderError\.unavailable\) \}/);
+  assert.match(coordinated, /return try bookmark\.get\(\)/);
+});
+
+test('folder coordination runs off the UI thread and holds the picker guard until completion', () => {
+  const select = module.slice(module.indexOf('AsyncFunction("selectRoot")'), module.indexOf('AsyncFunction("pickImportFiles")'));
+  assert.match(select, /guard self\.selection == nil/);
+  assert.match(select, /self\.bookmarkQueue\.async[\s\S]*?self\.bookmark\.select\(url\)[\s\S]*?DispatchQueue\.main\.async[\s\S]*?self\.selection = nil/);
+  assert.match(select, /case \.failure\(let error\):[\s\S]*?tidyinDiagnostic\("selectRoot", "save", error\)/);
 });
 
 test('directory coordination and listing preserve the original error and stage', () => {

@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 
 public final class TidyinFilesModule: Module {
     let bookmark = FolderBookmark()
+    private let bookmarkQueue = DispatchQueue(label: "tidyin.bookmark", qos: .userInitiated)
     private func mediaLease(scope: String, path: String, identity: String?, operation: String) -> MediaLease? {
         do { return try bookmark.mediaLease(scope: scope, path: path, expected: identity) }
         catch { tidyinDiagnostic(operation, "access", error); return nil }
@@ -250,17 +251,25 @@ public final class TidyinFilesModule: Module {
                 let controller = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
                 let delegate = FolderPicker { [weak self] urls in
                     guard let self else { return }
-                    self.selection = nil
                     guard let url = urls.first else {
+                        self.selection = nil
                         promise.resolve(false)
                         return
                     }
-                    do {
-                        try self.bookmark.select(url)
-                        promise.resolve(true)
-                    } catch {
-                        tidyinDiagnostic("selectRoot", "save", error)
-                        promise.reject("ERR_ROOT_ACCESS", "The selected folder could not be saved (" + diagnosticSummary(error) + ")")
+                    // File coordination can wait on a network provider. Keep the
+                    // picker guard until it finishes, without blocking the UI.
+                    self.bookmarkQueue.async { [self] in
+                        let result = Result { try self.bookmark.select(url) }
+                        DispatchQueue.main.async { [self] in
+                            self.selection = nil
+                            switch result {
+                            case .success:
+                                promise.resolve(true)
+                            case .failure(let error):
+                                tidyinDiagnostic("selectRoot", "save", error)
+                                promise.reject("ERR_ROOT_ACCESS", "The selected folder could not be saved (" + diagnosticSummary(error) + ")")
+                            }
+                        }
                     }
                 }
                 self.selection = delegate
