@@ -65,7 +65,7 @@ test('CI start skill requires the IPA input and delegates CI operations',()=>{
 
 import * as fs from 'node:fs';
 
-import { fingerprint, isDesign } from '../hooks/workflow-state.mjs';
+import { fingerprint, isDesign, gitEnvironment } from '../hooks/workflow-state.mjs';
 
 test('cross-review gates, invalidation, failed verification and final push', () => {
  const dir = mkdtempSync(path.join(tmpdir(), 'tidyin cross review '));
@@ -104,7 +104,16 @@ test('cross-review gates, invalidation, failed verification and final push', () 
    technical:{result:'pass',evidence:'根拠'},impact:{result:'unverified',evidence:'未確認'},consistency:{result:'pass',evidence:'根拠'}}});
   assert.ok(action('B','review-proposal'));
   record('review-proposal',{verdict:'approve',evidence:['現行コードと設計の対応を確認']});
-  assert.equal(action('B','review-proposal'),null); assert.equal(patch('A','spec/DESIGN.md'),null);
+  assert.equal(action('B','review-proposal'),null);
+  const approvedPatch=patch('A','spec/DESIGN.md');
+  if (approvedPatch !== null) {
+   const result=spawnSync('git',['rev-parse','--show-toplevel'],{cwd:repo,encoding:'utf8',env:gitEnvironment()});
+   const root=result.stdout?.trim(), realRoot=root && fs.realpathSync(root), eventRoot=fs.realpathSync(repo);
+   const target=path.resolve(eventRoot,'spec/DESIGN.md'), realTarget=fs.realpathSync(target);
+   console.error('cross-review path diagnostic',JSON.stringify({repo,root,realRoot,eventRoot,target,realTarget,
+    relative:path.relative(realRoot,target),physical:path.relative(realRoot,realTarget),denial:approvedPatch}));
+  }
+  assert.equal(approvedPatch,null);
   const alias=path.join(dir,'repo-alias'); fs.symlinkSync(repo,alias,'junction');
   try {
    for (const name of ['spec/DESIGN.md',path.join(alias,'spec/DESIGN.md')]) {
