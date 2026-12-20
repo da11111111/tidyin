@@ -17,13 +17,67 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|exec_command",
+        "matcher": "Bash|exec_command|apply_patch|Edit|Write|mcp__.*",
         "hooks": [
           {
             "type": "command",
             "command": "node \"${PLUGIN_ROOT}/hooks/router.mjs\" pre-tool-use",
             "commandWindows": "powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') pre-tool-use\"",
             "statusMessage": "Git回避オプションを確認しています",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/router.mjs\" user-prompt-submit",
+            "commandWindows": "powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') user-prompt-submit\"",
+            "statusMessage": "並列作業を準備しています",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "matcher": "specification|implementation",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/router.mjs\" subagent-start",
+            "commandWindows": "powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') subagent-start\"",
+            "statusMessage": "担当の開始を記録しています",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "specification|implementation",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/router.mjs\" subagent-stop",
+            "commandWindows": "powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') subagent-stop\"",
+            "statusMessage": "担当の完了を確認しています",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/router.mjs\" stop",
+            "commandWindows": "powershell -NoProfile -Command \"node (Join-Path $env:PLUGIN_ROOT 'hooks/router.mjs') stop\"",
+            "statusMessage": "仕様担当の完了記録を確認しています",
             "timeout": 5
           }
         ]
