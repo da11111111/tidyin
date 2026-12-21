@@ -12,8 +12,26 @@ test('unrelated repo skipped',()=>{const calls=[];assert.equal(route({cwd},'pre-
 test('invalid input and git failure diagnosed',()=>{assert.throws(()=>route({},'session-start'));assert.throws(()=>route({cwd},'session-start',()=>({error:new Error('git missing')})));});
 test('blocked and normal git operations',()=>{assert.ok(inspectToolCall({tool_name:'exec_command',tool_input:{command:'git push --no-verify'}}));assert.equal(inspectToolCall({tool_name:'exec_command',tool_input:{command:'git status'}}),null);});
 const requiredGuard = "対象確認: 作業開始前に現在の作業ディレクトリで `git remote get-url origin` を実行し、GitHubの da11111111/tidyin リポジトリであることを確認する。一致しない、取得できない、または不明な場合はこのSkillを適用せず、変更・公開範囲操作・CI操作を行わない。これは指示による制約であり強制的なアクセス制御ではない。";
+const qualityKeys = ['designPrinciples', 'specConsistency', 'regressionPrevention', 'codeQuality', 'safety', 'performance', 'testQuality'];
+const reviewSkills = ['tidyin-review-quality', 'tidyin-review-design-principles', 'tidyin-review-spec-consistency', 'tidyin-review-regression-prevention', 'tidyin-review-code-quality', 'tidyin-review-safety', 'tidyin-review-performance', 'tidyin-review-test-quality'];
+const passingQuality = () => Object.fromEntries(qualityKeys.map(key => [key, { result: 'pass', evidence: '確認した根拠 ' + key }]));
+
+test('both reviewers require the complete review skills and record each criterion', () => {
+ const root = new URL('../skills/', import.meta.url);
+ const entry = readFileSync(new URL('tidyin-review-quality/SKILL.md', root), 'utf8');
+ for (const [index, name] of reviewSkills.slice(1).entries()) {
+  assert.ok(entry.includes('../'+name+'/SKILL.md'), name);
+  const skill=readFileSync(new URL(name+'/SKILL.md',root),'utf8');
+  assert.ok(skill.includes('qualityChecks.'+qualityKeys[index]), name);
+ }
+ for (const name of ['tidyin-specification.toml','tidyin-implementation.toml']) {
+  const toml=readFileSync(new URL('../../.codex/agents/'+name,import.meta.url),'utf8');
+  for (const skill of reviewSkills) assert.ok(toml.includes(skill), name+' '+skill);
+  for (const term of ['毎回全文','読込に失敗','中止','qualityChecks','evidence']) assert.ok(toml.includes(term),name+' '+term);
+ }
+});
 function validSkill(body,name) { const m=body.replace(/\r\n/g,'\n').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);return !!m && m[1].split('\n').filter(l=>l.startsWith('name:')).length===1 && m[1].split('\n').includes('name: '+name) && m[1].split('\n').filter(l=>/^description\s*:/.test(l)).length===1 && /^description:[ \t]*\S[^\n]*$/m.test(m[1]) && m[2].split('\n').includes(requiredGuard); }
-test('all required plugin skills exist with repository guard',()=>{const root=new URL('../skills/',import.meta.url);const names=["tidyin-branch-strategy","tidyin-ci-operations","tidyin-development","tidyin-expo-server-logs","tidyin-pr-creation","tidyin-progress-reporting"];if(existsSync(new URL('tidyin-ci-start/SKILL.md',root)))names.push("tidyin-ci-start");names.sort();assert.deepEqual(readdirSync(root).sort(),names);for(const name of names){const body=readFileSync(new URL(name+'/SKILL.md',root),'utf8');assert.ok(validSkill(body,name),name);assert.equal(validSkill(body.replace(requiredGuard,''),name),false);assert.equal(validSkill(body.replace('name: '+name,'name: wrong'),name),false);assert.equal(validSkill(body.replace(/^description:.*$/m,'description:'),name),false);assert.equal(validSkill(body.replace(/^description:.*$/m,l=>l+'\ndescription: duplicate'),name),false);}});
+test('all required plugin skills exist with repository guard',()=>{const root=new URL('../skills/',import.meta.url);const names=[...reviewSkills,"tidyin-branch-strategy","tidyin-ci-operations","tidyin-development","tidyin-expo-server-logs","tidyin-pr-creation","tidyin-progress-reporting"];if(existsSync(new URL('tidyin-ci-start/SKILL.md',root)))names.push("tidyin-ci-start");names.sort();assert.deepEqual(readdirSync(root).sort(),names);for(const name of names){const body=readFileSync(new URL(name+'/SKILL.md',root),'utf8');assert.ok(validSkill(body,name),name);assert.equal(validSkill(body.replace(requiredGuard,''),name),false);assert.equal(validSkill(body.replace('name: '+name,'name: wrong'),name),false);assert.equal(validSkill(body.replace(/^description:.*$/m,'description:'),name),false);assert.equal(validSkill(body.replace(/^description:.*$/m,l=>l+'\ndescription: duplicate'),name),false);}});
 
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -82,7 +100,7 @@ test('cross-review gates, invalidation, failed verification and final push', () 
  const record = (name,data) => {
   if (name.startsWith('review-')) {
    const keys=name==='review-proposal'?['technical','impact','consistency']:['diff','design','tests'];
-   data={...data,unverified:[],checks:Object.fromEntries(keys.map(key=>[key,{result:data.verdict==='approve'?'pass':'fail',evidence:'確認した根拠 '+key}]))};
+   data={unverified:[],qualityChecks:passingQuality(),checks:Object.fromEntries(keys.map(key=>[key,{result:data.verdict==='approve'?'pass':'fail',evidence:'確認した根拠 '+key}])),...data};
   }
   file('.codex/workflow/'+name+'.json',data);
  };
@@ -103,6 +121,20 @@ test('cross-review gates, invalidation, failed verification and final push', () 
   file('.codex/workflow/review-proposal.json',{verdict:'approve',evidence:['確認'],unverified:['影響範囲'],checks:{
    technical:{result:'pass',evidence:'根拠'},impact:{result:'unverified',evidence:'未確認'},consistency:{result:'pass',evidence:'根拠'}}});
   assert.ok(action('B','review-proposal'));
+  const rejectInvalidQuality = (name, role, keys) => {
+   const review={verdict:'approve',evidence:['確認'],unverified:[],qualityChecks:passingQuality(),
+    checks:Object.fromEntries(keys.map(key=>[key,{result:'pass',evidence:'根拠 '+key}]))};
+   const reject = data => { file('.codex/workflow/'+name+'.json',data); assert.ok(action(role,name)); };
+   for (const key of qualityKeys) {
+    const missing=structuredClone(review); delete missing.qualityChecks[key]; reject(missing);
+    const empty=structuredClone(review); empty.qualityChecks[key].evidence=' '; reject(empty);
+   }
+   for (const result of ['fail','unverified','unknown']) {
+    const invalid=structuredClone(review); invalid.qualityChecks.safety.result=result; reject(invalid);
+   }
+   reject({...review,unverified:['未検証事項']});
+  };
+  rejectInvalidQuality('review-proposal','B',['technical','impact','consistency']);
   record('review-proposal',{verdict:'approve',evidence:['現行コードと設計の対応を確認']});
   assert.equal(action('B','review-proposal'),null); assert.equal(patch('A','spec/DESIGN.md'),null);
   if (process.platform === 'win32') {
@@ -135,6 +167,7 @@ test('cross-review gates, invalidation, failed verification and final push', () 
   assert.ok(action('B','submit'));
   record('verification',{exitCode:0,snapshot:fingerprint(repo),commands:['npm run check:build']});
   assert.equal(action('B','submit'),null);
+  rejectInvalidQuality('review-implementation','A',['diff','design','tests']);
   record('review-implementation',{verdict:'changes',evidence:['境界条件の修正が必要']}); assert.equal(action('A','review-implementation'),null);
   record('review-implementation',{verdict:'approve',evidence:['未修正の再承認を試行']}); assert.ok(action('A','review-implementation'));
   assert.ok(action('B','submit')); file('src/app.js','corrected implementation');
