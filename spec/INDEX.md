@@ -21,11 +21,11 @@
 | [AI_DEVELOPMENT_GOVERNANCE.md](AI_DEVELOPMENT_GOVERNANCE.md) | 開発管理機構の責務、フロー、強制力、リスク | 全工程 |
 | [DECISION_REGISTER.json](DECISION_REGISTER.json) | ユーザー決定の原文・根拠・正式反映先と保存・検証・統合状況 | 全工程 |
 | [REQUIREMENTS.md](REQUIREMENTS.md) | 確定した製品要件 | F01–F20 |
-| [TBD.md](TBD.md) | 未決定の製品判断と必要な技術検証を区別して管理 | V01–V19 |
+| [TBD.md](TBD.md) | 未決定の製品判断と必要な技術検証を区別して管理 | V01–V20 |
 | [DESIGN.md](DESIGN.md) | アプリ構成・技術方針 | F01–F20、V01–V17 |
 | [DATABASE.md](DATABASE.md) | 永続化モデルと整合性 | F03–F18、T03–T28 |
 | [UI_DESIGN.md](UI_DESIGN.md) | 画面・操作仕様 | U01–U16、F10–F19 |
-| [TEST_SPEC.md](TEST_SPEC.md) | 機能・異常系・リリース検証 | T01–T32 |
+| [TEST_SPEC.md](TEST_SPEC.md) | 機能・異常系・リリース検証 | T01–T33 |
 | [ROADMAP.md](ROADMAP.md) | フェーズ順と完了条件 | フェーズ1–10 |
 | [BUILD_PREFLIGHT.md](BUILD_PREFLIGHT.md) | push前検査の範囲と限界 | V14、T30 |
 | [NATIVE_PREFLIGHT.md](NATIVE_PREFLIGHT.md) | Windowsで検出できるネイティブ依存エラー | V14 |

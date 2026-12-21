@@ -957,6 +957,57 @@
       "git_status": "uncommitted",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-21-COMPREHENSIVE-DIAGNOSTICS",
+      "decision": "F17・T28。全機能の失敗と再試行の原因を共通の診断経路で記録し、取得できる範囲で未処理のJavaScript例外も記録する。個人情報を除外し、保存期間・容量と手動出力を維持する。",
+      "decision_date": "2026-12-21",
+      "grounds": "ユーザーが今回の事象以外も含めたエラー記録と処理の共通化を承認した。",
+      "source": {
+        "system": "Codex conversation",
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "excerpts": [
+          "そもそもエラーを最初から全部ログに出すべきだろ。今回の事象に限らず ハンドリングどうなってんだよ",
+          "はい"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "product/src/diagnostics.ts",
+        "product/src/runtimeDiagnostics.ts",
+        "product/modules/tidyin-files/ios/NativeDiagnostics.swift"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_and_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
+    },
+    {
+      "id": "DEC-2026-12-21-PARTIAL-ITEM-OPERATIONS",
+      "decision": "F01・T33。部分一覧の選択・移動・削除など索引依存操作は、既存active行とルート・親・名前・種別・一意な実体識別情報を読取照合して許可する。照合時に新規登録、既存行更新、欠落判定や完全取得マーカー更新は行わない。表紙は元画像と所属フォルダを検証する既存の専用保存経路、プレイヤーのお気に入りは既存のID照合を維持する。",
+      "decision_date": "2026-12-21",
+      "grounds": "ユーザーが一部の項目を読み込めない問題の解消を依頼した。既存の完全索引保護を維持し、取得済み項目を安全に利用できる設計とする。",
+      "source": {
+        "system": "Codex conversation",
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "excerpts": ["一部の項目を読み込めませんでした これも解決して"]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/DESIGN.md",
+        "spec/DATABASE.md",
+        "spec/TEST_SPEC.md",
+        "product/src",
+        "product/app/index.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_and_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
     }
   ]
 }
