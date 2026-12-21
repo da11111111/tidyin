@@ -63,6 +63,7 @@ function refresh(state, cwd) {
   if (state.implementation && fingerprint(cwd) !== state.implementation.snapshot) invalidate(state, 'implementation', '実装差分が変更されました');
 }
 const textList = (items) => Array.isArray(items) && items.length > 0 && items.every(valid);
+const qualityCriteria = ['designPrinciples', 'specConsistency', 'regressionPrevention', 'codeQuality', 'safety', 'performance', 'testQuality'];
 function roleFor(event, state) {
   if (valid(event.agent_id)) return roles.find((role) => state.roles[role]?.id === event.agent_id) ?? 'unknown';
   const role = roles.find((name) => state.roles[name]?.turn === event.turn_id && event.turn_id !== state.turnId);
@@ -101,8 +102,12 @@ function recordAction(action, role, state, cwd) {
     const criteria = action === 'review-proposal' ? ['technical', 'impact', 'consistency'] : ['diff', 'design', 'tests'];
     if (!criteria.every((key) => ['pass', 'fail', 'unverified'].includes(data.checks?.[key]?.result)
       && valid(data.checks[key].evidence))) return '各観点の判定と根拠を記録してください。';
+    if (!qualityCriteria.every((key) => ['pass', 'fail', 'unverified'].includes(data.qualityChecks?.[key]?.result)
+      && valid(data.qualityChecks[key].evidence))) return '品質7項目の判定と根拠を記録してください。';
     if (data.verdict === 'approve' && !criteria.every((key) => data.checks[key].result === 'pass'))
       return '未検証または不合格の観点を承認できません。';
+    if (data.verdict === 'approve' && (data.unverified.length > 0 || !qualityCriteria.every((key) => data.qualityChecks[key].result === 'pass')))
+      return '未検証事項または未検証・不合格の品質項目を承認できません。';
     if (action === 'review-proposal' && (!state.proposal || state.proposalChanges)) return '修正案が未提出です。';
     if (action === 'review-implementation' && (!state.implementation || state.implementationChanges)) return '実装と検証が未提出です。';
     if (data.verdict === 'changes') {
@@ -125,7 +130,7 @@ function recordAction(action, role, state, cwd) {
     if (!state.implementationReview || state.implementationReview !== state.implementation?.snapshot || !valid(data?.evidence)) return '実装承認と最終確認の根拠が必要です。';
     state.final = state.implementationReview; state.finalHead = git(cwd, ['rev-parse', 'HEAD']).trim();
   }
-  audit(state, action, role, { result: data?.verdict ?? 'recorded', evidence: data?.evidence ?? data?.selfReview ?? null, ...(action === 'propose' ? { proposalDetails: data } : {}), ...(data?.checks ? { checks: data.checks, unverified: data.unverified } : {}), ...(action === 'submit' ? { verification: { exitCode: state.implementation.verification.exitCode, commands: state.implementation.verification.commands, snapshot: state.implementation.snapshot } } : {}) });
+  audit(state, action, role, { result: data?.verdict ?? 'recorded', evidence: data?.evidence ?? data?.selfReview ?? null, ...(action === 'propose' ? { proposalDetails: data } : {}), ...(data?.checks ? { checks: data.checks, qualityChecks: data.qualityChecks, unverified: data.unverified } : {}), ...(action === 'submit' ? { verification: { exitCode: state.implementation.verification.exitCode, commands: state.implementation.verification.commands, snapshot: state.implementation.snapshot } } : {}) });
   return null;
 }
 function physicalPath(file) {

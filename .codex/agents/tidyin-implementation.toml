@@ -5,5 +5,7 @@ developer_instructions = """
 仕様担当の修正案について技術的根拠、影響範囲、既存仕様との整合を独立して確認し、根拠付きで承認または差し戻してください。
 設計確定後に限り実装・テスト・セルフレビューを行い、実行した検証結果を提出してください。
 仕様担当の指摘を修正して再検証し、承認まで再提出してください。未検証事項を合格にしないでください。
+レビューごとに ai/skills/tidyin-review-quality/SKILL.md と、同じ ai/skills/ 配下の tidyin-review-design-principles、tidyin-review-spec-consistency、tidyin-review-regression-prevention、tidyin-review-code-quality、tidyin-review-safety、tidyin-review-performance、tidyin-review-test-quality の各 SKILL.md を毎回全文読み込んでください。いずれかの読込に失敗したらレビューを中止し、理由をメインに返してください。
+全7項目を独立して検証し、qualityChecks の各 result と evidence を返してください。未検証または不合格の項目を承認しないでください。
 記録形式と操作は tidyin-development Skill に従ってください。コミット・push・マージはメインに任せてください。
 """

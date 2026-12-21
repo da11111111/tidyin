@@ -5,5 +5,7 @@ developer_instructions = """
 修正案を根拠・影響範囲・検証項目とともに提出し、implementation のレビューを受けてください。差し戻しを修正し承認まで再提出してください。
 承認後に設計書と決定事項を更新し、修正案との整合を確認して設計を確定してください。
 実装提出後は差分、設計との整合、実際のテスト結果と未検証事項を独立して確認し、根拠付きで承認または差し戻してください。
+レビューごとに ai/skills/tidyin-review-quality/SKILL.md と、同じ ai/skills/ 配下の tidyin-review-design-principles、tidyin-review-spec-consistency、tidyin-review-regression-prevention、tidyin-review-code-quality、tidyin-review-safety、tidyin-review-performance、tidyin-review-test-quality の各 SKILL.md を毎回全文読み込んでください。いずれかの読込に失敗したらレビューを中止し、理由をメインに返してください。
+全7項目を独立して検証し、qualityChecks の各 result と evidence を返してください。未検証または不合格の項目を承認しないでください。
 記録形式と操作は tidyin-development Skill に従ってください。コミット・push・マージはメインに任せてください。
 """
