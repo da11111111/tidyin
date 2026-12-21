@@ -1,5 +1,5 @@
 import { reportException } from './diagnostics.ts';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
@@ -7,6 +7,7 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { readAlbum } from './albumCover';
 import { readPreviewDirectory } from './previewDirectory';
+import { getPreviewCache, peekPreviewCache, previewCacheGeneration, putPreviewCache, subscribePreviewCache, type PreviewData } from './previewCache';
 import { readAlbumCover } from './mediaIndex';
 import { getThumbnail } from './rootFiles';
 import { createThumbnailRequests } from './thumbnailRequests';
@@ -24,22 +25,24 @@ type PreviewSource = {
   revision?: number;
   enabled?: boolean;
 };
-type PreviewData = { uri: string | null; counts?: { photos: number; videos: number } };
-
 // Resolve each entry once. The list and the context preview share this data.
 export function useLibraryPreview({ rootId, address, item, revision = 0, enabled = true }: PreviewSource): PreviewData {
   const db = useSQLiteContext();
   const { kind, stableIdentity, modifiedAt, sizeBytes } = item;
   const key = JSON.stringify([rootId, address, kind, stableIdentity, modifiedAt, sizeBytes, revision]);
-  const [state, setState] = useState<PreviewData & { key: string }>({ key, uri: null });
+  const generation = useSyncExternalStore(subscribePreviewCache, previewCacheGeneration, previewCacheGeneration);
+  const [state, setState] = useState<PreviewData & { key: string }>({ key, ...(getPreviewCache(key) ?? { uri: null }) });
 
   useEffect(() => {
     if (!enabled) return;
+    if (getPreviewCache(key)) return;
     const controller = new AbortController();
     const { signal } = controller;
+    let resolved: PreviewData = { uri: null };
     const publish = (patch: Partial<PreviewData>) => {
       if (signal.aborted) return;
-      setState((previous) => ({ ...(previous.key === key ? previous : { key, uri: null }), ...patch }));
+      resolved = { ...resolved, ...patch };
+      setState({ key, ...resolved });
     };
     async function resolve() {
       if (kind === 'folder') {
@@ -51,18 +54,20 @@ export function useLibraryPreview({ rootId, address, item, revision = 0, enabled
         }, !!manual);
         if (signal.aborted || manual || !album?.item.stableIdentity) return;
         const { item, parent } = album;
-        const thumbnail = await requestThumbnail([rootId, [...parent, item.name].join('/'), album.item.stableIdentity, item.kind === 'video', 0], signal);
+        const thumbnail = await requestThumbnail([rootId, [...parent, item.name].join('/'), album.item.stableIdentity, item.kind === 'video', 0, item.modifiedAt, item.sizeBytes], signal);
         publish({ uri: thumbnail });
       } else if (stableIdentity && (kind === 'photo' || kind === 'video')) {
-        const thumbnail = await requestThumbnail([rootId, address, stableIdentity, kind === 'video', 0], signal);
+        const thumbnail = await requestThumbnail([rootId, address, stableIdentity, kind === 'video', 0, modifiedAt, sizeBytes], signal);
         publish({ uri: thumbnail });
       }
     }
-    void resolve().catch((error) => { if (!signal.aborted) reportException('LibraryPreview', 'preview', error); });
+    void resolve().then(() => {
+      if (!signal.aborted && (resolved.uri || resolved.counts)) putPreviewCache(key, resolved, generation);
+    }).catch((error) => { if (!signal.aborted) reportException('LibraryPreview', 'preview', error); });
     return () => controller.abort();
-  }, [address, db, enabled, key, kind, rootId, stableIdentity]);
+  }, [address, db, enabled, generation, key, kind, modifiedAt, rootId, sizeBytes, stableIdentity]);
 
-  return enabled && state.key === key ? state : { uri: null };
+  return enabled ? peekPreviewCache(key) ?? (state.key === key ? state : { uri: null }) : { uri: null };
 }
 
 type PreviewViewProps = {

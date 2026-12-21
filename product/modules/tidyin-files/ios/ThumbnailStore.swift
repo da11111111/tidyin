@@ -4,34 +4,63 @@ import ImageIO
 import UIKit
 
 final class ThumbnailStore {
-    private enum Failure: Error { case limitExceeded }
     private let manager = FileManager.default
-    private var limit = 500_000_000
     private var quality: CGFloat = 0.82
-    private var bytesOnDisk: Int?
-    // Access is serialized by thumbnailQueue. Coalesce repeated cache hits.
-    private var pendingTouches: [URL: Date] = [:]
-    private var lastTouchFlush = ProcessInfo.processInfo.systemUptime
     private var directoryURL: URL?
+    private var reportedDiskFull = false
+    private func hash(_ value: String) -> String {
+        SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+    // Each source owns a hashed directory. Removing a folder invalidates its
+    // descendants without touching unrelated thumbnails or exposing paths.
+    private func sourceDirectory(scope: String, path: String) throws -> URL {
+        let root = try cacheDirectory().appendingPathComponent("v2", isDirectory: true)
+            .appendingPathComponent(hash(scope), isDirectory: true)
+        if path.isEmpty { return root }
+        _ = try RelativeFileAddress(path)
+        return path.split(separator: "/").reduce(root) { directory, component in
+            directory.appendingPathComponent(hash(String(component)), isDirectory: true)
+        }
+    }
 
-    func thumbnail(lease: MediaLease, key: String, video: Bool, timeMs: Double) throws -> URL? {
-        let cache = try cacheDirectory()
-        let name = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
-        let result = cache.appendingPathComponent(name + ".jpg")
-        if (try? result.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
-            pendingTouches[result] = .now
-            if pendingTouches.count >= 64 || ProcessInfo.processInfo.systemUptime - lastTouchFlush >= 30 { flushTouches() }
-            try makeRoom(in: cache, incoming: 0, keeping: result)
+    func invalidate(scope: String? = nil, path: String = "") {
+        do {
+            let directory: URL
+            if let scope { directory = try sourceDirectory(scope: scope, path: path) }
+            else { directory = try cacheDirectory().appendingPathComponent("v2", isDirectory: true) }
+            if manager.fileExists(atPath: directory.path) { try manager.removeItem(at: directory) }
+        } catch { tidyinDiagnostic("thumbnailCache", "invalidate", error) }
+    }
+
+    func cachedThumbnail(scope: String, path: String, key: String) throws -> URL? {
+        let directory = try sourceDirectory(scope: scope, path: path)
+        let result = directory.appendingPathComponent(hash("\(quality)|\(key)") + ".jpg")
+        let values = try? result.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        if values?.isRegularFile == true && values?.isSymbolicLink == false {
             return result
         }
-        try manager.createDirectory(at: cache, withIntermediateDirectories: true)
+        return nil
+    }
+
+    func thumbnail(lease: MediaLease, scope: String, path: String, key: String, video: Bool, timeMs: Double) throws -> URL? {
+        if let result = try cachedThumbnail(scope: scope, path: path, key: key) { return result }
+        let cache = try cacheDirectory()
+        let directory = try sourceDirectory(scope: scope, path: path)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let result = directory.appendingPathComponent(hash("\(quality)|\(key)") + ".jpg")
         guard let bytes = imageData(lease: lease, video: video, timeMs: timeMs, quality: quality) else { return nil }
-        guard let free = try cache.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
-              free >= bytes.count else { return nil }
-        try makeRoom(in: cache, incoming: bytes.count, keeping: nil)
-        guard (bytesOnDisk ?? limit) + bytes.count <= limit else { return nil }
+        guard let free = try cache.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        guard free >= bytes.count else {
+            if !reportedDiskFull {
+                tidyinDiagnostic("thumbnailCache", "diskCapacity", CocoaError(.fileWriteOutOfSpace))
+                reportedDiskFull = true
+            }
+            return nil
+        }
+        reportedDiskFull = false
         try bytes.write(to: result, options: .atomic)
-        bytesOnDisk = (bytesOnDisk ?? 0) + bytes.count
         return result
     }
 
@@ -74,25 +103,21 @@ final class ThumbnailStore {
         return directory
     }
 
-    private func flushTouches() {
-        for (url, date) in pendingTouches {
-            var file = url
-            var values = URLResourceValues()
-            values.contentModificationDate = date
-            do { try file.setResourceValues(values) }
-            catch { tidyinDiagnostic("thumbnailCache", "touch", error) }
-        }
-        pendingTouches.removeAll(keepingCapacity: true)
-        lastTouchFlush = ProcessInfo.processInfo.systemUptime
-    }
-
     private func generatedFiles(in directory: URL) throws -> [URL] {
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
-        return try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys)).filter { url in
-            guard url.lastPathComponent.range(of: #"^[a-f0-9]{64}\.jpg$"#, options: .regularExpression) != nil,
-                  let values = try? url.resourceValues(forKeys: keys) else { return false }
-            return values.isRegularFile == true && values.isSymbolicLink == false
+        var enumerationError: Error?
+        guard let entries = manager.enumerator(at: directory, includingPropertiesForKeys: Array(keys),
+            errorHandler: { _, error in enumerationError = error; return false }) else { throw CocoaError(.fileReadUnknown) }
+        var files: [URL] = []
+        for case let url as URL in entries {
+            let values = try url.resourceValues(forKeys: keys)
+            if values.isSymbolicLink == true { entries.skipDescendants(); continue }
+            if values.isRegularFile == true && url.lastPathComponent.range(of: #"^[a-f0-9]{64}\.jpg$"#, options: .regularExpression) != nil {
+                files.append(url)
+            }
         }
+        if let enumerationError { throw enumerationError }
+        return files
     }
 
     func cacheBytes() throws -> Int {
@@ -102,42 +127,16 @@ final class ThumbnailStore {
     }
 
     func clear() throws {
-        defer { bytesOnDisk = nil; pendingTouches.removeAll() }
         for url in try generatedFiles(in: cacheDirectory()) { try manager.removeItem(at: url) }
+        invalidate()
     }
 
-    func configure(limitBytes: Int, qualityName: String) throws -> Bool {
+    func configure(qualityName: String) throws -> Bool {
         let qualities: [String: CGFloat] = ["low": 0.55, "balanced": 0.82, "high": 0.95]
-        guard [100_000_000, 250_000_000, 500_000_000, 1_000_000_000].contains(limitBytes),
-              let nextQuality = qualities[qualityName] else { return false }
-        if nextQuality != quality { try clear() }
-        limit = limitBytes
+        guard let nextQuality = qualities[qualityName] else { return false }
+        // Quality is part of the cache key. Keep existing images for other
+        // quality settings and for manual removal.
         quality = nextQuality
-        bytesOnDisk = nil
-        try makeRoom(in: cacheDirectory(), incoming: 0, keeping: nil)
         return true
-    }
-
-    private func makeRoom(in cache: URL, incoming: Int, keeping: URL?) throws {
-        if let bytesOnDisk, bytesOnDisk + incoming <= limit { return }
-        flushTouches()
-        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey]
-        let entries = try manager.contentsOfDirectory(at: cache, includingPropertiesForKeys: Array(keys))
-            .compactMap { url -> (URL, Int, Date)? in
-                guard url.lastPathComponent.range(of: #"^[a-f0-9]{64}\.jpg$"#, options: .regularExpression) != nil,
-                      let info = try? url.resourceValues(forKeys: keys),
-                      info.isRegularFile == true, info.isSymbolicLink == false,
-                      let bytes = info.fileSize else { return nil }
-                return (url, bytes, info.contentModificationDate ?? .distantPast)
-            }
-        var total = entries.reduce(0) { $0 + $1.1 }
-        for (url, size, _) in entries.sorted(by: { $0.2 < $1.2 }) where total + incoming > limit && url != keeping {
-            do {
-                try manager.removeItem(at: url)
-                total -= size
-            } catch { tidyinDiagnostic("thumbnailCache", "evict", error); continue }
-        }
-        bytesOnDisk = total
-        guard total + incoming <= limit else { throw Failure.limitExceeded }
     }
 }

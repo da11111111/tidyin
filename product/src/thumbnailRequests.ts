@@ -1,4 +1,5 @@
-export type ThumbnailRequest = readonly [root: string, path: string, identity: string, video: boolean, timeMs: number];
+export type ThumbnailRequest = readonly [root: string, path: string, identity: string, video: boolean, timeMs: number,
+  modifiedAt?: number | null, sizeBytes?: number | null];
 
 /** Bound bridge calls and share only in-flight requests. Native work already
  * started cannot be cancelled; consumers discard its result after leaving view. */

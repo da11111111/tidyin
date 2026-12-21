@@ -12,7 +12,7 @@ import { useLanguage } from '../src/language';
 import { activeRootId, storageStats } from '../src/rootFiles';
 import { useStorage } from '../src/storage';
 import { formatBytes } from '../src/storageFormat';
-import { cacheLimits, cacheQualities, indexedStorage } from '../src/storageSettings';
+import { cacheQualities, indexedStorage } from '../src/storageSettings';
 
 export default function Storage() {
   const db = useSQLiteContext();
@@ -37,12 +37,6 @@ export default function Storage() {
   }, [db]);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
   const qualityLabels = [text.qualityLow, text.qualityBalanced, text.qualityHigh];
-  function chooseLimit() {
-    ActionSheetIOS.showActionSheetWithOptions({
-      options: [...cacheLimits.map((n) => formatBytes(n * 1_000_000, language)), text.cancel],
-      cancelButtonIndex: cacheLimits.length,
-    }, (index) => { const limit = cacheLimits[index]; if (limit) void update({ ...preference, limit }).then(refresh); });
-  }
   function chooseQuality() {
     ActionSheetIOS.showActionSheetWithOptions({
       options: [...qualityLabels, text.cancel], cancelButtonIndex: cacheQualities.length,
@@ -60,8 +54,6 @@ export default function Storage() {
     </>}
     {loadFailed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.storageError}</Text>}
     <Button title={text.retry} onPress={() => { void refresh(); }} />
-    <Button title={`${text.cacheLimit} · ${formatBytes(preference.limit * 1_000_000, language)}`}
-      disabled={!ready || pending} onPress={chooseLimit} />
     <Button title={`${text.cacheQuality} · ${qualityLabels[cacheQualities.indexOf(preference.quality)]}`}
       disabled={!ready || pending} onPress={chooseQuality} />
     <Button title={text.clearCache} color={colors.notification} disabled={!ready || pending} onPress={() => Alert.alert(text.clearCache, text.confirmClearCache, [

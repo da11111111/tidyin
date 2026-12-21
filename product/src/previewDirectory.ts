@@ -1,10 +1,12 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { invalidateDirectorySnapshots, readDirectorySnapshot } from './directorySnapshot';
-import { readDirectory, validateDirectory, type DirectoryListing } from './rootFiles';
+import { readDirectorySnapshot } from './directorySnapshot';
+import { previewCacheGeneration } from './previewCache';
+import { readDirectory, type DirectoryListing } from './rootFiles';
 
 // Share only in-flight requests. Completed provider results are not cached here.
 const pending = new Map<string, { promise: Promise<DirectoryListing>; consumers: Set<AbortSignal> }>();
+const completed = new Map<string, DirectoryListing>();
 let running = 0;
 const waiting: (() => void)[] = [];
 
@@ -24,18 +26,24 @@ async function limited<T>(work: () => Promise<T>, needed: () => boolean): Promis
 export function readPreviewDirectory(
   db: SQLiteDatabase, root: string, path: readonly string[], signal: AbortSignal,
 ): Promise<DirectoryListing> {
-  const key = JSON.stringify([root, path]);
+  const generation = previewCacheGeneration();
+  const key = JSON.stringify([generation, root, path]);
+  const cached = completed.get(key);
+  if (cached) { completed.delete(key); completed.set(key, cached); return Promise.resolve(cached); }
   const existing = pending.get(key);
   if (existing) { existing.consumers.add(signal); return existing.promise; }
   const consumers = new Set([signal]);
   const request = limited(async () => {
     const snapshot = await readDirectorySnapshot(db, root, path);
-    if (snapshot) {
-      if (await validateDirectory(root, path, snapshot.identity)) return snapshot.listing;
-      await invalidateDirectorySnapshots(db, root, path);
+    // Only visible previews request a missing listing. Share that result with
+    // other previews, without indexing or preloading navigation targets.
+    const listing = snapshot?.listing ?? await readDirectory(path);
+    if (listing.status === 'complete' && listing.rootId !== root) return { status: 'needs_access' as const };
+    if (listing.status === 'complete' && !listing.partial && generation === previewCacheGeneration()) {
+      completed.set(key, listing);
+      if (completed.size > 128) completed.delete(completed.keys().next().value!);
     }
-    const listing = await readDirectory(path);
-    return listing.status === 'complete' && listing.rootId !== root ? { status: 'needs_access' as const } : listing;
+    return listing;
   }, () => [...consumers].some((consumer) => !consumer.aborted));
   pending.set(key, { promise: request, consumers });
   void request.finally(() => { if (pending.get(key)?.promise === request) pending.delete(key); }).catch(() => {});

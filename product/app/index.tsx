@@ -3,7 +3,7 @@ import { useLibraryFileActions } from '../src/useLibraryFileActions';
 import { reportException } from '../src/diagnostics.ts';
 import { beginFolderSelectionMeasurement, cancelFolderSelectionMeasurement, finishFolderSelectionMeasurement } from '../src/folderSelectionPerformance';
 import { takePartialSelection } from '../src/selectionListing';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { FlatList as GestureFlatList, GestureDetector } from 'react-native-gesture-handler';
@@ -101,6 +101,8 @@ export default function Library() {
   const restorePending = useRef(true);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [listing, setListing] = useState<DirectoryListing>({ status: 'unselected' });
+  const listingRef = useRef(listing);
+  useLayoutEffect(() => { listingRef.current = listing; }, [listing]);
   const [loading, setLoading] = useState(true);
   const [optimization, setOptimization] = useState<OptimizationProgress | null>(null);
   const [optimizationCancellable, setOptimizationCancellable] = useState(false);
@@ -110,6 +112,8 @@ export default function Library() {
   const [selectionFailed, setSelectionFailed] = useState(false);
   const [indexed, setIndexed] = useState(false);
   const [recoveryPending, setRecoveryPending] = useState(false);
+  const recoveryPendingRef = useRef(recoveryPending);
+  useLayoutEffect(() => { recoveryPendingRef.current = recoveryPending; }, [recoveryPending]);
   const [notice, setNotice] = useState('');
   const [moving, setMoving] = useState<readonly MoveSelection[] | null>(null);
   const [selected, setSelected] = useState<readonly ZipSelection[] | null>(null);
@@ -170,14 +174,13 @@ export default function Library() {
     const isCurrent = () => String(requestSequence.current) === request;
     const previousPath = focusPath.current;
     let selectionWaiting = selecting;
-    const subscription = watchDirectoryProgress((event) => {
+    const subscription = selecting ? watchDirectoryProgress((event) => {
       if (!isCurrent()) return;
       if (event.stage === 'select' && selectionWaiting) { beginFolderSelectionMeasurement(); setOptimization({}); }
       if (event.stage === 'read' && event.request === request && event.total !== undefined && event.completed !== undefined) {
         setOptimization({ completed: event.completed, total: event.total });
       }
-    });
-    const delay = setTimeout(() => { if (!selectionWaiting) setOptimization((value) => value ?? {}); }, 250);
+    }) : undefined;
     let selectionCommitted = false;
     try {
       const previousRoot = selecting ? await activeRootId() : null;
@@ -200,7 +203,7 @@ export default function Library() {
       setNotice('');
       if (selecting) setSelected(null);
       const next = await readAndIndex(db, segments, undefined, {
-        useCache: !force, progressId: request, signal: controller.signal, initialListing,
+        useCache: !force, progressId: selecting ? request : undefined, signal: controller.signal, initialListing,
         onListing: (initial) => {
           if (!isCurrent()) return;
           focusPath.current = segments;
@@ -247,7 +250,6 @@ export default function Library() {
         setListing({ status: 'incomplete' });
       }
     } finally {
-      clearTimeout(delay);
       subscription?.remove();
       if (isCurrent()) {
         activeRequest.current = null;
@@ -361,6 +363,9 @@ export default function Library() {
     const current = () => active && !inFlight.current && focusPath.current === opened
       && restorePending.current === restoring;
     const refresh = async () => {
+      const visible = listingRef.current;
+      if (!restoring && visible.status === 'complete' && !recoveryPendingRef.current
+          && await activeRootId() === visible.rootId) return;
       if (restoring) {
         setLoading(true);
         if (restoreAttempt > 0) setSelectionFailed(false);

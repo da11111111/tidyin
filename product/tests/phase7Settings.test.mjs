@@ -15,8 +15,8 @@ test('PIN validation accepts only the provisional numeric range', () => {
 });
 
 test('invalid stored cache preferences return safe defaults', () => {
-  assert.deepEqual(storagePreferences(250, 'high'), { limit: 250, quality: 'high' });
-  assert.deepEqual(storagePreferences(-1, 'invalid'), { limit: 500, quality: 'balanced' });
+  assert.deepEqual(storagePreferences('high'), { quality: 'high' });
+  assert.deepEqual(storagePreferences('invalid'), { quality: 'balanced' });
   assert.equal(formatBytes(1_500_000, 'en'), '1.5 MB');
   assert.throws(() => formatBytes(-1, 'en'), RangeError);
 });

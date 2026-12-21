@@ -20,6 +20,9 @@ final class FolderBookmark {
 
     // The retained picker scope is owned until the selection changes or this instance is released.
     private var sessionSelection: Selection?
+    // Keep a resolved bookmark URL without retaining an active scope. Each
+    // operation still acquires and checks its own security scope.
+    private var restoredSelection: Selection?
 
     deinit { sessionSelection?.root.stopAccessingSecurityScopedResource() }
 
@@ -31,6 +34,7 @@ final class FolderBookmark {
 
     private func currentSelection() throws -> Selection? {
         if let sessionSelection { return sessionSelection }
+        if let restoredSelection { return restoredSelection }
 #if targetEnvironment(simulator)
         if let value = ProcessInfo.processInfo.environment["TIDYIN_SIMULATOR_FIXTURE"],
            let fixture = UUID(uuidString: value) {
@@ -117,7 +121,9 @@ final class FolderBookmark {
         var stale = false
         let root = try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
         guard !stale else { throw FolderError.requiresAccess }
-        return Selection(root: root, id: scopeIdentifier(bookmark), securityScoped: true)
+        let selection = Selection(root: root, id: scopeIdentifier(bookmark), securityScoped: true)
+        restoredSelection = selection
+        return selection
     }
 
     private func storage() throws -> URL {
@@ -146,6 +152,7 @@ final class FolderBookmark {
     }
 
     private func releaseSession() {
+        restoredSelection = nil
         if let sessionSelection {
             sessionSelection.root.stopAccessingSecurityScopedResource()
             self.sessionSelection = nil
@@ -306,6 +313,7 @@ final class FolderBookmark {
         guard let selection = try diagnosticStep("resolve", { try currentSelection() }) else { return ["status": "unselected"] }
         let root = selection.root
         guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
+            releaseSession()
             throw DiagnosticFailure(stage: "access", cause: FolderError.requiresAccess)
         }
         defer { if selection.securityScoped { root.stopAccessingSecurityScopedResource() } }
@@ -430,6 +438,7 @@ final class FolderBookmark {
         guard let selection = try currentSelection(), selection.id == scope else { throw FolderError.requiresAccess }
         let root = selection.root
         guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
+            releaseSession()
             throw FolderError.requiresAccess
         }
         defer { if selection.securityScoped { root.stopAccessingSecurityScopedResource() } }
@@ -441,7 +450,7 @@ final class FolderBookmark {
         defer { lock.unlock() }
         guard let selection = try currentSelection() else { return nil }
         if selection.securityScoped {
-            guard selection.root.startAccessingSecurityScopedResource() else { return nil }
+            guard selection.root.startAccessingSecurityScopedResource() else { releaseSession(); return nil }
             selection.root.stopAccessingSecurityScopedResource()
         }
         return selection.id
@@ -482,6 +491,7 @@ final class FolderBookmark {
         guard let selection = try currentSelection(), selection.id == scope else { throw FolderError.requiresAccess }
         let root = selection.root
         guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
+            releaseSession()
             throw FolderError.requiresAccess
         }
         do {

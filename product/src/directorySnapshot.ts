@@ -2,6 +2,8 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { DirectoryListing } from './rootFiles';
 import type { ScannedEntry } from './scanPlan';
+import { clearPartialDirectories } from './partialDirectoryCache.ts';
+import { clearPreviewCache } from './previewCache.ts';
 import { isReservedTrashPath } from './trashPaths.ts';
 
 type Snapshot = { parent_id: string | null; label: string; directory_label: string | null; identity: string | null };
@@ -38,6 +40,8 @@ export async function readDirectorySnapshot(
 export async function invalidateDirectorySnapshots(
   db: Pick<SQLiteDatabase, 'runAsync'>, rootId: string, path?: readonly string[],
 ) {
+  clearPartialDirectories(rootId);
+  clearPreviewCache();
   if (!path?.length) {
     await db.runAsync('DELETE FROM directory_snapshots WHERE root_id = ?;', rootId);
     return;
@@ -57,6 +61,8 @@ export async function readFreshDirectory(
   read: () => Promise<DirectoryListing>,
 ): Promise<DirectoryListing> {
   const invalidate = async () => {
+    clearPartialDirectories(root ?? undefined);
+    clearPreviewCache();
     if (root) await db.runAsync('DELETE FROM directory_snapshots WHERE root_id = ? AND path = ?;', root, path.join('/'));
   };
   let listing: DirectoryListing;

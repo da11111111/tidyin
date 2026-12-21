@@ -1,6 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { applyDirectoryScanInTransaction } from './directoryIndex.ts';
+import { clearPreviewCache } from './previewCache.ts';
+import { clearPartialDirectories } from './partialDirectoryCache.ts';
 import type { ScannedEntry } from './scanPlan.ts';
 
 class DeferredDirectoryRegistration extends Error {}
@@ -59,6 +61,8 @@ export async function recordDirectoryListing(
       // Throw inside the transaction so a cancelled scan cannot commit.
       if (signal?.aborted) throw new Error('Directory refresh cancelled');
     });
+    clearPartialDirectories(listing.rootId);
+    clearPreviewCache();
     return true;
   } catch (error) {
     if (error instanceof DeferredDirectoryRegistration) return false;

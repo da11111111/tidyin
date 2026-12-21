@@ -2,11 +2,12 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { readPublicDirectory } from './archiveDisposal';
 import { measurePerformance, reportException } from './diagnostics';
-import { invalidateDirectorySnapshots, readDirectorySnapshot, readFreshDirectory } from './directorySnapshot';
+import { readDirectorySnapshot, readFreshDirectory } from './directorySnapshot';
 import { reconcileImports } from './importFiles';
+import { clearPartialDirectories, readPartialDirectory, rememberPartialDirectory } from './partialDirectoryCache';
 import { addIndexedDates, checkInterruptedMoves, indexListing } from './libraryIndex';
 import { reconcileTrashRestores } from './trash';
-import { activeRootId, validateDirectory, type DirectoryListing } from './rootFiles';
+import { activeRootId, type DirectoryListing } from './rootFiles';
 
 type RefreshOptions = {
   useCache?: boolean; progressId?: string; signal?: AbortSignal;
@@ -32,6 +33,17 @@ function requireActive(signal?: AbortSignal) {
   if (signal?.aborted) throw new Error('Directory refresh cancelled');
 }
 
+// One local query avoids three recovery passes on every directory visit.
+// Include every state examined by the corresponding recovery routines.
+async function hasPendingRecovery(db: SQLiteDatabase, root: string) {
+  return !!await db.getFirstAsync(`SELECT 1 FROM operations op JOIN operation_items item ON item.operation_id = op.id
+    WHERE op.root_id = ? AND (
+      (op.kind IN ('import', 'create_zip', 'extract_zip', 'extract_rar') AND item.state IN ('publishing', 'needs_recovery') AND item.expected_fingerprint IS NOT NULL)
+      OR (op.kind IN ('move', 'archive_retire', 'trash') AND item.state IN ('running', 'destination_verified', 'source_removed', 'needs_recovery'))
+      OR (op.kind = 'trash_restore' AND item.state IN ('planned', 'running', 'destination_verified', 'source_removed', 'needs_recovery'))
+    ) LIMIT 1;`, root);
+}
+
 async function performReadAndIndex(
   db: SQLiteDatabase, path: readonly string[], expectedRoot: string | undefined, options: RefreshOptions,
 ) {
@@ -45,13 +57,18 @@ async function performReadAndIndex(
   if (options.useCache) {
     if (root && (!expectedRoot || root === expectedRoot)) {
       saved = await measurePerformance('cacheLookup', () => readDirectorySnapshot(db, root, path));
-      if (saved && !await validateDirectory(root, path, saved.identity)) {
-        await invalidateDirectorySnapshots(db, root, path);
-        saved = null;
-      }
       cached = !!saved;
+      if (!saved) {
+        const partial = readPartialDirectory(root, path);
+        if (partial) {
+          requireActive(signal);
+          if (await activeRootId() !== root) return { listing: { status: 'needs_access' as const }, indexed: false, recoveryPending: false, cached: false };
+          options.onListing?.(partial);
+          return { listing: partial, indexed: false, recoveryPending: false, cached: true };
+        }
+      }
     }
-  }
+  } else if (root) clearPartialDirectories(root);
   const initial = !path.length && options.initialListing?.partial && options.initialListing.rootId === root
     ? options.initialListing : undefined;
   let listing = saved?.listing ?? initial ?? await fresh();
@@ -66,7 +83,15 @@ async function performReadAndIndex(
   // A partial provider response cannot establish that missing indexed items were deleted.
   if (listing.status === 'complete') options.onListing?.(listing);
   if (listing.status === 'complete' && listing.partial) {
+    rememberPartialDirectory(listing.rootId, path, listing);
     return { listing, indexed: false, recoveryPending: false, cached: false };
+  }
+  // Cached rows are for display. Actual file operations still verify scope,
+  // identity and boundaries immediately before touching the source.
+  if (cached && listing.status === 'complete' && !await hasPendingRecovery(db, listing.rootId)) {
+    requireActive(signal);
+    if (await activeRootId() !== listing.rootId) return { listing: { status: 'needs_access' as const }, indexed: false, recoveryPending: false, cached: false };
+    return { listing, indexed: true, recoveryPending: false, cached: true };
   }
   const recoveryPending = await measurePerformance('dbRecovery', async () => {
   let importRecoveryPending = false;

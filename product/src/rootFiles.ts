@@ -4,6 +4,8 @@ import { createRootProbe, type ProbeCheck, type ProbeRow } from './rootProbe.ts'
 
 import type { ScannedEntry } from './scanPlan';
 import type { FileObservation } from './moveRecovery';
+import { clearPreviewCache } from './previewCache';
+import { clearPartialDirectories } from './partialDirectoryCache';
 import type { StageFailure } from './operationFailures';
 
 export type DirectoryListing =
@@ -15,6 +17,7 @@ type RootFilesModule = {
   backupPolicy: () => Promise<'eligible' | 'excluded' | 'unknown'>;
   storageStats: () => Promise<{ total: number; free: number; cache: number } | null>;
   configureThumbnailCache: (limit: number, quality: string) => Promise<boolean>;
+  configureThumbnailQuality?: (quality: string) => Promise<boolean>;
   clearThumbnailCache: () => Promise<boolean>;
   clearDiagnostics: () => Promise<boolean>;
   exportDiagnostics: () => Promise<'shared' | 'empty' | 'cancelled' | 'failed'>;
@@ -49,6 +52,8 @@ type RootFilesModule = {
   activeRootId: () => Promise<string | null>;
   validateDirectory?: (rootId: string, segments: readonly string[], identity: string | null) => Promise<boolean>;
   thumbnail: (rootId: string, path: string, identity: string, video: boolean, timeMs: number) => Promise<string | null>;
+  thumbnailWithRevision?: (rootId: string, path: string, identity: string, video: boolean, timeMs: number,
+    revision: { modifiedAt: number; sizeBytes: number }) => Promise<string | null>;
   coverImage: (rootId: string, path: string, identity: string, video: boolean, timeMs: number) => Promise<string | null>;
   observeFile: (rootId: string, path: string) => Promise<FileObservation>;
   moveExclusive: (rootId: string, source: string, destination: string, fingerprint: string) => Promise<void>;
@@ -79,17 +84,26 @@ export function exportDiagnostics() {
 }
 export function storageStats() { return rootFiles?.storageStats() ?? Promise.resolve(null); }
 export function backupPolicy() { return rootFiles?.backupPolicy() ?? Promise.resolve('unknown' as const); }
-export function configureThumbnailCache(limit: number, quality: string) {
-  return rootFiles?.configureThumbnailCache(limit, quality) ?? Promise.resolve(false);
+export async function configureThumbnailQuality(quality: string) {
+  // Older installed builds only support the legacy limit API.
+  const result = await (rootFiles?.configureThumbnailQuality?.(quality)
+    ?? rootFiles?.configureThumbnailCache(1_000_000_000, quality) ?? Promise.resolve(false));
+  if (result) clearPreviewCache();
+  return result;
 }
-export function clearThumbnailCache() { return rootFiles?.clearThumbnailCache() ?? Promise.resolve(false); }
+export async function clearThumbnailCache() {
+  const result = await (rootFiles?.clearThumbnailCache() ?? Promise.resolve(false));
+  clearPreviewCache();
+  return result;
+}
 
 export function trashUptimeMs() { return rootFiles?.trashUptimeMs?.() ?? null; }
 export function verifyTrashContents(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
   return rootFiles?.verifyTrashContents?.(rootId, path, owner, manifest) ?? Promise.resolve(false);
 }
-export function purgeTrash(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
-  return rootFiles?.purgeTrash?.(rootId, path, owner, manifest) ?? Promise.resolve('unchanged' as const);
+export async function purgeTrash(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
+  try { return await (rootFiles?.purgeTrash?.(rootId, path, owner, manifest) ?? Promise.resolve('unchanged' as const)); }
+  finally { clearPartialDirectories(rootId); clearPreviewCache(); }
 }
 
 export type PickedFile = { id: string; name: string };
@@ -162,7 +176,11 @@ export function descendantAccessibilityLabel(language: string) {
   return rootFiles?.descendantAccessibilityLabel?.(language);
 }
 
-export function getThumbnail(rootId: string, path: string, identity: string, video: boolean, timeMs = 0) {
+export function getThumbnail(rootId: string, path: string, identity: string, video: boolean, timeMs = 0,
+  modifiedAt?: number | null, sizeBytes?: number | null) {
+  if (rootFiles?.thumbnailWithRevision && modifiedAt != null && sizeBytes != null) {
+    return rootFiles.thumbnailWithRevision(rootId, path, identity, video, timeMs, { modifiedAt, sizeBytes });
+  }
   return rootFiles?.thumbnail?.(rootId, path, identity, video, timeMs) ?? Promise.resolve(null);
 }
 
@@ -170,8 +188,10 @@ export function getCoverImage(rootId: string, path: string, identity: string, vi
   return rootFiles?.coverImage(rootId, path, identity, video, timeMs) ?? Promise.resolve(null);
 }
 
-export function selectRoot(): Promise<boolean> {
-  return rootFiles?.selectRoot() ?? Promise.resolve(false);
+export async function selectRoot(): Promise<boolean> {
+  const selected = await (rootFiles?.selectRoot() ?? Promise.resolve(false));
+  if (selected) { clearPartialDirectories(); clearPreviewCache(); }
+  return selected;
 }
 
 export async function readDirectory(segments: readonly string[], request?: string): Promise<DirectoryListing> {
@@ -188,8 +208,10 @@ export async function readDirectory(segments: readonly string[], request?: strin
   return listing;
 }
 
-export function activeRootId(): Promise<string | null> {
-  return rootFiles?.activeRootId() ?? Promise.resolve(null);
+export async function activeRootId(): Promise<string | null> {
+  const root = await (rootFiles?.activeRootId() ?? Promise.resolve(null));
+  if (!root) { clearPartialDirectories(); clearPreviewCache(); }
+  return root;
 }
 
 export function validateDirectory(rootId: string, segments: readonly string[], identity: string | null): Promise<boolean> {
@@ -202,7 +224,8 @@ export function observeFile(rootId: string, path: string): Promise<FileObservati
 
 export async function moveExclusive(rootId: string, address: { source: string; destination: string; fingerprint: string }) {
   if (!rootFiles) throw new Error('The native file module is unavailable');
-  await rootFiles.moveExclusive(rootId, address.source, address.destination, address.fingerprint);
+  try { await rootFiles.moveExclusive(rootId, address.source, address.destination, address.fingerprint); }
+  finally { clearPartialDirectories(rootId); clearPreviewCache(); }
 }
 
 export async function createFolder(rootId: string, path: string): Promise<void> {

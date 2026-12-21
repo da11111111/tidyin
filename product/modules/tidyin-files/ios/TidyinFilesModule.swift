@@ -15,6 +15,44 @@ public final class TidyinFilesModule: Module {
     }
     private let thumbnailStore = ThumbnailStore()
     private let thumbnailQueue = DispatchQueue(label: "tidyin.thumbnails", qos: .utility)
+    private var thumbnailScope: String?
+    private func invalidateThumbnails(scope: String? = nil, path: String = "") {
+        thumbnailQueue.async { [self] in thumbnailStore.invalidate(scope: scope, path: path) }
+    }
+    private func invalidateUnavailableThumbnailScope() {
+        thumbnailQueue.async { [self] in
+            if let thumbnailScope { thumbnailStore.invalidate(scope: thumbnailScope) }
+            thumbnailScope = nil
+        }
+    }
+    private func thumbnail(scope: String, path: String, identity: String, video: Bool, timeMs: Double,
+                           revision: [String: Double]?) -> String? {
+        func cacheKey(_ modified: Double, _ size: Double) -> String {
+            [scope, path, identity, String(video), String(timeMs), String(modified), String(size)]
+                .map { "\($0.utf8.count):\($0)" }.joined()
+        }
+        guard !identity.isEmpty, (try? RelativeFileAddress(path)) != nil else { return nil }
+        guard let active = try? bookmark.activeRootID() else {
+            thumbnailStore.invalidate(scope: scope)
+            if thumbnailScope == scope { thumbnailScope = nil }
+            return nil
+        }
+        guard active == scope else { return nil }
+        thumbnailScope = scope
+        // A display cache hit needs no remote file access. A miss still
+        // obtains and verifies the actual source before generating anything.
+        if let modified = revision?["modifiedAt"], let size = revision?["sizeBytes"] {
+            do {
+                if let hit = try thumbnailStore.cachedThumbnail(scope: scope, path: path, key: cacheKey(modified, size)) { return hit.absoluteString }
+            } catch { tidyinDiagnostic("thumbnail", "cacheLookup", error) }
+        }
+        guard let lease = mediaLease(scope: scope, path: path, identity: identity, operation: "thumbnail") else { return nil }
+        let actual = try? lease.url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        let modified = (actual?.contentModificationDate?.timeIntervalSince1970).map { ($0 * 1000).rounded() } ?? -1
+        let key = cacheKey(modified, Double(actual?.fileSize ?? -1))
+        do { return try thumbnailStore.thumbnail(lease: lease, scope: scope, path: path, key: key, video: video, timeMs: timeMs)?.absoluteString }
+        catch { tidyinDiagnostic("thumbnail", "generate", error); return nil }
+    }
     let importSources = SelectedImportFiles()
     private let importQueue = DispatchQueue(label: "tidyin.import", qos: .userInitiated)
     let archiveLock = NSLock()
@@ -184,10 +222,12 @@ public final class TidyinFilesModule: Module {
             }
         }
         AsyncFunction("purgeTrash") { (scope: String, path: String, owner: String, manifest: [String: String]) -> String in
+            defer { self.invalidateThumbnails(scope: scope, path: path) }
             do {
-                return try self.bookmark.withSelectedRoot(matching: scope) { root in
+                let result = try self.bookmark.withSelectedRoot(matching: scope) { root in
                     try TrashPurge.remove(root: root, address: RelativeFileAddress(path), ownedIdentity: owner, manifest: manifest).rawValue
                 }
+                return result
             } catch {
                 tidyinDiagnostic("purgeTrash", "access", error)
                 return "pending"
@@ -451,8 +491,13 @@ public final class TidyinFilesModule: Module {
         }
 
         AsyncFunction("activeRootId") { () -> String? in
-            do { return try self.bookmark.activeRootID() }
-            catch { tidyinDiagnostic("activeRootId", "read", error); return nil }
+            do {
+                let root = try self.bookmark.activeRootID()
+                if let root {
+                    self.thumbnailQueue.async { [self] in self.thumbnailScope = root }
+                } else { self.invalidateUnavailableThumbnailScope() }
+                return root
+            } catch { self.invalidateUnavailableThumbnailScope(); tidyinDiagnostic("activeRootId", "read", error); return nil }
         }
 
         AsyncFunction("validateDirectory") { (scope: String, segments: [String], identity: String?) -> Bool in
@@ -514,7 +559,12 @@ public final class TidyinFilesModule: Module {
         }.runOnQueue(thumbnailQueue)
 
         AsyncFunction("configureThumbnailCache") { (limit: Int, quality: String) -> Bool in
-            do { return try self.thumbnailStore.configure(limitBytes: limit, qualityName: quality) }
+            do { return try self.thumbnailStore.configure(qualityName: quality) }
+            catch { tidyinDiagnostic("thumbnailCache", "configure", error); return false }
+        }.runOnQueue(thumbnailQueue)
+
+        AsyncFunction("configureThumbnailQuality") { (quality: String) -> Bool in
+            do { return try self.thumbnailStore.configure(qualityName: quality) }
             catch { tidyinDiagnostic("thumbnailCache", "configure", error); return false }
         }.runOnQueue(thumbnailQueue)
 
@@ -524,12 +574,12 @@ public final class TidyinFilesModule: Module {
         }.runOnQueue(thumbnailQueue)
 
         AsyncFunction("thumbnail") { (scope: String, path: String, identity: String, video: Bool, timeMs: Double) -> String? in
-            guard !identity.isEmpty,
-                  let lease = self.mediaLease(scope: scope, path: path, identity: identity, operation: "thumbnail") else { return nil }
-            let revision = try? lease.url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-            let key = "\(scope)|\(path)|\(identity)|\(video)|\(timeMs)|\(revision?.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0)|\(revision?.fileSize ?? -1)"
-            do { return try self.thumbnailStore.thumbnail(lease: lease, key: key, video: video, timeMs: timeMs)?.absoluteString }
-            catch { tidyinDiagnostic("thumbnail", "generate", error); return nil }
+            self.thumbnail(scope: scope, path: path, identity: identity, video: video, timeMs: timeMs, revision: nil)
+        }.runOnQueue(thumbnailQueue)
+
+        AsyncFunction("thumbnailWithRevision") { (scope: String, path: String, identity: String, video: Bool,
+                                                 timeMs: Double, revision: [String: Double]) -> String? in
+            self.thumbnail(scope: scope, path: path, identity: identity, video: video, timeMs: timeMs, revision: revision)
         }.runOnQueue(thumbnailQueue)
 
         AsyncFunction("coverImage") { (scope: String, path: String, identity: String, video: Bool, timeMs: Double) -> String? in
@@ -556,6 +606,8 @@ public final class TidyinFilesModule: Module {
             try self.bookmark.withSelectedRoot(matching: scope) {
                 try ExclusiveMove.move(root: $0, source: from, destination: to, expected: expected)
             }
+            self.invalidateThumbnails(scope: scope, path: source)
+            self.invalidateThumbnails(scope: scope, path: destination)
             } catch {
                 tidyinDiagnostic("moveExclusive", "execute", error)
                 throw error

@@ -43,15 +43,17 @@ export async function readAlbum(
     const parent = folders[index];
     const listing = await read(parent);
     if (signal.aborted || listing.status !== 'complete' || listing.rootId !== rootId) continue;
-    const entries = listing.entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const entries = [...listing.entries].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     if (index === 0) {
-      let photos = 0;
-      let videos = 0;
-      for (const entry of entries) {
-        if (entry.kind === 'photo') photos++;
-        if (entry.kind === 'video') videos++;
+      if (!listing.partial) {
+        let photos = 0;
+        let videos = 0;
+        for (const entry of entries) {
+          if (entry.kind === 'photo') photos++;
+          if (entry.kind === 'video') videos++;
+        }
+        publishCounts(photos, videos);
       }
-      publishCounts(photos, videos);
       if (countsOnly) return undefined;
     }
     const item = chooseDirectCover(entries);
