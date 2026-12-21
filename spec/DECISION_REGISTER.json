@@ -885,6 +885,33 @@
       "git_status": "uncommitted",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-21-SMB-CHILD-BOUNDARY",
+      "decision": "列挙した子の境界拒否は表示・操作・索引から除外する。正常子があれば部分一覧、拒否あり正常子0件なら取得失敗とする。対象と指定パスの検査は維持する。階層数と親接頭成分の不一致は独立分類し、固定分類と件数だけを記録する。",
+      "decision_date": "2026-12-21",
+      "grounds": "SMBの一覧取得で子の境界検査が全一覧を中断した記録を調査し、仕様担当の案を実装担当が技術レビューしてメインが採用しました。",
+      "source": {
+        "system": "Codex specification and implementation review",
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "excerpts": [
+          "境界拒否を許可せず個別除外・部分表示・全失敗時エラー、分類ログはパスなし。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/TRACEABILITY.json",
+        "product/modules/tidyin-files/ios/FolderBookmark.swift",
+        "product/modules/tidyin-files/ios/RootSelectionTrace.swift",
+        "product/tests/nativeBookmarkDiagnostics.test.mjs"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
     }
   ]
 }
