@@ -96,6 +96,13 @@ final class RootSelectionTrace {
         if counts.overflow > 0 { record("childFailureOverflow", value: "count\(counts.overflow)") }
     }
 
+    func recordBoundaryRejections(_ counts: ChildBoundaryRejections) {
+        guard counts.total > 0 else { return }
+        record("childBoundaryDepth", value: "count\(counts.depth)")
+        record("childBoundaryParent", value: "count\(counts.parent)")
+        record("childBoundaryDepthAndParent", value: "count\(counts.depthAndParent)")
+    }
+
     func record(_ stage: String, value: String? = nil, started: TimeInterval? = nil, error: Error? = nil,
                 measurement: DiagnosticMeasurement? = nil) {
         let elapsed = started.map { Int((ProcessInfo.processInfo.systemUptime - $0) * 1000) } ?? 0
