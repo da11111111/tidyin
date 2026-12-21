@@ -3,14 +3,17 @@
   "entries": [
     {
       "test_paths": [
-        "product/tests"
+        "product/tests",
+        "product/tests/nativeBookmarkDiagnostics.test.mjs"
       ],
       "source": "spec/REQUIREMENTS.md",
       "id": "F01",
       "code_paths": [
         "product/app",
         "product/src",
-        "product/modules/tidyin-files/ios"
+        "product/modules/tidyin-files/ios",
+        "product/modules/tidyin-files/ios/FolderBookmark.swift",
+        "product/modules/tidyin-files/ios/RootSelectionTrace.swift"
       ],
       "status": "pending_audit",
       "evidence_paths": [],
@@ -696,14 +699,17 @@
     },
     {
       "test_paths": [
-        "product/tests"
+        "product/tests",
+        "product/tests/nativeBookmarkDiagnostics.test.mjs"
       ],
       "source": "spec/TEST_SPEC.md",
       "id": "T01",
       "code_paths": [
         "product/app",
         "product/src",
-        "product/modules/tidyin-files/ios"
+        "product/modules/tidyin-files/ios",
+        "product/modules/tidyin-files/ios/FolderBookmark.swift",
+        "product/modules/tidyin-files/ios/RootSelectionTrace.swift"
       ],
       "status": "pending_audit",
       "evidence_paths": [],
@@ -1075,14 +1081,17 @@
     },
     {
       "test_paths": [
-        "product/tests"
+        "product/tests",
+        "product/tests/nativeBookmarkDiagnostics.test.mjs"
       ],
       "source": "spec/TEST_SPEC.md",
       "id": "T28",
       "code_paths": [
         "product/app",
         "product/src",
-        "product/modules/tidyin-files/ios"
+        "product/modules/tidyin-files/ios",
+        "product/modules/tidyin-files/ios/FolderBookmark.swift",
+        "product/modules/tidyin-files/ios/RootSelectionTrace.swift"
       ],
       "status": "pending_audit",
       "evidence_paths": [],
