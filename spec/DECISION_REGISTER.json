@@ -2,6 +2,36 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-21-LIBRARY-INTERACTION-AND-SETTINGS",
+      "decision": "F03・F08・F09・F10・F15・F16・F17・F20。600ms静止後の長押し、SMB同一ルートの有効キャッシュ再利用、ごみ箱の一覧グリッドと復元・完全削除、処理後の選択終了、複数選択ZIPの全件処理を定める。解凍検証成功後は管理対象アーカイブを既存ごみ箱へ移し、外部取り込み元と失敗・取消時の原本を保持する。設定の独立したストレージ項目と容量表示を除き、ごみ箱の下にキャッシュ削除を置く。履歴は重複なしの最新30件とする。 設定の広告案内は「1日1回広告が表示されます　ごめんねorz」と表示する。",
+      "decision_date": "2026-12-21",
+      "grounds": "ユーザーの最新の表示・操作・設定要望と、元zipを解凍成功後に削除するという明確化を反映。既存のごみ箱保護を使うこと、フォルダ表紙の形状、ロック画面の視覚構成は実装上の設計判断。広告非表示の未完の指示は保留する。",
+      "source": {
+        "system": "Codex local thread",
+        "thread_id": "01a2980a-15bf-7072-9b51-d6a250b37cd8",
+        "excerpts": [
+          "元zipは解凍に成功した後に削除する"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/DESIGN.md",
+        "spec/DATABASE.md",
+        "spec/TBD.md",
+        "spec/addenda/tidyin_archive_spec.md",
+        "spec/addenda/ui-approved-decisions.md",
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/PHASE7_VALIDATION.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
+    },
+    {
       "id": "DEC-2026-12-21-DISPLAY-NAME-FALLBACK",
       "decision": "F01・T01。iOSの表示名は localizedName → name → lastPathComponent の順に使用する。取得不可・空値では次の候補を使い、表示名の取得値・取得エラー・採用方法の追加ログは不要とする。アクセスURLと実ファイル名を表示目的で変更しない。",
       "decision_date": "2026-12-21",
