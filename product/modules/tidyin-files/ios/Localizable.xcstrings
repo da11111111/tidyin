@@ -1543,15 +1543,33 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "取込済みアーカイブをごみ箱に移しました。"
+            "value": "解凍元のアーカイブをごみ箱に移しました。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Imported archives moved to Trash."
+            "value": "The extracted archive sources were moved to Trash."
           }
         }
+      }
+    },
+    "archiveSourceKept": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "解凍は完了しました。元のアーカイブをごみ箱に移動できませんでした。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Extraction completed. The source archive could not be moved to Trash." } }
+      }
+    },
+    "archiveSourcePartial": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "解凍は完了しました。一部の元アーカイブをごみ箱に移動できませんでした。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Extraction completed. Some source archives could not be moved to Trash." } }
+      }
+    },
+    "archiveSourcePending": {
+      "localizations": {
+        "ja": { "stringUnit": { "state": "translated", "value": "解凍は完了しました。元アーカイブの移動状態を確認してください。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Extraction completed. Check the source archive move status." } }
       }
     },
     "trash": {

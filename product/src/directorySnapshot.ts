@@ -42,6 +42,39 @@ export async function readIndexedDirectory(db: SnapshotDB, rootId: string, path:
   return (await readDirectorySnapshot(db, rootId, path))?.listing ?? { status: 'incomplete' };
 }
 
+/** All indexed active folders must have their own complete, matching marker. */
+export async function hasCompleteDirectorySnapshots(db: Pick<SQLiteDatabase, 'getFirstAsync'>, rootId: string) {
+  const result = await db.getFirstAsync<{ complete: number }>(
+    `SELECT EXISTS(SELECT 1 FROM directory_snapshots WHERE root_id = ? AND path = '' AND parent_id IS NULL)
+       AND NOT EXISTS(SELECT 1 FROM items AS item
+         LEFT JOIN directory_snapshots AS snapshot ON snapshot.root_id = item.root_id
+           AND snapshot.path = item.relative_path AND snapshot.parent_id = item.id
+         WHERE item.root_id = ? AND item.kind = 'folder' AND item.state = 'active'
+           AND (item.provider_id IS NULL OR snapshot.path IS NULL)) AS complete;`, rootId, rootId,
+  );
+  return result?.complete === 1;
+}
+
+export async function readDirectorySnapshotIdentity(
+  db: Pick<SQLiteDatabase, 'getFirstAsync'>, rootId: string, path: readonly string[],
+) {
+  if (isReservedTrashPath(path) || path.some((part) => !part || part === '.' || part === '..' || /[\/\0]/.test(part))) return null;
+  const snapshot = await db.getFirstAsync<{ identity: string | null }>(
+    `SELECT parent.provider_id AS identity FROM directory_snapshots AS snapshot
+     LEFT JOIN items AS parent ON parent.root_id = snapshot.root_id AND parent.id = snapshot.parent_id
+       AND parent.state = 'active' AND parent.kind = 'folder'
+     WHERE snapshot.root_id = ? AND snapshot.path = ?;`, rootId, path.join('/'),
+  );
+  return snapshot && (!path.length || snapshot.identity) ? snapshot : null;
+}
+
+/** Invalidate a changed directory without discarding unrelated subtrees. */
+export async function invalidateDirectoryListing(db: Pick<SQLiteDatabase, 'runAsync'>, rootId: string, path: readonly string[]) {
+  clearPreviewCache();
+  clearPartialDirectories(rootId);
+  await db.runAsync('DELETE FROM directory_snapshots WHERE root_id = ? AND path = ?;', rootId, path.join('/'));
+}
+
 export async function invalidateDirectorySnapshots(
   db: Pick<SQLiteDatabase, 'runAsync'>, rootId: string, path?: readonly string[],
 ) {
@@ -63,7 +96,7 @@ export async function invalidateDirectorySnapshots(
  * Indexed items remain intact until a complete listing is obtained. */
 export async function readFreshDirectory(
   db: Pick<SQLiteDatabase, 'runAsync'>, root: string | null, path: readonly string[],
-  read: () => Promise<DirectoryListing>,
+  read: () => Promise<DirectoryListing>, signal?: AbortSignal,
 ): Promise<DirectoryListing> {
   const invalidate = async () => {
     // A failed child scan cannot invalidate unrelated visited directories or
@@ -73,7 +106,8 @@ export async function readFreshDirectory(
   };
   let listing: DirectoryListing;
   try { listing = await read(); }
-  catch (error) { await invalidate(); throw error; }
+  catch (error) { if (!signal?.aborted) await invalidate(); throw error; }
+  if (signal?.aborted) throw new Error('Directory refresh cancelled');
   if (listing.status !== 'complete' || listing.partial || (root && listing.rootId !== root)) await invalidate();
   if (listing.status === 'complete' && root && listing.rootId !== root) return { status: 'needs_access' };
   return listing;

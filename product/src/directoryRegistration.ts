@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { applyDirectoryScanInTransaction } from './directoryIndex.ts';
 import { invalidateDirectoryPreviews } from './previewCache.ts';
+import { invalidateDirectoryVisits } from './directoryVisitEpoch.ts';
 import { clearPartialDirectories } from './partialDirectoryCache.ts';
 import type { ScannedEntry } from './scanPlan.ts';
 
@@ -62,6 +63,7 @@ export async function recordDirectoryListing(
       if (signal?.aborted) throw new Error('Directory refresh cancelled');
     });
     clearPartialDirectories(listing.rootId);
+    invalidateDirectoryVisits();
     invalidateDirectoryPreviews(listing.rootId, path);
     return true;
   } catch (error) {

@@ -6,12 +6,12 @@ export const playbackDefaults = {
   autoPlay: true, resumePlayback: true, continuousPlayback: false, recordHistory: true,
 };
 
-export const historyLimits = [50, 100, 500, 1000] as const;
+export const historyLimits = [30] as const;
 export type PlaybackSwitch = keyof typeof playbackDefaults;
 export const playbackSwitches = Object.keys(playbackDefaults) as PlaybackSwitch[];
 
 export async function readPlaybackSettings(db: Pick<SQLiteDatabase, 'getFirstAsync'>) {
-  const settings = { ...playbackDefaults, historyLimit: 500 as number };
+  const settings = { ...playbackDefaults, historyLimit: 30 as number };
   await Promise.all(playbackSwitches.map(async (key) => {
     const value = await readSetting(db, key);
     if (typeof value === 'boolean') settings[key] = value;

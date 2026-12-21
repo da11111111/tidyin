@@ -9,7 +9,7 @@ type ZipSelectionPlan =
   | { status: 'ready'; rootId: string; inputs: SelectedInput[] }
   | { status: 'rejected'; reason: 'invalid_selection' | 'conflicting_names' };
 
-export function planZipSelection(items: readonly ZipSelection[]): ZipSelectionPlan {
+export function planZipSelection(items: readonly ZipSelection[], basePath: readonly string[] = []): ZipSelectionPlan {
   if (!items.length) return { status: 'rejected', reason: 'invalid_selection' };
   const rootId = items[0].rootId;
   const unique = new Map<string, ZipSelection>();
@@ -17,6 +17,7 @@ export function planZipSelection(items: readonly ZipSelection[]): ZipSelectionPl
     const path = selectionPath(item);
     const previous = unique.get(path);
     if (!rootId || item.rootId !== rootId || !item.expectedIdentity
+        || !basePath.every(archiveLeafName) || !basePath.every((segment, index) => item.path[index] === segment)
         || !archiveLeafName(item.name) || !item.path.every(archiveLeafName)
         || (item.kind !== 'folder' && item.kind !== 'photo' && item.kind !== 'video')
         || (previous && (previous.expectedIdentity !== item.expectedIdentity || previous.kind !== item.kind))) {
@@ -31,9 +32,8 @@ export function planZipSelection(items: readonly ZipSelection[]): ZipSelectionPl
   const names = new Set<string>();
   const inputs: SelectedInput[] = [];
   for (const [path, item] of stripped) {
-    // Multi-selection keeps the complete relative path to distinguish same-named
-    // selections from different folders. A single folder contributes its contents.
-    const archivePrefix = omitFolder ? [] : [...item.path, item.name];
+    // Preserve paths within the displayed folder for expanded selections.
+    const archivePrefix = omitFolder ? [] : [...item.path.slice(basePath.length), item.name];
     const name = archivePrefix.map((segment) => segment.normalize('NFC').toLowerCase()).join('/');
     if (names.has(name)) return { status: 'rejected', reason: 'conflicting_names' };
     names.add(name);

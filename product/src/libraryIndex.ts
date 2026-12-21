@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { reportException } from './diagnostics.ts';
 
 import { recordDirectoryListing } from './directoryRegistration';
+import { invalidateDirectoryListing } from './directorySnapshot';
 import { buildMoveTargets, type MoveSelection } from './moveSelection';
 import { recordMovePlan } from './operationJournal';
 import { createFolder, moveExclusive, observeFile, trashUptimeMs, type DirectoryListing } from './rootFiles';
@@ -49,6 +50,7 @@ export async function createIndexedFolder(
   if (!validName(name) || isReservedTrashPath([...path, name])) return 'blocked';
   const destination = [...path, name].join('/');
   if ((await observeFile(rootId, destination)).state !== 'absent') return 'blocked';
+  await invalidateDirectoryListing(db, rootId, path);
   const operation = await id(db);
   const item = await id(db);
   const startedAt = Date.now();

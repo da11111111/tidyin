@@ -412,6 +412,31 @@ test('prunes old playback rows without modifying indexed files', async (t) => {
   assert.equal(sqlite.prepare('SELECT count(*) AS total FROM items').get().total, 2);
 });
 
+test('retains 30 recent videos and updates repeated playback without duplicates', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);`);
+  const add = sqlite.prepare(`INSERT INTO items
+    (id, root_id, kind, name, relative_path, added_at, state, scan_generation)
+    VALUES (?, 'root', 'video', ?, ?, 1, 'active', 1)`);
+  for (let index = 0; index < 31; index++) {
+    const name = `video${index}.mov`;
+    add.run(name, name, name);
+    assert.equal(await savePlayback(db, { rootId: 'root', itemId: name, positionMs: 1, durationMs: 100,
+      playedAt: index + 1, completed: false, enabled: true }), true);
+  }
+  assert.equal(await savePlayback(db, { rootId: 'root', itemId: 'video0.mov', positionMs: 5, durationMs: 100,
+    playedAt: 100, completed: false, enabled: true }), true);
+  await limitHistory(db, 30);
+  const history = await getPlaybackHistory(db, 'root', 40);
+  assert.equal(history.length, 30);
+  assert.equal(history[0].id, 'video0.mov');
+  assert.equal(history[0].position_ms, 5);
+  assert.equal(history.some((row) => row.id === 'video1.mov'), false);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM items').get().count, 31);
+});
+
 test('records import staging and evidence before allowing a committed result', async (t) => {
   const { db, sqlite } = openFixture(t);
   await migrate(db);

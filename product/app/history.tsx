@@ -3,19 +3,24 @@ import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ActionButton as Button, ui } from '../src/ui';
 
 import { useLabels } from '../src/labels';
 import { clearPlayback, getPlaybackHistory, type HistoryRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
-import { readPlaybackSettings } from '../src/playbackSettings';
+import { limitHistory, readPlaybackSettings } from '../src/playbackSettings';
+import { LibraryPreview } from '../src/LibraryPreview';
 import { activeRootId } from '../src/rootFiles';
+import { readSetting } from '../src/database';
+import { gridColumns, type GridColumns } from '../src/LibraryGridPopover';
 
-const pageSize = 50;
+const pageSize = 30;
 
 export default function History() {
   const db = useSQLiteContext();
+  const { width } = useWindowDimensions();
+  const [columns, setColumns] = useState<GridColumns>(3);
   const text = useLabels();
   const { colors } = useTheme();
   const [root, setRoot] = useState<string | null>(null);
@@ -28,20 +33,23 @@ export default function History() {
   async function reload(scope: string) {
     const page = await getPlaybackHistory(db, scope, pageSize);
     setRows(page);
-    setMore(page.length === pageSize);
+    setMore(false);
   }
 
   useFocusEffect(useCallback(() => {
     let active = true;
     void (async () => {
+      const savedColumns = await readSetting(db, 'libraryColumns');
       const scope = await activeRootId();
       const { recordHistory } = await readPlaybackSettings(db);
+      await limitHistory(db, 30);
       const page = scope ? await getPlaybackHistory(db, scope, pageSize) : [];
       if (active) {
+        setColumns(gridColumns.find((column) => column === savedColumns) ?? 3);
         setRoot(scope);
         setRecording(recordHistory);
         setRows(page);
-        setMore(page.length === pageSize);
+        setMore(false);
         setNotice('');
       }
     })().catch((error) => { reportException('history', 'load', error);
@@ -78,11 +86,11 @@ export default function History() {
           }) },
         ]);
       }} />}
-      <FlatList data={rows} keyExtractor={({ id }) => id} renderItem={({ item }) => {
+      <FlatList key={columns} numColumns={columns} data={rows} keyExtractor={({ id }) => id} renderItem={({ item }) => {
         const seconds = Math.floor(item.position_ms / 1000);
         const time = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
         return (
-          <View style={[styles.row, { borderBottomColor: colors.border }]}>
+          <View style={[styles.row, { width: (width - 8) / columns }]}>
             <Pressable accessibilityRole="button" style={styles.name} onPress={() => perform(async (scope) => {
               const opened = await openLibraryMedia(db, {
                 rootId: scope, path: item.relative_path, identity: item.provider_id,
@@ -91,6 +99,9 @@ export default function History() {
               if (!opened) setNotice(text.mediaUnavailable);
               else await reload(scope);
             })}>
+              {root && <LibraryPreview rootId={root} address={item.relative_path} item={{
+                name: item.name, kind: 'video', stableIdentity: item.provider_id,
+              }} ratio={columns === 2 ? 1.82 : columns === 3 ? 1.48 : 1} photoLabel={text.photo} videoLabel={text.video} />}
               <Text numberOfLines={1} style={{ color: colors.text }}>{item.display_name || item.name}</Text>
               <Text testID={`history.position.${item.name}`} style={{ color: colors.text }}>{time}</Text>
             </Pressable>
@@ -105,7 +116,7 @@ export default function History() {
       ListFooterComponent={more ? <Button title={text.more} onPress={() => perform(async (scope) => {
         const page = await getPlaybackHistory(db, scope, pageSize, rows.length);
         setRows((current) => [...current, ...page.filter((row) => !current.some((prior) => prior.id === row.id))]);
-        setMore(page.length === pageSize);
+        setMore(false);
       })} /> : undefined}
       />
     </View>
@@ -113,7 +124,7 @@ export default function History() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, padding: 20, gap: 10 },
-  row: { minHeight: 48, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
-  name: { flex: 1, minHeight: 48, justifyContent: 'center' },
+  page: { flex: 1, paddingHorizontal: 4, paddingTop: 8, gap: 10 },
+  row: { padding: 2 },
+  name: { minHeight: 48 },
 });

@@ -6,7 +6,9 @@ import test from 'node:test';
 import { migrate } from '../src/database.ts';
 import { applyDirectoryScan } from '../src/directoryIndex.ts';
 import { recordDirectoryListing } from '../src/directoryRegistration.ts';
-import { readDirectorySnapshot, readFreshDirectory } from '../src/directorySnapshot.ts';
+import { hasCompleteDirectorySnapshots, invalidateDirectoryListing, readDirectorySnapshot, readDirectorySnapshotIdentity, readFreshDirectory } from '../src/directorySnapshot.ts';
+import { directoryVisitEpoch } from '../src/directoryVisitEpoch.ts';
+import { createDirectoryVisitCache } from '../src/directoryVisitCache.ts';
 import { createThumbnailRequests } from '../src/thumbnailRequests.ts';
 import { handoffPartialSelection, takePartialSelection } from '../src/selectionListing.ts';
 
@@ -81,6 +83,32 @@ test('empty snapshots, folder identity, invalidation and root isolation', async 
   sqlite.exec("UPDATE items SET state = 'trashed' WHERE name = 'folder';");
   assert.equal(await readDirectorySnapshot(db, 'root', []), null);
   assert.equal(await readDirectorySnapshot(db, 'root', ['folder']), null);
+});
+
+test('same-root reuse requires every folder marker and mutations invalidate visits without discarding unrelated snapshots', async (t) => {
+  const { db } = fixture(t);
+  await migrate(db);
+  const root = { rootId: 'root', label: 'Fixture', entries: [
+    { name: 'folder', kind: 'folder', stableIdentity: 'folder-id' },
+  ] };
+  assert.equal(await hasCompleteDirectorySnapshots(db, 'root'), false);
+  await recordDirectoryListing(db, root, []);
+  assert.equal(await hasCompleteDirectorySnapshots(db, 'root'), false);
+  await recordDirectoryListing(db, { ...root, entries: [] }, ['folder']);
+  assert.equal(await hasCompleteDirectorySnapshots(db, 'root'), true);
+  assert.equal((await readDirectorySnapshotIdentity(db, 'root', ['folder']))?.identity, 'folder-id');
+  assert.equal(await readDirectorySnapshotIdentity(db, 'other', ['folder']), null);
+  const epoch = directoryVisitEpoch();
+  const visits = createDirectoryVisitCache();
+  visits.remember([], { listing: { status: 'complete', ...root }, indexed: true, recoveryPending: false, cached: true }, epoch);
+  await invalidateDirectoryListing(db, 'root', []);
+  assert.notEqual(directoryVisitEpoch(), epoch);
+  assert.equal(visits.get([], directoryVisitEpoch()), undefined);
+  assert.equal(await hasCompleteDirectorySnapshots(db, 'root'), false);
+  assert.equal(await readDirectorySnapshotIdentity(db, 'root', []), null);
+  assert.equal((await readDirectorySnapshotIdentity(db, 'root', ['folder']))?.identity, 'folder-id');
+  await recordDirectoryListing(db, root, []);
+  assert.equal(await hasCompleteDirectorySnapshots(db, 'root'), true);
 });
 
 test('bulk swaps preserve identities and failed writes roll back markers and rows', async (t) => {

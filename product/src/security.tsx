@@ -1,3 +1,4 @@
+import { SymbolView } from 'expo-symbols';
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Button, Text, TextInput, View } from 'react-native';
 import { useTheme } from 'expo-router/react-navigation';
@@ -79,7 +80,7 @@ export function PinInput({ label, value, onChange }: { label: string; value: str
   const { colors } = useTheme();
   return <TextInput accessibilityLabel={label} placeholder={label} value={value} onChangeText={(input) => onChange(input.replace(/[^0-9]/g, ''))}
     secureTextEntry keyboardType="number-pad" maxLength={12} autoCapitalize="none" autoCorrect={false}
-    style={{ borderWidth: 1, borderColor: colors.border, padding: 12, minHeight: 48, color: colors.text }} />;
+    style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 16, minHeight: 54, color: colors.text, backgroundColor: colors.card, fontSize: 18 }} />;
 }
 export function securityMessage(result: SecurityResult, text: ReturnType<typeof useLabels>) {
   return result === 'invalid' ? text.invalidPin : result === 'cooldown' ? text.pinCooldown
@@ -112,8 +113,14 @@ function LockScreen() {
     setPin('');
     setNotice(securityMessage(result, text));
   }
-  return <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 12, backgroundColor: colors.background }}>
-    <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.security}</Text>
+  return <View style={{ flex: 1, justifyContent: 'center', padding: 28, gap: 18, backgroundColor: colors.background }}>
+    <View style={{ alignItems: 'center', gap: 14, marginBottom: 12 }}>
+      <View style={{ width: 76, height: 76, borderRadius: 24, backgroundColor: colors.card,
+        alignItems: 'center', justifyContent: 'center' }}>
+        <SymbolView name="lock.fill" size={30} tintColor={colors.primary} />
+      </View>
+      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text, textAlign: 'center' }]}>{text.security}</Text>
+    </View>
     {state.recoveryRequired ? <Button title={text.recoverLock} disabled={busy} onPress={() => {
       void run((native) => native.recoverSecurity(text.recoverReason)).then((result) => setNotice(securityMessage(result, text)));
     }} /> : <>

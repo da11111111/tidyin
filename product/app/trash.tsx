@@ -1,23 +1,29 @@
 import { useCallback, useRef, useState } from 'react';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
-import { ActionButton as Button, ui } from '../src/ui';
+import { Alert, FlatList, Text, useWindowDimensions, View } from 'react-native';
+import { ActionButton, ui } from '../src/ui';
 import { ScreenBackButton } from '../src/ScreenBackButton';
 
 import { useLabels } from '../src/labels';
 import { reportException } from '../src/diagnostics.ts';
 import { activeRootId } from '../src/rootFiles';
 import { listTrash, purgeTrashEntry, reconcileTrashRestores, refreshRetentionClock, restoreTrash, type TrashRow } from '../src/trash';
-import { trashRetentionMs } from '../src/trashPlan';
+import { readSetting } from '../src/database';
+import { gridColumns, type GridColumns } from '../src/LibraryGridPopover';
+import { libraryStyles } from '../src/libraryStyles';
+import { TrashGridItem } from '../src/TrashGridItem';
 
 export default function Trash() {
   const db = useSQLiteContext();
   const { colors } = useTheme();
   const text = useLabels();
   const router = useRouter();
+  const focused = useIsFocused();
+  const { width } = useWindowDimensions();
   const acting = useRef(false);
+  const [columns, setColumns] = useState<GridColumns>(3);
   const [rows, setRows] = useState<TrashRow[]>([]);
   const [root, setRoot] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -25,6 +31,12 @@ export default function Trash() {
   useFocusEffect(useCallback(() => {
     let focused = true;
     void (async () => {
+      const savedColumns = await readSetting(db, 'libraryColumns').catch((error) => {
+        reportException('trash', 'readLayout', error);
+        return undefined;
+      });
+      const layout = gridColumns.find((choice) => choice === savedColumns);
+      if (focused && layout) setColumns(layout);
       const scope = await activeRootId();
       if (scope) {
         await reconcileTrashRestores(db, scope);
@@ -86,29 +98,22 @@ export default function Trash() {
   }
 
   return (
-    <View style={[styles.page, { backgroundColor: colors.background }]}>
+    <View style={[libraryStyles.page, { backgroundColor: colors.background, paddingHorizontal: 4 }]}>
       <ScreenBackButton destination="/settings" label={text.settings} testID="trash.back" />
       <Text accessibilityRole="header" testID="screen.trash" style={[ui.heading, { color: colors.text }]}>{text.trash}</Text>
       {!!notice && <Text accessibilityRole="alert" style={{ color: colors.text }}>{notice}</Text>}
-      {rows.length > 0 && <Button title={text.restoreAll} onPress={() => { void restore(rows); }} />}
+      {rows.length > 0 && <ActionButton title={text.restoreAll} onPress={() => { void restore(rows); }} />}
       <FlatList
+        key={columns}
+        testID={`trash.layout.${columns}`}
+        numColumns={columns}
         data={rows}
         keyExtractor={({ id }) => id}
-        renderItem={({ item }) => <View style={styles.row}>
-          <Text testID={`trash.item.${item.name}`} style={{ color: colors.text }}>{item.name}</Text>
-          <Text style={{ color: colors.text }}>{item.original_locator}</Text>
-          <Text style={{ color: colors.text }}>{text.trashDays(Math.max(0, Math.ceil((trashRetentionMs - item.elapsed_ms) / 86_400_000)))}</Text>
-          {item.state === 'held' && <Button title={text.restore} testID={`trash.restore.${item.name}`}
-            onPress={() => { void restore([item]); }} />}
-          <Button title={text.purge} testID={`trash.purge.${item.name}`} color={colors.notification} onPress={() => confirmPurge(item)} />
-        </View>}
+        renderItem={({ item }) => focused && root ? <TrashGridItem item={item} rootId={root} columns={columns}
+          width={width} visible={focused} text={text} onRestore={() => { void restore([item]); }}
+          onPurge={() => confirmPurge(item)} /> : null}
         ListEmptyComponent={<Text style={{ color: colors.text }}>{text.trashEmpty}</Text>}
       />
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, padding: 20, gap: 10 },
-  row: { paddingVertical: 8 },
-});

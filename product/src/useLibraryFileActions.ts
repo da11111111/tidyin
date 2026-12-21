@@ -8,8 +8,7 @@ import { beginWork, endWork, updateWork } from './backgroundWork';
 import { offerAd } from './monetization';
 import { createZipFile, extractRarFiles, extractZipFile, importPickedFile, type ImportedCopy } from './importFiles';
 import { extractionFolderName } from './archiveDestination';
-import { activeImportedArchives, retireArchives } from './archiveDisposal';
-import type { ArchiveSource } from './archiveRetention';
+import { retireAfterVerifiedExtraction } from './archiveExtractionCompletion';
 import { createIndexedFolder, moveIndexedFiles } from './libraryIndex';
 import type { useLabels } from './labels';
 import { canRetryImport, failureMessageKey } from './operationFailures';
@@ -22,6 +21,7 @@ import { planZipSelection, type ZipSelection } from './zipSelection';
 import { planRarGroup } from './rarVolumes';
 import { listTrash, purgeTrashEntry, restoreTrash, trashSelected } from './trash';
 import { planTrashSelection } from './trashPlan';
+import { directoryBackgroundRefresh } from './directoryBackgroundRefresh';
 
 const permanentDeleteSetting = 'permanentDeleteOnDelete';
 
@@ -57,7 +57,6 @@ export function useLibraryFileActions(context: FileActionContext) {
   const missingVolumes = useRef<Iterator<string> | null>(null);
   const [missingNames, setMissingNames] = useState<string[]>([]);
   const [moreMissing, setMoreMissing] = useState(false);
-  const [archiveDisposition, setArchiveDisposition] = useState<{ rootId: string; sources: ArchiveSource[] }>();
   const [trashConfirmationEntries, setTrashConfirmationEntries] = useState<readonly ZipSelection[] | null>(null);
   const [permanentDelete, setPermanentDelete] = useState(false);
   const [deletePreferenceReady, setDeletePreferenceReady] = useState(false);
@@ -93,6 +92,7 @@ export function useLibraryFileActions(context: FileActionContext) {
   }
   async function importFiles(pick: typeof pickImportFiles, retrying = false, fromFiles = false) {
     if (listing.status !== 'complete' || inFlight.current) return;
+    directoryBackgroundRefresh.cancel();
     const rootId = listing.rootId;
     const controller = new AbortController();
     importJob.current = controller;
@@ -101,7 +101,6 @@ export function useLibraryFileActions(context: FileActionContext) {
     setNotice('');
     setRetryImport([]);
     setKeepSource([]);
-    setArchiveDisposition(undefined);
     if (!retrying) releaseImportSources();
     let subscription: ReturnType<typeof watchImportProgress>;
     let success = false;
@@ -194,7 +193,7 @@ export function useLibraryFileActions(context: FileActionContext) {
 
   function requestZip(items = selected) {
     if (!items || inFlight.current) return;
-    const plan = planZipSelection(items);
+    const plan = planZipSelection(items, path);
     if (plan.status !== 'ready') { setNotice(text.archiveFailed); return; }
     Alert.prompt(text.archiveName, undefined, [
       { text: text.cancel, style: 'cancel' },
@@ -211,7 +210,8 @@ export function useLibraryFileActions(context: FileActionContext) {
 
   function requestExtract(item: ScannedEntry | LibraryMatch) {
     const target = selection(item);
-    if (!target || listing.status !== 'complete' || inFlight.current || target.path.join('/') !== path.join('/')) return;
+    if (!target || target.kind !== 'archive' || listing.status !== 'complete' || inFlight.current
+        || target.path.join('/') !== path.join('/')) return;
     if (!/\.zip$/i.test(item.name)) {
       const candidates = new Map(listing.entries.flatMap((entry) => (
         entry.kind === 'archive' && /\.(rar|[r-z]\d{2})$/i.test(entry.name) && entry.stableIdentity
@@ -236,55 +236,32 @@ export function useLibraryFileActions(context: FileActionContext) {
         const folder = extractionFolderName(group.first, 'rar', numbering, listing.entries.map((entry) => entry.name));
         const inputs = group.volumes.flatMap((name) => candidates.get(name) ?? []);
         if (!folder || inputs.length !== group.volumes.length) return 'unavailable';
-        return retainExtractedArchives(target.rootId, folder, inputs, signal, (managed) =>
-          extractRarFiles(db, target.rootId, path, folder, inputs.map((input) =>
-            managed.has(input.path) ? { ...input, retain: 'false' } : input), signal, showMissing));
+        const sources: ZipSelection[] = inputs.map((input, index) => ({
+          rootId: target.rootId, path, name: group.volumes[index], expectedIdentity: input.fingerprint, kind: 'archive',
+        }));
+        return finishExtraction(() => extractRarFiles(db, target.rootId, path, folder,
+          inputs.map((input) => ({ ...input, retain: 'false' })), signal, showMissing), sources, signal);
       });
       return;
     }
     const folder = extractionFolderName(item.name, 'zip', 'standalone', listing.entries.map((entry) => entry.name));
     if (!folder) { setNotice(text.extractFailed); return; }
     const source = selectionPath(target);
-    runArchive('extract', (signal) => retainExtractedArchives(target.rootId, folder,
-      [{ path: source, fingerprint: target.expectedIdentity }], signal, (managed) =>
-        extractZipFile(db, target.rootId, path, folder, source, target.expectedIdentity, signal, !managed.has(source))));
+    runArchive('extract', (signal) => finishExtraction(() =>
+      extractZipFile(db, target.rootId, path, folder, source, target.expectedIdentity, signal, false), [target], signal));
   }
 
-  async function retainExtractedArchives(
-    rootId: string, folder: string, sources: readonly ArchiveSource[], signal: AbortSignal,
-    extract: (managed: ReadonlySet<string>) => ReturnType<typeof createZipFile>,
+  async function finishExtraction(
+    extract: () => ReturnType<typeof createZipFile>, sources: readonly ZipSelection[], signal: AbortSignal,
   ) {
-    const copies = await activeImportedArchives(db, rootId, sources);
-    const result = await extract(new Set(copies.map(({ source }) => source.path)));
-    if (result !== 'committed' || !copies.length) return result;
-    if (signal.aborted) return 'pending' as const;
-    const indexedParent = await readAndIndex(db, path, rootId);
-    if (!indexedParent.indexed) return 'pending' as const;
-    const destination = [...path, folder];
-    const moved = await moveIndexedFiles(db, copies.map(({ selection }) => selection), destination);
-    if (moved.pending || moved.committed !== copies.length) return 'pending' as const;
-    setArchiveDisposition({ rootId, sources: copies.map(({ selection, source }) => ({
-      path: [...destination, selection.name].join('/'), fingerprint: source.fingerprint,
-    })) });
+    const result = await extract();
+    const retirement = await retireAfterVerifiedExtraction(result, signal, () => trashSelected(db, sources),
+      (error) => reportException('archive', 'retireExtractedSources', error));
+    if (retirement === 'committed') setNotice(text.archiveTrashed);
+    else if (retirement === 'partial') setNotice(text.archiveSourcePartial);
+    else if (retirement === 'blocked') setNotice(text.archiveSourceKept);
+    else if (retirement === 'pending') setNotice(text.archiveSourcePending);
     return result;
-  }
-
-  function requestArchiveTrash() {
-    const eligible = archiveDisposition;
-    if (!eligible || listing.status !== 'complete' || listing.rootId !== eligible.rootId || inFlight.current) return;
-    Alert.alert(text.archiveToTrash, text.archiveToTrashExplanation, [
-      { text: text.cancel, style: 'cancel' },
-      { text: text.archiveToTrash, style: 'destructive', onPress: () => {
-        runOperation(async () => {
-          const result = await retireArchives(db, eligible.rootId, eligible.sources);
-          if (result === 'blocked' || result === 'pending') return result;
-          setArchiveDisposition(undefined);
-          if (result === 'partial') return 'partial';
-          setNotice(text.archiveTrashed);
-          return 'handled';
-        });
-      } },
-    ]);
   }
 
   function requestTrash(entries: readonly ZipSelection[]) {
@@ -301,6 +278,7 @@ export function useLibraryFileActions(context: FileActionContext) {
     const entries = trashConfirmationEntries;
     const plan = entries && planTrashSelection(entries);
     if (!entries || !plan || inFlight.current) return;
+    directoryBackgroundRefresh.cancel();
     setTrashConfirmationEntries(null);
     inFlight.current = true;
     setLoading(true);
@@ -408,7 +386,10 @@ export function useLibraryFileActions(context: FileActionContext) {
         });
         const outcome = await work(controller.signal);
         success = outcome === 'committed';
-        if (success) updateWork(backgroundId.current, 100);
+        if (success) {
+          setSelected(null);
+          updateWork(backgroundId.current, 100);
+        }
         if (outcome === 'committed') return 'committed';
         if (outcome === 'pending') return 'pending';
         const reason = failureMessageKey(outcome);
@@ -432,6 +413,7 @@ export function useLibraryFileActions(context: FileActionContext) {
     blockedNotice = text.renameBlocked,
   ) {
     if (inFlight.current) return;
+    directoryBackgroundRefresh.cancel();
     inFlight.current = true;
     setLoading(true);
     setNotice('');
@@ -479,6 +461,7 @@ export function useLibraryFileActions(context: FileActionContext) {
   function toggleSelection(item: ScannedEntry | LibraryMatch) {
     const entry = selection(item);
     if (!entry) return;
+    directoryBackgroundRefresh.cancel();
     const relative = selectionPath(entry);
     setSelected((current) => {
       const list = current ?? [];
@@ -508,10 +491,10 @@ export function useLibraryFileActions(context: FileActionContext) {
     ], 'plain-text', item.name);
   }
 
-  return { importFiles, requestSourceDeletion, requestZip, requestExtract, requestArchiveTrash, requestTrash,
+  return { importFiles, requestSourceDeletion, requestZip, requestExtract, requestTrash,
     trashConfirmationEntries, permanentDelete, deletePreferenceReady, deletePreferenceSaving,
     updatePermanentDelete, cancelTrashConfirmation, confirmTrashConfirmation,
     restoreHere, loadMoreMissing, runChange, toggleSelection, requestFolder, requestRename,
-    importJob, importProgress, zipProgress, archiveJob, missingNames, moreMissing, archiveDisposition,
+    importJob, importProgress, zipProgress, archiveJob, missingNames, moreMissing,
     retryImport, setRetryImport, keepSource, setKeepSource };
 }

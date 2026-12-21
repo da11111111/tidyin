@@ -2,16 +2,19 @@ const { getDefaultConfig } = require('expo/metro-config');
 const { mkdir, writeFile, rename } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
+const { createInteractionReceiver } = require('./scripts/library-interaction-receiver.cjs');
 
 const config = getDefaultConfig(__dirname);
 const enhance = config.server.enhanceMiddleware;
 const directory = join(tmpdir(), 'tidyin-dev-diagnostics');
 const maxBytes = 12_000_000;
 let receiving = false;
+const receiveInteraction = createInteractionReceiver(directory);
 
 config.server.enhanceMiddleware = (middleware, server) => {
   const next = enhance ? enhance(middleware, server) : middleware;
   return (req, res, fallback) => {
+    if (req.url === '/__tidyin/interaction-trace') return receiveInteraction(req, res);
     if (req.url !== '/__tidyin/diagnostics') return next(req, res, fallback);
     if (req.method !== 'POST' || req.headers['content-type'] !== 'application/x-ndjson') {
       res.writeHead(405).end();
