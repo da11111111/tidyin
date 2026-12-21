@@ -864,6 +864,78 @@
       "last_updated": "2026-12-21"
     },
     {
+      "id": "DEC-2026-12-21-FOLDER-PERFORMANCE",
+      "decision": "フェーズ19でフォルダ選択・一覧・索引・プレビューの性能改善を扱う。完全取得済み一覧の再訪時利用と明示更新、権限・対象の確認、最適化中の進捗表示を含む。",
+      "decision_date": "2026-12-21",
+      "grounds": "フォルダ選択の待ち時間と再訪時の重複取得についてのユーザー指示に基づく。技術設計と実機での性能は別途検証する。",
+      "source": {
+        "system": "Codex conversation",
+        "excerpts": [
+          "フェーズ19で",
+          "選択した時一個画面というかモーダルを挟め",
+          "最適化中 その下にパーセンテージとバー"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/DESIGN.md",
+        "spec/DATABASE.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/INDEX.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_and_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
+    },
+    {
+      "id": "DEC-2026-12-21-FOLDER-PERFORMANCE-REUSE",
+      "decision": "フェーズ19の追加改善として通常移動・復帰・グリッド再選択の重複取得を削減する。管理フォルダ選択時の最適化表示、保存済み一覧・サムネイルの再利用、操作直前の安全確認、部分一覧・表紙・件数の維持を行う。子フォルダの事前ロードは保留する。",
+      "decision_date": "2026-12-21",
+      "grounds": "ユーザーが性能改善案1〜13の実施を指示し、子フォルダの事前ロードを保留した。",
+      "source": {
+        "system": "Codex conversation",
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234"
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/DESIGN.md",
+        "spec/DATABASE.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_and_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
+    },
+    {
+      "id": "DEC-2026-12-21-CACHE-CAPACITY-UNLIMITED",
+      "decision": "キャッシュ容量の上限選択と容量による自動削除を廃止し、保存済みキャッシュの実使用容量を表示する。画質設定と手動削除は維持し、容量不足時は新規生成を止めて原本・手動表紙・既存キャッシュを保持する。",
+      "decision_date": "2026-12-21",
+      "grounds": "ユーザーがキャッシュ容量の上限を設けず、実際にキャッシュ済みの容量を表示する方式を指定した。",
+      "source": {
+        "system": "Codex conversation",
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234"
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/DESIGN.md",
+        "spec/TBD.md",
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/TEST_SPEC.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_and_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
+    },
+    {
       "id": "DEC-2026-12-22-SMB-ATTRIBUTE-DIAGNOSTICS",
       "decision": "F01・T01・T28。iOSの対象属性失敗は中止し、子属性の一部失敗のみ該当項目を除外する。子属性全件失敗はエラーとし、部分一覧を完全走査として索引更新しない。URL診断は匿名の固定分類のみとする。",
       "decision_date": "2026-12-22",
@@ -885,6 +957,57 @@
       "git_status": "uncommitted",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-21-COMPREHENSIVE-DIAGNOSTICS",
+      "decision": "F17・T28。全機能の失敗と再試行の原因を共通の診断経路で記録し、取得できる範囲で未処理のJavaScript例外も記録する。個人情報を除外し、保存期間・容量と手動出力を維持する。",
+      "decision_date": "2026-12-21",
+      "grounds": "ユーザーが今回の事象以外も含めたエラー記録と処理の共通化を承認した。",
+      "source": {
+        "system": "Codex conversation",
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "excerpts": [
+          "そもそもエラーを最初から全部ログに出すべきだろ。今回の事象に限らず ハンドリングどうなってんだよ",
+          "はい"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "product/src/diagnostics.ts",
+        "product/src/runtimeDiagnostics.ts",
+        "product/modules/tidyin-files/ios/NativeDiagnostics.swift"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_and_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
+    },
+    {
+      "id": "DEC-2026-12-21-PARTIAL-ITEM-OPERATIONS",
+      "decision": "F01・T33。部分一覧の選択・移動・削除など索引依存操作は、既存active行とルート・親・名前・種別・一意な実体識別情報を読取照合して許可する。照合時に新規登録、既存行更新、欠落判定や完全取得マーカー更新は行わない。表紙は元画像と所属フォルダを検証する既存の専用保存経路、プレイヤーのお気に入りは既存のID照合を維持する。",
+      "decision_date": "2026-12-21",
+      "grounds": "ユーザーが一部の項目を読み込めない問題の解消を依頼した。既存の完全索引保護を維持し、取得済み項目を安全に利用できる設計とする。",
+      "source": {
+        "system": "Codex conversation",
+        "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
+        "excerpts": ["一部の項目を読み込めませんでした これも解決して"]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/DESIGN.md",
+        "spec/DATABASE.md",
+        "spec/TEST_SPEC.md",
+        "product/src",
+        "product/app/index.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_local_and_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-21"
     }
   ]
 }

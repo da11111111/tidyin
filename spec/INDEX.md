@@ -21,11 +21,11 @@
 | [AI_DEVELOPMENT_GOVERNANCE.md](AI_DEVELOPMENT_GOVERNANCE.md) | 開発管理機構の責務、フロー、強制力、リスク | 全工程 |
 | [DECISION_REGISTER.json](DECISION_REGISTER.json) | ユーザー決定の原文・根拠・正式反映先と保存・検証・統合状況 | 全工程 |
 | [REQUIREMENTS.md](REQUIREMENTS.md) | 確定した製品要件 | F01–F20 |
-| [TBD.md](TBD.md) | 未決定の製品判断と必要な技術検証を区別して管理 | V01–V19 |
+| [TBD.md](TBD.md) | 未決定の製品判断と必要な技術検証を区別して管理 | V01–V20 |
 | [DESIGN.md](DESIGN.md) | アプリ構成・技術方針 | F01–F20、V01–V17 |
 | [DATABASE.md](DATABASE.md) | 永続化モデルと整合性 | F03–F18、T03–T28 |
 | [UI_DESIGN.md](UI_DESIGN.md) | 画面・操作仕様 | U01–U16、F10–F19 |
-| [TEST_SPEC.md](TEST_SPEC.md) | 機能・異常系・リリース検証 | T01–T32 |
+| [TEST_SPEC.md](TEST_SPEC.md) | 機能・異常系・リリース検証 | T01–T33 |
 | [ROADMAP.md](ROADMAP.md) | フェーズ順と完了条件 | フェーズ1–10 |
 | [BUILD_PREFLIGHT.md](BUILD_PREFLIGHT.md) | push前検査の範囲と限界 | V14、T30 |
 | [NATIVE_PREFLIGHT.md](NATIVE_PREFLIGHT.md) | Windowsで検出できるネイティブ依存エラー | V14 |
@@ -42,6 +42,7 @@
 | [addenda/tidyin_localization_spec.md](addenda/tidyin_localization_spec.md) | 多言語化の追加仕様 | F17–F19、U13、T22 |
 | [addenda/tidyin_ads_background_spec.md](addenda/tidyin_ads_background_spec.md) | 2026-12-17承認の広告・課金・バックグラウンド仕様 | F06、F08、U16、T24–T27 |
 | [addenda/ui-approved-decisions.md](addenda/ui-approved-decisions.md) | 会話で明示されたUI操作と表示の決定 | F09–F19、U02、U05–U15、T17、T19–T21、T30 |
+| [PHASE19_PERFORMANCE.md](PHASE19_PERFORMANCE.md) | フェーズ19のフォルダ性能改善 | F01、F03、F05、U02、T01、T05、T30 |
 | [reference/MEDIASHELF_SPEC.md](reference/MEDIASHELF_SPEC.md) | 引き継ぎ元の参考情報。tidyin仕様より優先しない | 参考のみ |
 
 ## 読み込み範囲
