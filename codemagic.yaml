@@ -1,0 +1,47 @@
+workflows:
+  tidyin-ios:
+    name: TidyIn iOS Development IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      node: "22.24.0"
+      xcode: "26.6"
+      cocoapods: default
+      vars:
+        TIDYIN_DEVICE_DEV_BUILD: "1"
+        EXPO_NO_TELEMETRY: "1"
+        TIDYIN_ADS_APPROVED: "0"
+        TIDYIN_ADS_TEST: "0"
+    scripts:
+      - name: Install and verify dependencies
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/product"
+          npm ci --no-audit --no-fund
+          npm run check:build
+      - name: Generate the iOS project
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/product"
+          npm exec --offline -- expo prebuild --platform ios --no-install
+          (cd ios && pod install)
+          cd "$CM_BUILD_DIR"
+          python3 .github/scripts/ios-native-preflight.py
+      - name: Compile the unsigned device build
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/product"
+          export SKIP_BUNDLING=1
+          xcodebuild -workspace ios/tidyin.xcworkspace -scheme tidyin \
+            -configuration Debug -destination 'generic/platform=iOS' \
+            -derivedDataPath "$CM_BUILD_DIR/build/tidyin-product" \
+            -showBuildTimingSummary build CODE_SIGNING_ALLOWED=NO
+      - name: Package the development IPA
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          bash .github/scripts/package-ios-device-ipa.sh \
+            "$CM_BUILD_DIR/build/tidyin-product/Build/Products/Debug-iphoneos/tidyin.app" \
+            "$CM_BUILD_DIR/build/tidyin-device/tidyin-development.ipa"
+    artifacts:
+      - build/tidyin-device/*.ipa
