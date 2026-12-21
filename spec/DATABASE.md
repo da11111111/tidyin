@@ -12,7 +12,7 @@ PK=主キー、FK=外部キー。IDはアプリ生成の安定した文字列。
 | roots | id TEXT PK, locator TEXT, provider TEXT, label TEXT, access_state TEXT, created_at INTEGER, last_scan_at INTEGER NULL | 管理ルート履歴。現在有効なルートは設定で1つ指定。権限トークンはOS安全領域を利用 |
 | items | id TEXT PK, root_id TEXT FK, parent_id TEXT FK NULL, kind TEXT, name TEXT, display_name TEXT NULL, relative_path TEXT, provider_id TEXT NULL, size_bytes INTEGER NULL, modified_at INTEGER NULL, added_at INTEGER, content_hash TEXT NULL, fingerprint TEXT NULL, state TEXT, scan_generation INTEGER | フォルダ・写真・動画・圧縮・その他。kind/stateは列挙値。root_id+relative_pathは有効項目で一意（プロバイダの大文字小文字規則を考慮）。display_name はフォルダの表示専用で、未取得時は name を使う。アクセス・識別・操作には name と relative_path を使用する。 |
 | favorites | item_id TEXT PK FK, created_at INTEGER | 写真・動画・フォルダ |
-| playback_histories | item_id TEXT PK FK, position_ms INTEGER, duration_ms INTEGER NULL, last_played_at INTEGER, completed INTEGER | 0秒も保存。個別・一括消去、上限設定 |
+| playback_histories | item_id TEXT PK FK, position_ms INTEGER, duration_ms INTEGER NULL, last_played_at INTEGER, completed INTEGER | 0秒も保存。同一item_idは1件。最終再生日時の新しい30件を保持し、個別・一括消去と保存無効化に対応 |
 | covers | owner_id TEXT PK FK, source_id TEXT FK NULL, mode TEXT, frame_ms INTEGER NULL, asset_key TEXT NULL, jpeg_base64 TEXT NULL | 手動表紙/動画フレーム。iOSのv4では縮小したJPEGをSQLiteに保存し、再生成キャッシュと分離 |
 | thumbnails | item_id TEXT FK, revision TEXT, variant TEXT, cache_key TEXT, bytes INTEGER, accessed_at INTEGER | PK(item_id,revision,variant)。再生成可能 |
 | trash | id TEXT PK, root_id TEXT FK, item_id TEXT FK, original_locator TEXT, trash_locator TEXT, fingerprint TEXT, deleted_at INTEGER, expires_at INTEGER, state TEXT | expires_at=deleted_at+604800000。退避・復元・期限削除の状態 |
