@@ -10,10 +10,7 @@ final class ProductArchiveUITests: ProductUITestCase {
             ("tidyin-zip.zip", "tidyin-zip"), ("tidyin-rar.rar", "tidyin-rar"),
             ("tidyin-split.part2.rar", "tidyin-split"),
         ] {
-            tap("library.actions.\(filename)", in: app)
-            let extract = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Extract", "解凍")).firstMatch
-            XCTAssertTrue(extract.waitForExistence(timeout: 10))
-            extract.tap()
+            tapContextAction("extract", for: filename, in: app)
             tap("library.folder.\(folder)", in: app)
             waitFor("library.item.\(filename)", in: app)
             if filename.hasSuffix(".zip") { waitFor("library.folder.empty", in: app) }
@@ -27,10 +24,7 @@ final class ProductArchiveUITests: ProductUITestCase {
             parent.tap()
             waitFor("library.actions.\(filename)", in: app)
         }
-        tap("library.actions.tidyin-incomplete.part1.rar", in: app)
-        let extract = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Extract", "解凍")).firstMatch
-        XCTAssertTrue(extract.waitForExistence(timeout: 10))
-        extract.tap()
+        tapContextAction("extract", for: "tidyin-incomplete.part1.rar", in: app)
         waitFor("library.notice", in: app)
         let missing = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "tidyin-incomplete.part2.rar")).firstMatch
         XCTAssertTrue(missing.waitForExistence(timeout: 10))
@@ -41,10 +35,7 @@ final class ProductArchiveUITests: ProductUITestCase {
         let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
-        tap("library.actions.tidyin-archives", in: app)
-        let action = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Compress", "圧縮")).firstMatch
-        XCTAssertTrue(action.waitForExistence(timeout: 10))
-        action.tap()
+        tapContextAction("compress", for: "tidyin-archives", in: app)
         let dialog = app.alerts.firstMatch
         let input = dialog.textFields.firstMatch
         XCTAssertTrue(input.waitForExistence(timeout: 10))
@@ -60,10 +51,7 @@ final class ProductArchiveUITests: ProductUITestCase {
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         tap("library.folder.tidyin-archives", in: app)
-        tap("library.actions.tidyin-invalid.zip", in: app)
-        let extract = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Extract", "解凍")).firstMatch
-        XCTAssertTrue(extract.waitForExistence(timeout: 10))
-        extract.tap()
+        tapContextAction("extract", for: "tidyin-invalid.zip", in: app)
         let notice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@",
                                                           "The archive could not be read", "圧縮ファイルを読み取れません")).firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 20))

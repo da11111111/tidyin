@@ -1,0 +1,80 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+import type { DirectoryListing } from './rootFiles';
+import type { ScannedEntry } from './scanPlan';
+import { clearPartialDirectories } from './partialDirectoryCache.ts';
+import { clearPreviewCache, invalidateDirectoryPreviews } from './previewCache.ts';
+import { isReservedTrashPath } from './trashPaths.ts';
+
+type Snapshot = { parent_id: string | null; label: string; directory_label: string | null; identity: string | null };
+type SnapshotDB = Pick<SQLiteDatabase, 'withExclusiveTransactionAsync'>;
+
+/** Read only completed snapshots. The caller must validate the current root
+ * and access before exposing these rows or permitting any operation. */
+export async function readDirectorySnapshot(
+  db: SnapshotDB, rootId: string, path: readonly string[],
+): Promise<{ listing: Extract<DirectoryListing, { status: 'complete' }>; identity: string | null } | null> {
+  if (isReservedTrashPath(path) || path.some((part) => !part || part === '.' || part === '..' || /[\/\0]/.test(part))) return null;
+  let result: { listing: Extract<DirectoryListing, { status: 'complete' }>; identity: string | null } | null = null;
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    const marker = await tx.getFirstAsync<Snapshot>(
+      `SELECT s.parent_id, s.label, s.directory_label, p.provider_id AS identity
+       FROM directory_snapshots s LEFT JOIN items p ON p.root_id = s.root_id AND p.id = s.parent_id AND p.state = 'active'
+       WHERE s.root_id = ? AND s.path = ?;`,
+      rootId, path.join('/'),
+    );
+    if (!marker) return;
+    const entries = await tx.getAllAsync<ScannedEntry>(
+      `SELECT name, display_name AS displayName, kind, provider_id AS stableIdentity,
+              size_bytes AS sizeBytes, modified_at AS modifiedAt, added_at AS addedAt
+       FROM items WHERE root_id = ? AND parent_id IS ? AND state = 'active';`,
+      rootId, marker.parent_id,
+    );
+    if (path.length && !marker.identity) return;
+    result = { identity: marker.identity, listing: { status: 'complete', rootId, label: marker.label,
+      ...(marker.directory_label ? { directoryLabel: marker.directory_label } : {}), entries } };
+  });
+  return result;
+}
+
+/** Read a completed index without contacting the file provider. */
+export async function readIndexedDirectory(db: SnapshotDB, rootId: string, path: readonly string[]): Promise<DirectoryListing> {
+  return (await readDirectorySnapshot(db, rootId, path))?.listing ?? { status: 'incomplete' };
+}
+
+export async function invalidateDirectorySnapshots(
+  db: Pick<SQLiteDatabase, 'runAsync'>, rootId: string, path?: readonly string[],
+) {
+  clearPartialDirectories(rootId);
+  clearPreviewCache();
+  if (!path?.length) {
+    await db.runAsync('DELETE FROM directory_snapshots WHERE root_id = ?;', rootId);
+    return;
+  }
+  const directory = path.join('/');
+  await db.runAsync(
+    `DELETE FROM directory_snapshots WHERE root_id = ? AND
+       (path = ? OR path = ? OR substr(path, 1, length(?) + 1) = ? || '/');`,
+    rootId, directory, path.slice(0, -1).join('/'), directory, directory,
+  );
+}
+
+/** A failed refresh must not leave a complete marker for the next visit.
+ * Indexed items remain intact until a complete listing is obtained. */
+export async function readFreshDirectory(
+  db: Pick<SQLiteDatabase, 'runAsync'>, root: string | null, path: readonly string[],
+  read: () => Promise<DirectoryListing>,
+): Promise<DirectoryListing> {
+  const invalidate = async () => {
+    // A failed child scan cannot invalidate unrelated visited directories or
+    // their thumbnails. Only invalidate covers affected by this directory.
+    if (root) invalidateDirectoryPreviews(root, path);
+    if (root) await db.runAsync('DELETE FROM directory_snapshots WHERE root_id = ? AND path = ?;', root, path.join('/'));
+  };
+  let listing: DirectoryListing;
+  try { listing = await read(); }
+  catch (error) { await invalidate(); throw error; }
+  if (listing.status !== 'complete' || listing.partial || (root && listing.rootId !== root)) await invalidate();
+  if (listing.status === 'complete' && root && listing.rootId !== root) return { status: 'needs_access' };
+  return listing;
+}

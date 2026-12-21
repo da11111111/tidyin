@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { updateContextMenuOwners } from '../src/contextMenuScrollLock.ts';
+import { lockedScrollCorrection, updateContextMenuOwners } from '../src/contextMenuScrollLock.ts';
 
 const screen = readFileSync(new URL('../app/index.tsx', import.meta.url), 'utf8');
 const entry = readFileSync(new URL('../src/LibraryEntry.tsx', import.meta.url), 'utf8');
@@ -20,11 +20,24 @@ test('scroll remains locked until every open menu releases its own lock', () => 
   assert.equal(empty.size, 0);
 });
 
+test('corrects delayed native momentum without changing the locked offset', () => {
+  assert.equal(lockedScrollCorrection(120, null), null);
+  assert.equal(lockedScrollCorrection(120, 120), null);
+  assert.equal(lockedScrollCorrection(120.4, 120), null);
+  assert.equal(lockedScrollCorrection(145, 120), 120);
+  assert.equal(lockedScrollCorrection(-5, 0), 0);
+});
+
 test('the list stops only while a menu is open and cancels momentum', () => {
   assert.match(screen, /const contextMenuOpen = menuOwners\.size > 0/);
   assert.match(screen, /scrollEnabled=\{!contextMenuOpen\}/);
-  assert.match(screen, /scrollToOffset\(\{ offset: listScrollY\.current, animated: false \}\)/);
+  assert.match(screen, /!contextMenuOpen && !loading && listing\.status === 'complete'/);
+  assert.match(screen, /lockedScrollY\.current = listScrollY\.current \?\? 0/);
+  assert.match(screen, /scrollToOffset\(\{ offset: lockedScrollY\.current, animated: false \}\)/);
+  assert.match(screen, /lockedScrollCorrection\(y, locked\)[\s\S]*?scrollToOffset\(\{ offset: correction, animated: false \}\)/);
+  assert.match(screen, /else if \(next\.size === 0\) lockedScrollY\.current = null/);
   assert.match(entry, /setOwnMenuLock\(true\);[\s\S]*?overlay\.update\(overlayId, \{ interactive: true/);
+  assert.match(entry, /const handleLongPress = \(\) => \{[\s\S]*?setOwnMenuLock\(true\);\s*openContextMenu\(entryRef\.current, true\)/);
   assert.match(entry, /const resetOverlay = useCallback\([\s\S]*?setOwnMenuLock\(false\)/);
   assert.match(entry, /useEffect\(\(\) => \(\) => \{[\s\S]*?setOwnMenuLock\(false\)/);
   assert.match(entry, /previousWindow\.current = \{ width, height: windowHeight \};\s*resetOverlay\(\)/);

@@ -1,6 +1,8 @@
 import { reportException } from '../src/diagnostics.ts';
-import { useRef, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { beginFolderSelectionMeasurement, cancelFolderSelectionMeasurement } from '../src/folderSelectionPerformance';
+import { handoffPartialSelection } from '../src/selectionListing';
+import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { ActionSheetIOS, Alert, ScrollView, StyleSheet, Text } from 'react-native';
 
@@ -10,9 +12,13 @@ import { useLanguage } from '../src/language';
 import { useMonetization } from '../src/monetization';
 import { useLabels } from '../src/labels';
 import { languages } from '../src/localization';
-import { clearDiagnostics, exportDiagnostics, selectRoot } from '../src/rootFiles';
+import { activeRootId, clearDiagnostics, exportDiagnostics, selectRoot, watchDirectoryProgress } from '../src/rootFiles';
+import { invalidateDirectorySnapshots } from '../src/directorySnapshot';
+import { optimizeSelectedDirectory } from '../src/optimizeSelectedDirectory';
+import { FolderOptimizationModal, type OptimizationProgress } from '../src/FolderOptimizationModal';
 import { ActionButton as Button, SettingsGroup, SettingsRow, ui } from '../src/ui';
 import { checkBackup, type BackupCheck } from '../src/backupCheck';
+import { sendDevelopmentDiagnostics } from '../src/sendDevelopmentDiagnostics';
 import { useSQLiteContext } from 'expo-sqlite';
 
 export default function Screen() {
@@ -24,8 +30,18 @@ export default function Screen() {
   const router = useRouter();
   const [logError, setLogError] = useState(false);
   const [logEmpty, setLogEmpty] = useState(false);
+  const [logSent, setLogSent] = useState<'sent' | 'partial' | null>(null);
+  const [logBusy, setLogBusy] = useState(false);
   const [folderError, setFolderError] = useState(false);
+  const [optimization, setOptimization] = useState<OptimizationProgress | null>(null);
+  const [optimizationCancellable, setOptimizationCancellable] = useState(false);
   const selectingFolder = useRef(false);
+  const folderRequest = useRef<AbortController | null>(null);
+  useFocusEffect(useCallback(() => () => {
+    folderRequest.current?.abort();
+    folderRequest.current = null;
+    selectingFolder.current = false;
+  }, []));
   const [backupResult, setBackupResult] = useState<BackupCheck | 'failed'>();
   const [checkingBackup, setCheckingBackup] = useState(false);
   const monetization = useMonetization();
@@ -60,15 +76,57 @@ export default function Screen() {
   async function chooseFolder() {
     if (selectingFolder.current) return;
     selectingFolder.current = true;
+    setOptimizationCancellable(false);
+    const request = new AbortController();
+    folderRequest.current = request;
     setFolderError(false);
+    const progress = watchDirectoryProgress((event) => {
+      if (request.signal.aborted) return;
+      if (event.stage === 'select') { beginFolderSelectionMeasurement(); setOptimization({}); }
+      if (event.stage === 'read' && event.request === 'settings' && event.total !== undefined && event.completed !== undefined) {
+        setOptimization({ completed: event.completed, total: event.total });
+      }
+    });
     try {
-      if (await selectRoot()) router.navigate({ pathname: '/', params: { rootChanged: '1' } });
+      const previous = await activeRootId();
+      if (!await selectRoot()) return;
+      const root = await activeRootId();
+      if (!root) { cancelFolderSelectionMeasurement(); setFolderError(true); return; }
+      if (previous && previous !== root) await invalidateDirectorySnapshots(db, previous);
+      if (request.signal.aborted) return;
+      setOptimizationCancellable(true);
+      setOptimization({});
+      const { root: result, complete } = await optimizeSelectedDirectory(db, root, {
+        progressId: 'settings', signal: request.signal,
+        onProgress: (completed) => { if (!request.signal.aborted) setOptimization({ completed }); },
+      });
+      if (request.signal.aborted) return;
+      if (result.listing.status !== 'complete' || (!result.indexed && !result.listing.partial)) {
+        cancelFolderSelectionMeasurement(); setFolderError(true); return;
+      }
+      handoffPartialSelection(result.listing);
+      router.navigate({ pathname: '/', params: { rootChanged: '1', ...(!complete ? { optimizationIncomplete: '1' } : {}) } });
     } catch (error) {
+      cancelFolderSelectionMeasurement();
+      if (request.signal.aborted) return;
       reportException('settings', 'selectRoot', error);
       setFolderError(true);
     } finally {
-      selectingFolder.current = false;
+      progress?.remove();
+      if (folderRequest.current === request) {
+        folderRequest.current = null;
+        if (!request.signal.aborted) setOptimization(null);
+        selectingFolder.current = false;
+      }
     }
+  }
+
+  function cancelOptimization() {
+    cancelFolderSelectionMeasurement();
+    folderRequest.current?.abort();
+    folderRequest.current = null;
+    selectingFolder.current = false;
+    setOptimization(null);
   }
 
   return (
@@ -76,6 +134,8 @@ export default function Screen() {
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={styles.content}
     >
+      <FolderOptimizationModal progress={optimization} title={text.optimizingFolder} checking={text.checkingFolder}
+        cancelLabel={text.cancel} onCancel={optimizationCancellable ? cancelOptimization : undefined} />
       <Text accessibilityRole="header" testID="screen.settings" style={[ui.heading, { color: colors.text }]}>
         {text.settings}
       </Text>
@@ -108,23 +168,39 @@ export default function Screen() {
       </SettingsGroup>
       {!!purchaseNotice && <Text accessibilityRole="alert" style={{ color: colors.text }}>{purchaseNotice}</Text>}
       <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.log}</Text>
-      <Button title={text.exportLog} onPress={() => {
-        setLogError(false); setLogEmpty(false);
-        void exportDiagnostics().then((status) => {
+        <Button title={text.exportLog} disabled={logBusy} onPress={() => {
+          setLogError(false); setLogEmpty(false); setLogSent(null); setLogBusy(true);
+          void sendDevelopmentDiagnostics().then(async (sent) => {
+            if (sent === 'sent' || sent === 'partial') { setLogSent(sent); return; }
+            if (sent === 'failed') { setLogError(true); return; }
+            if (sent === 'empty') { setLogEmpty(true); return; }
+            const status = await exportDiagnostics();
           if (status === 'failed') setLogError(true);
           if (status === 'empty') setLogEmpty(true);
-        }).catch((error) => { reportException('settings', 'exportLog', error); setLogError(true); });
+          }).catch((error) => { reportException('settings', 'exportLog', error); setLogError(true); })
+            .finally(() => setLogBusy(false));
       }} />
-      <Button title={text.clearLog} onPress={() => Alert.alert(text.clearLog, text.confirmClearLog, [
+        {__DEV__ && <Button title={language === 'ja' ? 'ログファイルを共有' : 'Share log file'} disabled={logBusy} onPress={() => {
+          setLogError(false); setLogEmpty(false); setLogSent(null); setLogBusy(true);
+          void exportDiagnostics().then((status) => {
+            if (status === 'failed') setLogError(true);
+            if (status === 'empty') setLogEmpty(true);
+          }).catch((error) => { reportException('settings', 'shareLog', error); setLogError(true); })
+            .finally(() => setLogBusy(false));
+        }} />}
+        <Button title={text.clearLog} disabled={logBusy} onPress={() => Alert.alert(text.clearLog, text.confirmClearLog, [
         { text: text.cancel, style: 'cancel' },
         { text: text.clearLog, style: 'destructive', onPress: () => {
-          setLogError(false); setLogEmpty(false);
+            setLogError(false); setLogEmpty(false); setLogSent(null);
           void clearDiagnostics().then((ok) => { if (!ok) setLogError(true); })
             .catch((error) => { reportException('settings', 'clearLog', error); setLogError(true); });
         } },
       ])} />
       {logError && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.logError}</Text>}
       {logEmpty && <Text style={{ color: colors.text }}>{text.logEmpty}</Text>}
+        {logSent && <Text accessibilityRole="alert" style={{ color: colors.text }}>{language === 'ja'
+          ? (logSent === 'sent' ? '開発サーバーにログを送信しました。' : '開発サーバーに今回のJavaScriptログを送信しました。')
+          : (logSent === 'sent' ? 'Logs sent to the development server.' : 'JavaScript logs from this session sent to the development server.')}</Text>}
       <Button title={text.checkBackup} disabled={checkingBackup} onPress={() => {
         setCheckingBackup(true); setBackupResult(undefined);
         void checkBackup(db).then(setBackupResult)

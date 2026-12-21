@@ -56,9 +56,9 @@ export async function verifiedTrashOwner(db: SQLiteDatabase, rootId: string, loc
   return evidence.state === 'present' && evidence.fingerprint === folder.identity ? folder.identity : null;
 }
 
-export async function readPublicDirectory(db: SQLiteDatabase, path: readonly string[]) {
+export async function readPublicDirectory(db: SQLiteDatabase, path: readonly string[], request?: string) {
   if (isReservedTrashPath(path)) return { status: 'unavailable' as const };
-  const listing = await readDirectory(path);
+  const listing = await readDirectory(path, request);
   if (listing.status !== 'complete' || path.length) return listing;
   const folder = await ownedFolder(db, listing.rootId);
   return { ...listing, entries: listing.entries.filter((entry) =>

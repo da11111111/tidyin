@@ -3,7 +3,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 
 import { saveSetting } from './database';
 import { reportException } from './diagnostics';
-import { clearThumbnailCache, configureThumbnailCache } from './rootFiles';
+import { clearThumbnailCache, configureThumbnailQuality } from './rootFiles';
 import { defaultStorage, readStoragePreferences, type StoragePreferences } from './storageSettings';
 
 type StorageContextValue = {
@@ -32,7 +32,7 @@ export function StorageProvider({ children }: PropsWithChildren) {
     let active = true;
     void (async () => {
       const next = await readStoragePreferences(db);
-      if (!await configureThumbnailCache(next.limit * 1_000_000, next.quality)) throw new Error('Cache configuration failed');
+      if (!await configureThumbnailQuality(next.quality)) throw new Error('Cache configuration failed');
       if (active) setPreference(next);
     })().catch((error) => {
       reportException('storage', 'initialize', error);
@@ -48,10 +48,9 @@ export function StorageProvider({ children }: PropsWithChildren) {
     setFailed(false);
     let configured = false;
     try {
-      configured = await configureThumbnailCache(next.limit * 1_000_000, next.quality);
+      configured = await configureThumbnailQuality(next.quality);
       if (!configured) throw new Error('Cache configuration failed');
       await db.withExclusiveTransactionAsync(async (tx) => {
-        await saveSetting(tx, 'cacheLimitMb', next.limit);
         await saveSetting(tx, 'cacheQuality', next.quality);
       });
       setPreference(next);
@@ -59,7 +58,7 @@ export function StorageProvider({ children }: PropsWithChildren) {
       reportException('storage', 'save', error);
       if (configured) {
         try {
-          if (!await configureThumbnailCache(preference.limit * 1_000_000, preference.quality)) {
+          if (!await configureThumbnailQuality(preference.quality)) {
             throw new Error('Cache configuration rollback failed');
           }
         } catch (rollbackError) { reportException('storage', 'rollback', rollbackError); }

@@ -52,12 +52,14 @@ final class RootSelectionTrace {
             let error: Error
         }
         var nonASCII = 0
+        var total = 0
         var dotPrefixed = 0
         var knownSystemName = 0
         var groups: [Key: Group] = [:]
         var overflow = 0
 
         mutating func add(_ url: URL, stage: String, error: Error) {
+            total += 1
             let name = url.lastPathComponent
             let known = [".ds_store", "__macosx", "desktop.ini", "thumbs.db", "system volume information", "$recycle.bin"]
             let nonASCII = name.utf8.contains(where: { $0 > 127 })
@@ -80,8 +82,8 @@ final class RootSelectionTrace {
         }
     }
 
-    func recordChildFailures(_ counts: ChildFailureCounts, total: Int) {
-        record("childAttributeFailures", value: "count\(total)")
+    func recordChildFailures(_ counts: ChildFailureCounts, total: Int, label: String = "childAttributeFailures") {
+        record(label, value: "count\(total)")
         guard total > 0 else { return }
         record("isNonASCII", value: "count\(counts.nonASCII)")
         record("isDotPrefixed", value: "count\(counts.dotPrefixed)")
@@ -278,6 +280,32 @@ final class RootSelectionTrace {
         }
     }
 
+    // Verify that a directory can be enumerated without materializing its
+    // entire contents. The error handler also distinguishes an empty folder.
+    func probeList(_ url: URL, stage: String) throws {
+        try measure(stage) {
+            var coordinationError: NSError?
+            var result: Result<Void, Error>?
+            NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { directory in
+                self.inspectName(directory, stage: stage == "directList" ? "coordinated" : "verifiedCoordinated")
+                var enumerationError: Error?
+                let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil,
+                    options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]) { _, error in
+                    enumerationError = error
+                    return false
+                }
+                if let enumerator {
+                    _ = enumerator.nextObject()
+                    if let enumerationError { result = .failure(enumerationError) }
+                    else { result = .success(()) }
+                } else { result = .failure(FolderError.unavailable) }
+            }
+            if let coordinationError { throw DiagnosticFailure(stage: stage + "Coordinate", cause: coordinationError) }
+            guard let result else { throw FolderError.unavailable }
+            try result.get()
+        }
+    }
+
     func verify(_ bookmark: Data) throws {
         let root = try measure("verifyResolve") {
             var stale = false
@@ -293,6 +321,6 @@ final class RootSelectionTrace {
             record("verifyRelease")
         }
         inspectName(root, stage: "restored")
-        try list(root, stage: "verifyList")
+        try probeList(root, stage: "verifyList")
     }
 }

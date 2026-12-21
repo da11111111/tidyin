@@ -1,12 +1,14 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { favoriteIndexedEntry, saveAlbumCover, savePlayback } from './mediaIndex';
+import { persistAlbumCover } from './albumCoverSave';
+import { reportDiagnostic } from './diagnostics';
+import { favoriteIndexedEntry, saveVerifiedAlbumCover, savePlayback } from './mediaIndex';
 import { limitHistory, readPlaybackSettings } from './playbackSettings';
-import { getCoverImage, openScopedMedia } from './rootFiles';
+import { getCoverImage, observeFile, openScopedMedia } from './rootFiles';
 
 export type LibraryMedia = { path: string; identity: string | null; kind: 'photo' | 'video' };
 export type LibraryMediaSource = LibraryMedia & {
-  rootId: string; dismissTitle: string; speedTitle?: string; cancelTitle?: string;
+  rootId: string; rootLabel?: string; dismissTitle: string; speedTitle?: string; cancelTitle?: string;
   coverTitle?: string; favoriteTitle?: string; autoPlay?: boolean; onCoverSaved?: () => void;
   onViewed?: (media: LibraryMedia) => void;
 };
@@ -62,11 +64,18 @@ export async function openLibraryMedia(
     else if (result.action === 'next' && index < playlist.length - 1) index++;
     else {
       if (result.action === 'cover') {
-        if (!current.identity || (current.kind === 'video' && result.positionMs === undefined)) return false;
-        const frame = current.kind === 'video'
+        const { path, identity, kind } = playlist[index];
+        if (!identity || (kind === 'video' && result.positionMs === undefined)) {
+          reportDiagnostic('albumCover', !identity ? 'sourceUnavailable' : 'positionUnavailable');
+          return false;
+        }
+        const frame = kind === 'video'
           ? Math.round(Math.min(result.positionMs ?? 0, Math.max(0, (result.durationMs ?? Infinity) - 1))) : null;
-        const jpeg = await getCoverImage(source.rootId, current.path, current.identity, current.kind === 'video', frame ?? 0);
-        if (!jpeg || !await saveAlbumCover(db, source.rootId, current.path, current.identity, jpeg, frame)) return false;
+        const saved = await persistAlbumCover(
+          () => getCoverImage(source.rootId, path, identity, kind === 'video', frame ?? 0),
+          (jpeg) => saveVerifiedAlbumCover(db, source.rootId, path, identity, kind, jpeg, frame, observeFile, source.rootLabel),
+        );
+        if (saved !== 'saved') return false;
         source.onCoverSaved?.();
       }
       if (result.action === 'favorite' && current.identity) {

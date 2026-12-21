@@ -47,13 +47,6 @@ final class ProductLibraryUITests: ProductUITestCase {
         waitFor("library.layout.\(columns)", in: app)
     }
 
-    private func chooseItemAction(_ name: String, index: Int, in app: XCUIApplication) {
-        tap("library.actions.\(name)", in: app)
-        let action = app.sheets.buttons.element(boundBy: index)
-        XCTAssertTrue(action.waitForExistence(timeout: 10))
-        action.tap()
-    }
-
     func testRenamesAndMovesAGeneratedFileInTheSimulator() {
         let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
@@ -69,7 +62,7 @@ final class ProductLibraryUITests: ProductUITestCase {
         waitFor("library.item.renamed.txt", in: app)
         XCTAssertFalse(element("library.item.tidyin-fixture.txt", in: app).exists)
 
-        chooseItemAction("renamed.txt", index: 1, in: app)
+        tapContextAction("move", for: "renamed.txt", in: app)
         tap("library.folder.tidyin-target", in: app)
         tap("library.move-here", in: app)
         waitFor("library.item.renamed.txt", in: app)
@@ -157,7 +150,7 @@ final class ProductLibraryUITests: ProductUITestCase {
     }
 
     private func renameFixture(in app: XCUIApplication, to newName: String) {
-        chooseItemAction("tidyin-fixture.txt", index: 0, in: app)
+        tapContextAction("rename", for: "tidyin-fixture.txt", in: app)
         let prompt = app.alerts.firstMatch
         let input = prompt.textFields.firstMatch
         XCTAssertTrue(input.waitForExistence(timeout: 10))

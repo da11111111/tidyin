@@ -1,4 +1,10 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { reportDiagnostic } from './diagnostics.ts';
+import type { FileObservation } from './moveRecovery.ts';
+import { observeCoverFolders, registerCoverOwner, type VerifiedCoverFolder } from './coverOwnerIndex.ts';
+import { publishCoverReplacements } from './coverNavigation.ts';
+import { invalidateDirectoryPreviews } from './previewCache.ts';
+import { isReservedTrashPath } from './trashPaths.ts';
 
 type MediaDatabase = Pick<SQLiteDatabase, 'runAsync' | 'getAllAsync' | 'getFirstAsync'>;
 
@@ -57,6 +63,7 @@ export async function favoriteIndexedEntry(
 
 export async function saveAlbumCover(
   db: MediaDatabase, rootId: string, sourcePath: string, identity: string, jpeg: string, frameMs: number | null,
+  ownerIdentity: string | null = null,
 ) {
   const result = await db.runAsync(
     `INSERT INTO covers (owner_id, source_id, mode, frame_ms, jpeg_base64)
@@ -65,11 +72,73 @@ export async function saveAlbumCover(
      WHERE source.root_id = ? AND source.relative_path = ? AND source.provider_id = ?
        AND source.state = 'active' AND source.kind IN ('photo', 'video')
        AND owner.root_id = source.root_id AND owner.kind = 'folder' AND owner.state = 'active'
+       AND (? IS NULL OR owner.provider_id = ?)
      ON CONFLICT(owner_id) DO UPDATE SET source_id = excluded.source_id, mode = 'manual',
        frame_ms = excluded.frame_ms, jpeg_base64 = excluded.jpeg_base64, asset_key = NULL;`,
-    frameMs, jpeg, rootId, sourcePath, identity,
+    frameMs, jpeg, rootId, sourcePath, identity, ownerIdentity, ownerIdentity,
   );
   return result.changes === 1;
+}
+
+/** Save a cover after the native image reader has verified the source identity.
+ * A partial listing may not have indexed this item yet. Add only that verified
+ * item under an existing active parent; never mark the directory complete. */
+export async function saveVerifiedAlbumCover(
+  db: MediaDatabase & Pick<SQLiteDatabase, 'withExclusiveTransactionAsync'>,
+  rootId: string, sourcePath: string, identity: string, kind: 'photo' | 'video', jpeg: string, frameMs: number | null,
+  observeOwner?: (rootId: string, path: string) => Promise<FileObservation>,
+  rootLabel?: string,
+) {
+  const parts = sourcePath.split('/');
+  if (!identity || parts.length < 2 || parts.some((part) => !part || part === '.' || part === '..' || part.includes('\0'))
+      || isReservedTrashPath(parts) || !jpeg) return false;
+  const name = parts[parts.length - 1];
+  const parent = parts.slice(0, -1).join('/');
+  const observed = await observeOwner?.(rootId, parent);
+  const ownerIdentity = observed?.state === 'present' ? observed.fingerprint : null;
+  if (observeOwner && !ownerIdentity?.startsWith('folder:')) {
+    reportDiagnostic('albumCover', 'ownerUnavailable');
+    return false;
+  }
+  let saved = false;
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    await tx.runAsync(
+      `INSERT INTO items (id, root_id, parent_id, kind, name, relative_path, provider_id, added_at, state, scan_generation)
+       SELECT lower(hex(randomblob(16))), root_id, id, ?, ?, ?, ?, ?, 'active', 0 FROM items
+       WHERE root_id = ? AND relative_path = ? AND kind = 'folder' AND state = 'active'
+       AND (? IS NULL OR provider_id = ?)
+       AND NOT EXISTS (SELECT 1 FROM items AS existing WHERE existing.root_id = ? AND existing.state <> 'trashed'
+         AND (existing.relative_path = ? OR existing.provider_id = ?));`,
+      kind, name, sourcePath, identity, Date.now(), rootId, parent, ownerIdentity, ownerIdentity, rootId, sourcePath, identity,
+    );
+    saved = await saveAlbumCover(tx, rootId, sourcePath, identity, jpeg, frameMs, ownerIdentity);
+  });
+  if (saved) {
+    invalidateDirectoryPreviews(rootId, parts.slice(0, -1));
+    return true;
+  }
+  if (!observeOwner) return false;
+
+  // The image was generated from the verified source. When that source cannot
+  // be linked to the index, the JPEG can still belong to the verified album.
+  const folders = await observeCoverFolders(rootId, parts.slice(0, -1), observeOwner);
+  if (!folders || folders.at(-1)?.identity !== ownerIdentity) {
+    reportDiagnostic('albumCover', 'ownerUnavailable');
+    return false;
+  }
+  let ownerReplaced: VerifiedCoverFolder[] = [];
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    const owner = await registerCoverOwner(tx, rootId, folders, rootLabel);
+    await tx.runAsync(
+      `INSERT INTO covers (owner_id, source_id, mode, frame_ms, jpeg_base64) VALUES (?, NULL, 'manual', ?, ?)
+       ON CONFLICT(owner_id) DO UPDATE SET source_id = NULL, mode = 'manual',
+         frame_ms = excluded.frame_ms, jpeg_base64 = excluded.jpeg_base64, asset_key = NULL;`, owner.id, frameMs, jpeg,
+    );
+    ownerReplaced = owner.replaced;
+  });
+  publishCoverReplacements(rootId, ownerReplaced);
+  invalidateDirectoryPreviews(rootId, parts.slice(0, -1));
+  return true;
 }
 
 export async function readAlbumCover(db: MediaDatabase, rootId: string, path: string, identity: string) {

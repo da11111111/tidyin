@@ -23,7 +23,9 @@ enum ZipCreation {
             return next
         }
         let directory = stagedArchive.deletingLastPathComponent()
-        if let free = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
+        if let free = diagnosticOptional("zipCreate", "capacity", {
+            try directory.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+        })?.volumeAvailableCapacity,
            free >= 0, UInt64(free) < bytes { throw Failure.insufficientCapacity }
         guard !FileManager.default.fileExists(atPath: stagedArchive.path) else { throw Failure.destinationExists }
         var processed: UInt64 = 0
@@ -115,7 +117,7 @@ enum ZipCreation {
             let fd = openat(parent, entry.source.name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
             guard fd >= 0 else { throw Failure.inputChanged }
             let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-            defer { try? file.close() }
+            defer { tidyinCleanup("zipCreate", "closeInput") { try file.close() } }
             var info = stat()
             guard fstat(fd, &info) == 0, Int32(info.st_mode) & Int32(S_IFMT) == Int32(S_IFREG),
                   info.st_size >= 0, UInt64(info.st_size) == entry.size,

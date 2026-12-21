@@ -1,5 +1,8 @@
 {
   "ja": {
+    "optimizingFolder": "最適化中",
+    "checkingFolder": "フォルダを確認しています",
+    "cachedFolder": "保存済みの一覧を表示中",
     "importTitle": "インポート",
     "backgroundProcessing": "処理を実行しています",
     "removeAds": "広告を非表示にする",
@@ -200,6 +203,9 @@
     "logError": "ログの操作を完了できませんでした。"
   },
   "en": {
+    "optimizingFolder": "Optimizing",
+    "checkingFolder": "Checking folder",
+    "cachedFolder": "Showing saved listing",
     "importTitle": "Import",
     "backgroundProcessing": "Processing",
     "removeAds": "Remove ads",

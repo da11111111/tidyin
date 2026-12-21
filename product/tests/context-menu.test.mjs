@@ -15,6 +15,12 @@ const shade = source('../src/ContextMenuShade.tsx');
 const host = source('../src/LibraryContextOverlay.tsx');
 const animation = source('../src/contextPreviewAnimation.ts');
 
+test('keeps item labels at the native default size and reserves space for the menu button', () => {
+  assert.match(styles, /itemLabel: \{ fontSize: 14 \}/);
+  assert.match(styles, /gridItemLabel: \{[^}]*paddingRight: 32/);
+  assert.match(entry, /styles\.itemLabel, currentColumns !== 1 && !selected && !moving && styles\.gridItemLabel/);
+});
+
 test('raises only the active preview and its list cell above overlapping labels and actions', () => {
   assert.match(library, /CellRendererComponent=\{LibraryCell\}/);
   assert.match(library, /Math\.floor\(previewIndex \/ currentColumns\)/);
@@ -48,6 +54,22 @@ test('keeps the measured target origin and places the menu inside the overlay', 
   const offset = contextMenuLayout({ x: 32, y: 120, width: 358, height: 60 }, { x: 8, y: 44, width: 390, height: 800 }, 5);
   assert.deepEqual(offset.target, { left: 24, top: 76, width: 358, height: 60 });
   assert.ok(offset.menu.left >= 12 && offset.menu.left + offset.menu.width <= 390 - 12);
+  assert.ok(layout.menu.height > 0 && layout.menu.top + layout.menu.height <= 800 - 12);
+  const constrained = contextMenuLayout({ x: 0, y: 0, width: 100, height: 80 },
+    { x: 0, y: 0, width: 390, height: 200 }, 12);
+  assert.ok(constrained.menu.height <= 200 - 32 && constrained.menu.top + constrained.menu.height <= 200 - 12);
+});
+
+test('places the menu beside the enlarged preview without covering it when space permits', () => {
+  const frame = { x: 0, y: 0, width: 390, height: 800 };
+  for (const y of [50, 600]) {
+    const target = { x: 20, y, width: 100, height: 100 };
+    const placement = contextPreviewPlacement(target, frame);
+    const { menu } = contextMenuLayout(target, frame, 5, placement);
+    const top = target.y + placement.translateY - target.height * (placement.scale - 1) / 2;
+    const bottom = top + target.height * placement.scale;
+    assert.ok(menu.top + menu.height <= top || menu.top >= bottom);
+  }
 });
 
 test('moves previews only far enough to fit all list edges at 170%', () => {
@@ -90,7 +112,11 @@ test('measures the visible list and target in window coordinates and invalidates
 
 test('keeps the filename unscaled and shares one progress value for preview and shade', () => {
   const animated = entry.slice(entry.indexOf('const animatedPreview'), entry.indexOf('const content ='));
-  assert.match(animated, /transform: previewTransform/);
+  assert.match(animated, /opacity: previewActive \? 0 : 1/);
+  assert.match(host, /\{overlay\.preview\}/);
+  assert.match(host, /translateX: overlay\.values\.x/);
+  assert.match(host, /scale: overlay\.values\.scale/);
+  assert.ok(host.indexOf('{overlay.preview}') < host.indexOf('<Animated.ScrollView'));
   assert.match(animated, /\{preview\}/);
   assert.doesNotMatch(animated, /\{label\}/);
   assert.match(animation, /scale: Animated\.add\(1, Animated\.multiply\(progress, scaleDelta\)\)/);

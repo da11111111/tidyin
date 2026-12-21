@@ -25,7 +25,9 @@ enum ZipExtraction {
         }
         // ZIPFoundation's iterator can end early on an encrypted or malformed entry.
         guard UInt64(entries.count) == declared else { throw Failure.invalidArchive }
-        if let available = try? staging.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
+        if let available = diagnosticOptional("zipExtract", "capacity", {
+            try staging.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+        })?.volumeAvailableCapacity,
            available >= 0, UInt64(available) < sizes { throw Failure.insufficientCapacity }
         var extracted: UInt64 = 0
         for entry in entries {
@@ -52,7 +54,7 @@ enum ZipExtraction {
 
     private static func declaredEntries(_ zip: URL) throws -> UInt64 {
         let input = try FileHandle(forReadingFrom: zip)
-        defer { try? input.close() }
+        defer { tidyinCleanup("zipExtract", "closeInput") { try input.close() } }
         let size = try input.seekToEnd()
         let footer = 22
         guard size >= UInt64(footer) else { throw Failure.invalidArchive }

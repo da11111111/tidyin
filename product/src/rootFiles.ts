@@ -1,24 +1,31 @@
 import { requireOptionalNativeModule } from 'expo';
-import { setDiagnosticSink } from './diagnostics.ts';
+import { clearDevelopmentDiagnostics, performanceNow, reportPerformance, setDiagnosticSink, setPerformanceSink } from './diagnostics.ts';
 import { createRootProbe, type ProbeCheck, type ProbeRow } from './rootProbe.ts';
 
 import type { ScannedEntry } from './scanPlan';
 import type { FileObservation } from './moveRecovery';
+import { clearPreviewCache } from './previewCache';
+import { clearPartialDirectories } from './partialDirectoryCache';
 import type { StageFailure } from './operationFailures';
 
 export type DirectoryListing =
   | { status: 'complete'; label: string; directoryLabel?: string; rootId: string; entries: ScannedEntry[];
-      availableBytes?: number; partial?: boolean; skippedCount?: number }
+      availableBytes?: number; partial?: boolean; skippedCount?: number; nativeReadMs?: number }
   | { status: 'unselected' | 'needs_access' | 'missing' | 'incomplete' | 'unavailable' };
 
 type RootFilesModule = {
   backupPolicy: () => Promise<'eligible' | 'excluded' | 'unknown'>;
   storageStats: () => Promise<{ total: number; free: number; cache: number } | null>;
   configureThumbnailCache: (limit: number, quality: string) => Promise<boolean>;
+  configureThumbnailQuality?: (quality: string) => Promise<boolean>;
   clearThumbnailCache: () => Promise<boolean>;
   clearDiagnostics: () => Promise<boolean>;
   exportDiagnostics: () => Promise<'shared' | 'empty' | 'cancelled' | 'failed'>;
+  readDevelopmentDiagnostics?: () => Promise<string>;
   recordDiagnostic?: (operation: string, stage: string, category: string, nativeCode: number | null) => void;
+  recordDiagnosticDetails?: (operation: string, stage: string, category: string, nativeCode: number | null,
+    reason: string, source: string | null, line: number | null) => void;
+  recordPerformance?: (stage: string, elapsedMs: number, count: number, cached: boolean) => void;
   trashUptimeMs: () => number;
   verifyTrashContents: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<boolean>;
   purgeTrash: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<'removed' | 'unchanged' | 'pending'>;
@@ -38,13 +45,18 @@ type RootFilesModule = {
   addListener: {
     (event: 'onImportProgress', listener: (event: ImportProgress) => void): { remove(): void };
     (event: 'onArchiveProgress', listener: (event: ArchiveProgress) => void): { remove(): void };
+    (event: 'onDirectoryProgress', listener: (event: DirectoryProgress) => void): { remove(): void };
   };
   descendantAccessibilityLabel: (language: string) => string | null;
   selectRoot: () => Promise<boolean>;
   probeRoot?: (check: ProbeCheck, attempts: number, intervalMs: number) => Promise<ProbeRow[]>;
   readDirectory: (segments: readonly string[]) => Promise<DirectoryListing>;
+  readDirectoryWithProgress?: (segments: readonly string[], request: string) => Promise<DirectoryListing>;
   activeRootId: () => Promise<string | null>;
+  validateDirectory?: (rootId: string, segments: readonly string[], identity: string | null) => Promise<boolean>;
   thumbnail: (rootId: string, path: string, identity: string, video: boolean, timeMs: number) => Promise<string | null>;
+  thumbnailWithRevision?: (rootId: string, path: string, identity: string, video: boolean, timeMs: number,
+    revision: { modifiedAt: number; sizeBytes: number }) => Promise<string | null>;
   coverImage: (rootId: string, path: string, identity: string, video: boolean, timeMs: number) => Promise<string | null>;
   observeFile: (rootId: string, path: string) => Promise<FileObservation>;
   moveExclusive: (rootId: string, source: string, destination: string, fingerprint: string) => Promise<void>;
@@ -64,27 +76,47 @@ if (__DEV__) {
   // React Native DevTools console. Never request a directory on startup.
   Object.assign(globalThis, { tidyinProbeRoot: createRootProbe(rootFiles) });
 }
-setDiagnosticSink((operation, stage, category, nativeCode) => rootFiles?.recordDiagnostic?.(operation, stage, category, nativeCode));
+setDiagnosticSink((operation, stage, category, nativeCode, context) => {
+  if (context && rootFiles?.recordDiagnosticDetails) {
+    rootFiles.recordDiagnosticDetails(operation, stage, category, nativeCode, context.reason, context.source ?? null, context.line ?? null);
+  } else {
+    rootFiles?.recordDiagnostic?.(operation, stage, category, nativeCode);
+  }
+});
+setPerformanceSink((stage, elapsedMs, count, cached) => rootFiles?.recordPerformance?.(stage, elapsedMs, count, cached));
 
-export function clearDiagnostics() {
-  return rootFiles?.clearDiagnostics() ?? Promise.resolve(false);
+export async function clearDiagnostics() {
+  const cleared = await (rootFiles?.clearDiagnostics() ?? Promise.resolve(false));
+  if (cleared) clearDevelopmentDiagnostics();
+  return cleared;
 }
+
+export function readDevelopmentDiagnostics() { return rootFiles?.readDevelopmentDiagnostics?.(); }
 export function exportDiagnostics() {
   return rootFiles?.exportDiagnostics() ?? Promise.resolve('failed' as const);
 }
 export function storageStats() { return rootFiles?.storageStats() ?? Promise.resolve(null); }
 export function backupPolicy() { return rootFiles?.backupPolicy() ?? Promise.resolve('unknown' as const); }
-export function configureThumbnailCache(limit: number, quality: string) {
-  return rootFiles?.configureThumbnailCache(limit, quality) ?? Promise.resolve(false);
+export async function configureThumbnailQuality(quality: string) {
+  // Older installed builds only support the legacy limit API.
+  const result = await (rootFiles?.configureThumbnailQuality?.(quality)
+    ?? rootFiles?.configureThumbnailCache(1_000_000_000, quality) ?? Promise.resolve(false));
+  if (result) clearPreviewCache();
+  return result;
 }
-export function clearThumbnailCache() { return rootFiles?.clearThumbnailCache() ?? Promise.resolve(false); }
+export async function clearThumbnailCache() {
+  const result = await (rootFiles?.clearThumbnailCache() ?? Promise.resolve(false));
+  clearPreviewCache();
+  return result;
+}
 
 export function trashUptimeMs() { return rootFiles?.trashUptimeMs?.() ?? null; }
 export function verifyTrashContents(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
   return rootFiles?.verifyTrashContents?.(rootId, path, owner, manifest) ?? Promise.resolve(false);
 }
-export function purgeTrash(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
-  return rootFiles?.purgeTrash?.(rootId, path, owner, manifest) ?? Promise.resolve('unchanged' as const);
+export async function purgeTrash(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
+  try { return await (rootFiles?.purgeTrash?.(rootId, path, owner, manifest) ?? Promise.resolve('unchanged' as const)); }
+  finally { clearPartialDirectories(rootId); clearPreviewCache(); }
 }
 
 export type PickedFile = { id: string; name: string };
@@ -96,6 +128,11 @@ export type RarInput = { path: string; fingerprint: string; retain?: 'false' };
 type RarHeader = 'standalone' | 'first' | 'continuation' | 'unreadable';
 type ImportProgress = { id: string; copied: number; total: number };
 type ArchiveProgress = { completed: number; total: number };
+export type DirectoryProgress = { stage: 'select' | 'read'; request?: string; completed?: number; total?: number };
+
+export function watchDirectoryProgress(listener: (event: DirectoryProgress) => void) {
+  return rootFiles?.addListener('onDirectoryProgress', listener);
+}
 
 export function pickImportFiles() {
   return rootFiles?.pickImportFiles?.() ?? Promise.resolve([]);
@@ -152,7 +189,11 @@ export function descendantAccessibilityLabel(language: string) {
   return rootFiles?.descendantAccessibilityLabel?.(language);
 }
 
-export function getThumbnail(rootId: string, path: string, identity: string, video: boolean, timeMs = 0) {
+export function getThumbnail(rootId: string, path: string, identity: string, video: boolean, timeMs = 0,
+  modifiedAt?: number | null, sizeBytes?: number | null) {
+  if (rootFiles?.thumbnailWithRevision && modifiedAt != null && sizeBytes != null) {
+    return rootFiles.thumbnailWithRevision(rootId, path, identity, video, timeMs, { modifiedAt, sizeBytes });
+  }
   return rootFiles?.thumbnail?.(rootId, path, identity, video, timeMs) ?? Promise.resolve(null);
 }
 
@@ -160,16 +201,34 @@ export function getCoverImage(rootId: string, path: string, identity: string, vi
   return rootFiles?.coverImage(rootId, path, identity, video, timeMs) ?? Promise.resolve(null);
 }
 
-export function selectRoot(): Promise<boolean> {
-  return rootFiles?.selectRoot() ?? Promise.resolve(false);
+export async function selectRoot(): Promise<boolean> {
+  const selected = await (rootFiles?.selectRoot() ?? Promise.resolve(false));
+  if (selected) { clearPartialDirectories(); clearPreviewCache(); }
+  return selected;
 }
 
-export function readDirectory(segments: readonly string[]): Promise<DirectoryListing> {
-  return rootFiles?.readDirectory(segments) ?? Promise.resolve({ status: 'unavailable' });
+export async function readDirectory(segments: readonly string[], request?: string): Promise<DirectoryListing> {
+  const start = performanceNow();
+  const listing = request && rootFiles?.readDirectoryWithProgress
+    ? await rootFiles.readDirectoryWithProgress(segments, request)
+    : await (rootFiles?.readDirectory(segments) ?? Promise.resolve({ status: 'unavailable' as const }));
+  const elapsed = performanceNow() - start;
+  const count = listing.status === 'complete' ? listing.entries.length : -1;
+  reportPerformance('bridgeRoundTrip', elapsed, count);
+  if (listing.status === 'complete' && listing.nativeReadMs !== undefined) {
+    reportPerformance('bridgeAndQueue', Math.max(0, elapsed - listing.nativeReadMs), count);
+  }
+  return listing;
 }
 
-export function activeRootId(): Promise<string | null> {
-  return rootFiles?.activeRootId() ?? Promise.resolve(null);
+export async function activeRootId(): Promise<string | null> {
+  const root = await (rootFiles?.activeRootId() ?? Promise.resolve(null));
+  if (!root) { clearPartialDirectories(); clearPreviewCache(); }
+  return root;
+}
+
+export function validateDirectory(rootId: string, segments: readonly string[], identity: string | null): Promise<boolean> {
+  return rootFiles?.validateDirectory?.(rootId, segments, identity) ?? Promise.resolve(false);
 }
 
 export function observeFile(rootId: string, path: string): Promise<FileObservation> {
@@ -178,7 +237,8 @@ export function observeFile(rootId: string, path: string): Promise<FileObservati
 
 export async function moveExclusive(rootId: string, address: { source: string; destination: string; fingerprint: string }) {
   if (!rootFiles) throw new Error('The native file module is unavailable');
-  await rootFiles.moveExclusive(rootId, address.source, address.destination, address.fingerprint);
+  try { await rootFiles.moveExclusive(rootId, address.source, address.destination, address.fingerprint); }
+  finally { clearPartialDirectories(rootId); clearPreviewCache(); }
 }
 
 export async function createFolder(rootId: string, path: string): Promise<void> {

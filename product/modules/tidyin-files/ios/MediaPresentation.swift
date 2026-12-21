@@ -48,7 +48,9 @@ final class MediaPresentation: NSObject {
         } else {
             let url = lease.url
             let descriptors = options["photoItems"].flatMap { $0.data(using: .utf8) }
-                .flatMap { try? JSONDecoder().decode([PhotoPreviewDescriptor].self, from: $0) } ?? []
+                .flatMap { data in diagnosticOptional("photoPreview", "decodeItems") {
+                    try JSONDecoder().decode([PhotoPreviewDescriptor].self, from: data)
+                } } ?? []
             let selectedIndex = Int(options["photoIndex"] ?? "0") ?? 0
             let preview = PhotoPresentation(lease: lease, path: options["path"] ?? url.path,
                 identity: options["identity"],

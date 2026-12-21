@@ -2,23 +2,19 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { readSetting } from './database.ts';
 
-export const cacheLimits = [100, 250, 500, 1000] as const;
 export const cacheQualities = ['low', 'balanced', 'high'] as const;
-export type CacheLimit = (typeof cacheLimits)[number];
 export type CacheQuality = (typeof cacheQualities)[number];
-export type StoragePreferences = { limit: CacheLimit; quality: CacheQuality };
-export const defaultStorage: StoragePreferences = { limit: 500, quality: 'balanced' };
+export type StoragePreferences = { quality: CacheQuality };
+export const defaultStorage: StoragePreferences = { quality: 'balanced' };
 
-export function storagePreferences(limit: unknown, quality: unknown): StoragePreferences {
+export function storagePreferences(quality: unknown): StoragePreferences {
   return {
-    limit: cacheLimits.find((value) => value === limit) ?? defaultStorage.limit,
     quality: cacheQualities.find((value) => value === quality) ?? defaultStorage.quality,
   };
 }
 
 export async function readStoragePreferences(db: SQLiteDatabase) {
-  const [limit, quality] = await Promise.all([readSetting(db, 'cacheLimitMb'), readSetting(db, 'cacheQuality')]);
-  return storagePreferences(limit, quality);
+  return storagePreferences(await readSetting(db, 'cacheQuality'));
 }
 
 export async function indexedStorage(db: SQLiteDatabase, root: string) {

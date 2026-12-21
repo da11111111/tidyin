@@ -7,7 +7,7 @@ import { applyDirectoryScan } from '../src/directoryIndex.ts';
 import { recordDirectoryListing } from '../src/directoryRegistration.ts';
 import { advanceJournalItem, recordMovePlan } from '../src/operationJournal.ts';
 import { runFileMove } from '../src/runFileMove.ts';
-import { getFavorites, getPlaybackHistory, readAlbumCover, resetAlbumCover, saveAlbumCover, savePlayback, setFavorite } from '../src/mediaIndex.ts';
+import { getFavorites, getPlaybackHistory, readAlbumCover, resetAlbumCover, saveAlbumCover, saveVerifiedAlbumCover, savePlayback, setFavorite } from '../src/mediaIndex.ts';
 import { limitHistory } from '../src/playbackSettings.ts';
 import { finishFileImport, recordCheckedImport, startFileImport } from '../src/importJournal.ts';
 import { removeFinishedTrashRecord } from '../src/trashRecords.ts';
@@ -43,16 +43,16 @@ test('creates the schema and preserves settings when opened again', async (t) =>
   await migrate(db);
   sqlite.prepare('INSERT INTO settings VALUES (?, ?, ?)').run('theme', '"dark"', 1);
   await migrate(db);
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 7);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 8);
   assert.equal(sqlite.prepare('PRAGMA foreign_keys;').get().foreign_keys, 1);
   assert.equal(sqlite.prepare('SELECT value_json FROM settings WHERE key = ?').get('theme').value_json, '"dark"');
 });
 
 test('leaves a future schema version unchanged', async (t) => {
   const { db, sqlite } = openFixture(t);
-  sqlite.exec('PRAGMA user_version = 8;');
+  sqlite.exec('PRAGMA user_version = 9;');
   await assert.rejects(migrate(db), /Unsupported tidyin database version/);
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 8);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 9);
   assert.equal(sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'settings'").get(), undefined);
 });
 
@@ -65,7 +65,7 @@ test('migrates a phase 2 database without losing theme settings', async (t) => {
   `);
   await migrate(db);
   assert.equal(await readTheme(db), 'light');
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 7);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 8);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('roots', 'items', 'operations', 'operation_items')").get().count, 4);
 });
 
@@ -73,6 +73,11 @@ test('migrates display names without altering existing paths or favorites', asyn
   const { db, sqlite } = openFixture(t);
   await migrate(db);
   sqlite.exec(`
+    DROP TRIGGER snapshot_item_insert;
+    DROP TRIGGER snapshot_item_delete;
+    DROP TRIGGER snapshot_item_update;
+    DROP TRIGGER snapshot_root_access;
+    DROP TABLE directory_snapshots;
     ALTER TABLE items DROP COLUMN display_name;
     PRAGMA user_version = 6;
     INSERT INTO roots (id, locator, provider, label, access_state, created_at)
@@ -82,7 +87,7 @@ test('migrates display names without altering existing paths or favorites', asyn
   `);
   await setFavorite(db, 'root', 'folder', true, 1);
   await migrate(db);
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 7);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 8);
   assert.deepEqual({ ...sqlite.prepare('SELECT name, relative_path, display_name FROM items').get() },
     { name: 'provider-testsmb', relative_path: 'provider-testsmb', display_name: null });
   await applyDirectoryScan(db, { rootId: 'root', parentId: null }, { complete: true, entries: [
@@ -335,6 +340,62 @@ test('manual album covers survive cache clearing and follow the album identity',
   assert.equal(await readAlbumCover(db, 'root', 'renamed', 'album-id'), null);
 });
 
+test('verified covers can be saved from a partial listing without completing its index', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);
+    INSERT INTO items (id, root_id, parent_id, kind, name, relative_path, provider_id, added_at, state, scan_generation)
+    VALUES ('album', 'root', NULL, 'folder', 'album', 'album', 'album-id', 1, 'active', 1);
+  `);
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'album/photo.jpg', 'photo-id', 'photo', 'photo-data', null), true);
+  assert.equal(await readAlbumCover(db, 'root', 'album', 'album-id'), 'photo-data');
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'album/movie.mov', 'movie-id', 'video', 'frame-data', 250), true);
+  assert.equal(await readAlbumCover(db, 'root', 'album', 'album-id'), 'frame-data');
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'album/movie.mov', 'different-id', 'video', 'bad', 0), false);
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'missing/photo.jpg', 'other', 'photo', 'bad', null), false);
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', '../photo.jpg', 'other', 'photo', 'bad', null), false);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM directory_snapshots').get().n, 0);
+});
+
+test('a verified folder can keep a cover even if the matching media index row is stale', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  await recordDirectoryListing(db, { rootId: 'root', label: 'Fixture', entries: [
+    { name: 'album', kind: 'folder', stableIdentity: 'folder:verified' },
+  ] }, []);
+  await recordDirectoryListing(db, { rootId: 'root', label: 'Fixture', entries: [
+    { name: 'photo.jpg', kind: 'photo', stableIdentity: 'old-photo' },
+  ] }, ['album']);
+  const observe = async (root, path) => {
+    assert.deepEqual([root, path], ['root', 'album']);
+    return { state: 'present', fingerprint: 'folder:verified' };
+  };
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'album/photo.jpg', 'new-photo', 'photo', 'jpeg', null, observe), true);
+  assert.equal(await readAlbumCover(db, 'root', 'album', 'folder:verified'), 'jpeg');
+  assert.equal(sqlite.prepare('SELECT source_id FROM covers').get().source_id, null);
+  assert.equal(sqlite.prepare("SELECT provider_id FROM items WHERE relative_path = 'album/photo.jpg'").get().provider_id, 'old-photo');
+  const replacement = async () => ({ state: 'present', fingerprint: 'folder:replacement' });
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'album/photo.jpg', 'new-photo', 'photo', 'replacement-jpeg', null, replacement), true);
+  assert.equal(await readAlbumCover(db, 'root', 'album', 'folder:replacement'), 'replacement-jpeg');
+  assert.equal(await readAlbumCover(db, 'root', 'album', 'folder:verified'), null);
+  assert.equal(sqlite.prepare("SELECT jpeg_base64 FROM covers JOIN items ON owner_id = id WHERE provider_id = 'folder:verified'").get().jpeg_base64, 'jpeg');
+});
+
+test('registers only verified folder ancestors and saves the cover when the root index is absent', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  const observe = async (_root, path) => path === 'missing'
+    ? { state: 'unknown' } : { state: 'present', fingerprint: `folder:${path}` };
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'missing/album/movie.mp4', 'movie', 'video', 'bad', 100, observe, 'Root'), false);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM roots').get().n, 0);
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'parent/album/movie.mp4', 'movie', 'video', 'frame', 100, observe, 'Root'), true);
+  assert.equal(await readAlbumCover(db, 'root', 'parent/album', 'folder:parent/album'), 'frame');
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM items').get().n, 2);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM directory_snapshots').get().n, 0);
+});
+
 test('prunes old playback rows without modifying indexed files', async (t) => {
   const { db, sqlite } = openFixture(t);
   await migrate(db);
@@ -427,6 +488,11 @@ test('adopts committed phase 5 retirements without classifying unfinished moves 
   const { db, sqlite } = openFixture(t);
   await migrate(db);
   sqlite.exec(`
+    DROP TRIGGER snapshot_item_insert;
+    DROP TRIGGER snapshot_item_delete;
+    DROP TRIGGER snapshot_item_update;
+    DROP TRIGGER snapshot_root_access;
+    DROP TABLE directory_snapshots;
     DROP TABLE trash_members;
     DROP TABLE trash;
     ALTER TABLE items DROP COLUMN display_name;
@@ -481,6 +547,11 @@ test('cleans legacy finished trash on upgrade and preserves pending and held rec
   const { db, sqlite } = openFixture(t);
   await migrate(db);
   sqlite.exec(`
+    DROP TRIGGER snapshot_item_insert;
+    DROP TRIGGER snapshot_item_delete;
+    DROP TRIGGER snapshot_item_update;
+    DROP TRIGGER snapshot_root_access;
+    DROP TABLE directory_snapshots;
     ALTER TABLE items DROP COLUMN display_name;
     PRAGMA user_version = 5;
     INSERT INTO roots (id, locator, provider, label, access_state, created_at)

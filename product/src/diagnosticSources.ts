@@ -1,0 +1,124 @@
+// Fixed application source names. Never derive a log value from a user path.
+const knownSources = new Set(`
+app/_layout
+app/large-files
+app/favorites
+app/history
+app/index
+app/playback
+app/security
+app/settings
+app/storage
+app/trash
+src/albumCover
+src/albumCoverSave
+src/AnchoredPopover
+src/appearance
+src/archiveDestination
+src/archiveDisposal
+src/archiveEntries
+src/archiveRetention
+src/backgroundWork
+src/backupCheck
+src/backupPolicy
+src/contextMenuLayout
+src/contextMenuScrollLock
+src/ContextMenuShade
+src/contextPreviewAnimation
+src/contextPreviewTimeline
+src/coverNavigation
+src/coverOwnerIndex
+src/database
+src/DeleteConfirmationModal
+src/descendantMedia
+src/diagnostics
+src/diagnosticSources
+src/directoryIndex
+src/directoryNavigation
+src/directoryRegistration
+src/directoryRestore
+src/directorySnapshot
+src/directorySnapshotSchema
+src/fileIndexSchema
+src/FolderOptimizationModal
+src/folderSelectionPerformance
+src/importFiles
+src/importJournal
+src/importRecovery
+src/labels
+src/language
+src/LibraryCell
+src/LibraryContextOverlay
+src/LibraryEntry
+src/LibraryGridPopover
+src/libraryIndex
+src/libraryOrder
+src/LibraryPreview
+src/libraryRefresh
+src/LibrarySortPopover
+src/libraryStyles
+src/localization
+src/mediaIndex
+src/mediaSchema
+src/monetization
+src/monetizationPolicy
+src/moveRecovery
+src/moveSelection
+src/openLibraryMedia
+src/operationFailures
+src/operationJournal
+src/optimizeDirectories
+src/optimizeSelectedDirectory
+src/partialDirectoryCache
+src/pinPolicy
+src/playbackSettings
+src/previewCache
+src/previewDirectory
+src/rarVolumes
+src/rootFiles
+src/runtimeDiagnostics
+src/rootProbe
+src/runFileMove
+src/scanPlan
+src/ScreenBackButton
+src/searchLibrary
+src/security
+src/securityNative
+src/selectionListing
+src/sendDevelopmentDiagnostics
+src/storage
+src/storageFormat
+src/storageSettings
+src/TabPage
+src/thumbnailRequests
+src/trash
+src/trashBackground
+src/TrashMaintenance
+src/trashManifest
+src/trashPaths
+src/trashPlan
+src/trashPurge
+src/trashPurgeIndex
+src/trashRecords
+src/trashRestore
+src/trashRetention
+src/trashSchema
+src/trashTypes
+src/ui
+src/useDirectorySwipes
+src/useLibraryFileActions
+src/useLibraryResults
+src/useReduceMotion
+src/zipSelection
+`.trim().split(/\s+/));
+
+export function diagnosticSource(stack: unknown): { source: string; line: number } | undefined {
+  if (typeof stack !== 'string') return;
+  for (const frame of stack.slice(0, 16000).split('\n').slice(0, 24)) {
+    const match = /(?:^|[\\/])(src|app)[\\/]([A-Za-z_][A-Za-z0-9_-]{0,39})\.tsx?:(\d{1,7}):\d+/.exec(frame);
+    if (!match) continue;
+    const source = `${match[1]}/${match[2]}`;
+    const line = Number(match[3]);
+    if (knownSources.has(source) && line > 0) return { source, line };
+  }
+}

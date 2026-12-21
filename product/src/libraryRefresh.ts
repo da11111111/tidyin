@@ -1,31 +1,159 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { readPublicDirectory } from './archiveDisposal';
-import { reportException } from './diagnostics';
+import { measurePerformance, reportException } from './diagnostics';
+import { readDirectorySnapshot, readFreshDirectory } from './directorySnapshot';
 import { reconcileImports } from './importFiles';
+import { clearPartialDirectories, readPartialDirectory, rememberPartialDirectory } from './partialDirectoryCache';
+import { readPartialDirectoryAccess } from './partialDirectoryAccess';
 import { addIndexedDates, checkInterruptedMoves, indexListing } from './libraryIndex';
 import { reconcileTrashRestores } from './trash';
+import { activeRootId, observeFile, type DirectoryListing } from './rootFiles';
 
-export async function readAndIndex(db: SQLiteDatabase, path: readonly string[], expectedRoot?: string) {
-  let listing = await readPublicDirectory(db, path);
+type RefreshOptions = {
+  useCache?: boolean; progressId?: string; signal?: AbortSignal;
+  indexOnly?: boolean;
+  initialListing?: Extract<DirectoryListing, { status: 'complete' }>;
+  onListing?: (listing: Extract<Awaited<ReturnType<typeof readPublicDirectory>>, { status: 'complete' }>) => void;
+};
+
+// Serialize refreshes for this database, including calls from different screens.
+// A cancelled request may still be awaiting a provider, but cannot commit its scan.
+const refreshes = new WeakMap<SQLiteDatabase, Promise<void>>();
+export function readAndIndex(
+  db: SQLiteDatabase, path: readonly string[], expectedRoot?: string, options: RefreshOptions = {},
+) {
+  const previous = refreshes.get(db) ?? Promise.resolve();
+  const result = measurePerformance('refreshTotal', () => previous.then(() => performReadAndIndex(db, path, expectedRoot, options)));
+  const settled = result.then(() => {}, () => {});
+  refreshes.set(db, settled);
+  void settled.then(() => { if (refreshes.get(db) === settled) refreshes.delete(db); });
+  return result;
+}
+
+function requireActive(signal?: AbortSignal) {
+  if (signal?.aborted) throw new Error('Directory refresh cancelled');
+}
+
+// One local query avoids three recovery passes on every directory visit.
+// Include every state examined by the corresponding recovery routines.
+async function hasPendingRecovery(db: SQLiteDatabase, root: string) {
+  return !!await db.getFirstAsync(`SELECT 1 FROM operations op JOIN operation_items item ON item.operation_id = op.id
+    WHERE op.root_id = ? AND (
+      (op.kind IN ('import', 'create_zip', 'extract_zip', 'extract_rar') AND item.state IN ('publishing', 'needs_recovery') AND item.expected_fingerprint IS NOT NULL)
+      OR (op.kind IN ('move', 'archive_retire', 'trash') AND item.state IN ('running', 'destination_verified', 'source_removed', 'needs_recovery'))
+      OR (op.kind = 'trash_restore' AND item.state IN ('planned', 'running', 'destination_verified', 'source_removed', 'needs_recovery'))
+    ) LIMIT 1;`, root);
+}
+
+async function performReadAndIndex(
+  db: SQLiteDatabase, path: readonly string[], expectedRoot: string | undefined, options: RefreshOptions,
+) {
+  const { signal } = options;
+  requireActive(signal);
+  const preparePartial = async (listing: Extract<DirectoryListing, { status: 'complete' }>, cached: boolean) => {
+    let recoveryPending = true;
+    let partialOperable: ReadonlySet<string> = new Set();
+    try {
+      recoveryPending = await hasPendingRecovery(db, listing.rootId);
+      if (!recoveryPending) {
+        partialOperable = await readPartialDirectoryAccess(db, listing.rootId, path, listing.entries, async (id, target) => {
+          const observed = await observeFile(id, target);
+          return observed.state === 'present' ? observed.fingerprint : null;
+        });
+      }
+    } catch (error) {
+      requireActive(signal);
+      reportException('index', 'readPartialDirectoryAccess', error);
+      recoveryPending = true;
+    }
+    requireActive(signal);
+    if (await activeRootId() !== listing.rootId) return { listing: { status: 'needs_access' as const }, indexed: false, recoveryPending: false, cached: false };
+    return { listing, indexed: false, recoveryPending, cached, partialOperable };
+  };
+  let cached = false;
+  let saved = null;
+  const root = await activeRootId();
+  const fresh = () => readFreshDirectory(db, expectedRoot ?? root, path,
+    () => readPublicDirectory(db, path, options.progressId));
+  if (options.useCache) {
+    if (root && (!expectedRoot || root === expectedRoot)) {
+      saved = await measurePerformance('cacheLookup', () => readDirectorySnapshot(db, root, path));
+      cached = !!saved;
+      if (!saved) {
+        const partial = readPartialDirectory(root, path);
+        if (partial) {
+          requireActive(signal);
+          if (await activeRootId() !== root) return { listing: { status: 'needs_access' as const }, indexed: false, recoveryPending: false, cached: false };
+          options.onListing?.(partial);
+          return await preparePartial(partial, true);
+        }
+      }
+    }
+  } else if (root) clearPartialDirectories(root);
+  const initial = !path.length && options.initialListing?.partial && options.initialListing.rootId === root
+    ? options.initialListing : undefined;
+  if (options.indexOnly && !saved && !initial) {
+    const status = !root || (expectedRoot && root !== expectedRoot) ? 'needs_access' as const : 'incomplete' as const;
+    return { listing: { status }, indexed: false, recoveryPending: false, cached: false };
+  }
+  let listing = saved?.listing ?? initial ?? await fresh();
+  requireActive(signal);
+  if (listing.status === 'complete' && await activeRootId() !== listing.rootId) {
+    return { listing: { status: 'needs_access' as const }, indexed: false, recoveryPending: false, cached: false };
+  }
+  requireActive(signal);
   if (expectedRoot && listing.status === 'complete' && listing.rootId !== expectedRoot) {
-    return { listing, indexed: false, recoveryPending: false };
+    return { listing: { status: 'needs_access' as const }, indexed: false, recoveryPending: false, cached: false };
   }
   // A partial provider response cannot establish that missing indexed items were deleted.
+  if (listing.status === 'complete') options.onListing?.(listing);
   if (listing.status === 'complete' && listing.partial) {
-    return { listing, indexed: false, recoveryPending: false };
+    rememberPartialDirectory(listing.rootId, path, listing);
+    return await preparePartial(listing, false);
   }
+  // Cached rows are for display. Actual file operations still verify scope,
+  // identity and boundaries immediately before touching the source.
+  if (cached && listing.status === 'complete' && !await hasPendingRecovery(db, listing.rootId)) {
+    requireActive(signal);
+    if (await activeRootId() !== listing.rootId) return { listing: { status: 'needs_access' as const }, indexed: false, recoveryPending: false, cached: false };
+    return { listing, indexed: true, recoveryPending: false, cached: true };
+  }
+  const recoveryPending = await measurePerformance('dbRecovery', async () => {
   let importRecoveryPending = false;
   if (listing.status === 'complete') {
     try { await reconcileImports(db, listing.rootId); }
     catch (error) { reportException('index', 'reconcileImports', error); importRecoveryPending = true; }
   }
-  const recoveryPending = listing.status === 'complete'
+  requireActive(signal);
+  return listing.status === 'complete'
     && (importRecoveryPending
       || !await checkInterruptedMoves(db, listing.rootId).catch((error) => { reportException('index', 'checkInterruptedMoves', error); return false; })
       || !await reconcileTrashRestores(db, listing.rootId).catch((error) => { reportException('index', 'reconcileTrashRestores', error); return false; }));
-  const indexed = listing.status === 'complete' && !recoveryPending
-    && await indexListing(db, listing, path).catch((error) => { reportException('index', 'indexListing', error); return false; });
-  if (indexed && listing.status === 'complete') listing = await addIndexedDates(db, listing, path).catch((error) => { reportException('index', 'addIndexedDates', error); return listing; });
-  return { listing, indexed, recoveryPending };
+  });
+  requireActive(signal);
+  // Recovery can invalidate snapshots. Re-read the marker after recovery before
+  // presenting cached rows as operable.
+  if (cached && listing.status === 'complete') {
+    const refreshed = await readDirectorySnapshot(db, listing.rootId, path);
+    if (refreshed && refreshed.identity === saved?.identity) listing = refreshed.listing;
+    else {
+      if (options.indexOnly) return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: false, cached: false };
+      cached = false;
+      listing = await fresh();
+    }
+  }
+  requireActive(signal);
+  if (listing.status === 'complete' && await activeRootId() !== listing.rootId) {
+    return { listing: { status: 'needs_access' as const }, indexed: false, recoveryPending: false, cached: false };
+  }
+  requireActive(signal);
+  const currentListing = listing;
+  const indexed = currentListing.status === 'complete' && !recoveryPending
+    && (cached || await measurePerformance('dbIndex', () => indexListing(db, currentListing, path, signal), currentListing.entries.length).catch((error) => {
+      requireActive(signal); reportException('index', 'indexListing', error); return false;
+    }));
+  requireActive(signal);
+  if (!cached && indexed && listing.status === 'complete') listing = await addIndexedDates(db, listing, path).catch((error) => { reportException('index', 'addIndexedDates', error); return listing; });
+  return { listing, indexed, recoveryPending, cached };
 }

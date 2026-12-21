@@ -19,7 +19,12 @@ test('inspection errors are recorded without publishing or exposing the error me
   };
   assert.equal(await publishImport(ports, address, true), 'pending');
   assert.equal(published, false);
-  assert.deepEqual(seen, [['importRecovery', 'inspect', 'type', null]]);
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].slice(0, 4), ['importRecovery', 'inspect', 'type', null]);
+  assert.equal(seen[0][4].reason, 'invalid');
+  assert.equal(seen[0][4].source, 'src/importRecovery');
+  assert.ok(Number.isSafeInteger(seen[0][4].line));
+  assert.doesNotMatch(JSON.stringify(seen), /private/);
 });
 
 test('a provider error after a successful rename is reconciled from evidence', async () => {
@@ -33,6 +38,11 @@ test('a provider error after a successful rename is reconciled from evidence', a
     commit: async () => true,
   };
   assert.equal(await publishImport(ports, address, true), 'committed');
-  assert.deepEqual(seen, [['importRecovery', 'publish', 'error', null]]);
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].slice(0, 4), ['importRecovery', 'publish', 'error', null]);
+  assert.equal(seen[0][4].reason, 'unknown');
+  assert.equal(seen[0][4].source, 'src/importRecovery');
+  assert.ok(Number.isSafeInteger(seen[0][4].line));
+  assert.doesNotMatch(JSON.stringify(seen), /private/);
   assert.equal(await publishImport({ ...ports, commit: async () => false }, address, false), 'pending');
 });

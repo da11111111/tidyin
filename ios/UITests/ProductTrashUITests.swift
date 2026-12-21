@@ -30,11 +30,7 @@ final class ProductTrashUITests: ProductUITestCase {
     }
 
     private func moveFixtureToTrash(in app: XCUIApplication) {
-        tap("library.actions.tidyin-fixture.txt", in: app)
-        let action = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@",
-                                                       "Move to Trash", "ごみ箱に移動")).firstMatch
-        XCTAssertTrue(action.waitForExistence(timeout: 10))
-        action.tap()
+        tapContextAction("delete", for: "tidyin-fixture.txt", in: app)
         tap("delete.confirm", in: app)
     }
 
@@ -46,10 +42,7 @@ final class ProductTrashUITests: ProductUITestCase {
         let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
-        tap("library.actions.tidyin-fixture.txt", in: app)
-        let move = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Move to Trash", "ごみ箱に移動"))
-        XCTAssertTrue(move.firstMatch.waitForExistence(timeout: 10))
-        move.firstMatch.tap()
+        tapContextAction("delete", for: "tidyin-fixture.txt", in: app)
         tap("delete.confirm", in: app)
         let gone = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == false"),
@@ -95,20 +88,14 @@ final class ProductTrashUITests: ProductUITestCase {
         let removed = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == false"), object: element("library.item.tidyin-fixture.txt", in: app))
         XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 20), .completed)
-        tap("library.actions.tidyin-existing.txt", in: app)
-        let action = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Move to Trash", "ごみ箱に移動")).firstMatch
-        XCTAssertTrue(action.waitForExistence(timeout: 10))
-        action.tap()
+        tapContextAction("delete", for: "tidyin-existing.txt", in: app)
         waitFor("delete.confirm", in: app)
         tap("delete.permanent-toggle", in: app)
         tap("delete.cancel", in: app)
     }
 
     private func openDeleteConfirmation(in app: XCUIApplication) {
-        tap("library.actions.tidyin-fixture.txt", in: app)
-        let action = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Move to Trash", "ごみ箱に移動")).firstMatch
-        XCTAssertTrue(action.waitForExistence(timeout: 10))
-        action.tap()
+        tapContextAction("delete", for: "tidyin-fixture.txt", in: app)
         waitFor("delete.confirm", in: app)
     }
 }

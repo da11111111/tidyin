@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { fileIndexSchema } from './fileIndexSchema.ts';
+import { directorySnapshotSchema } from './directorySnapshotSchema.ts';
 import { mediaSchema } from './mediaSchema.ts';
 import { adoptArchivedTrash, removeLegacyFinishedTrash, trashSchema } from './trashSchema.ts';
 
@@ -49,7 +50,7 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
     const version = await tx.getFirstAsync<{ user_version: number }>(
       'PRAGMA user_version;',
     );
-    if (!version || version.user_version > 7) {
+    if (!version || version.user_version > 8) {
       throw new Error('Unsupported tidyin database version');
     }
     if (version.user_version === 0) {
@@ -84,6 +85,10 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
     }
     if (version.user_version < 7) {
       await tx.execAsync('ALTER TABLE items ADD COLUMN display_name TEXT; PRAGMA user_version = 7;');
+    }
+    if (version.user_version < 8) {
+      await tx.execAsync(directorySnapshotSchema);
+      await tx.execAsync('PRAGMA user_version = 8;');
     }
   });
 }

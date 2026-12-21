@@ -109,7 +109,8 @@ final class AppSecurity {
                 return true
             }
             do { try await Task.sleep(nanoseconds: 100_000_000) }
-            catch { return false }
+            catch is CancellationError { return false }
+            catch { tidyinDiagnostic("security", "screenReady", error); return false }
         }
         return false
     }
