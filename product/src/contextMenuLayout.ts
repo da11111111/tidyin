@@ -1,6 +1,6 @@
 export const contextTargetScale = 1.7;
-export const contextLongPressDelay = 300;
-export const contextPreviewStartDelay = 200;
+export const contextLongPressDelay = 600;
+export const contextPreviewStartDelay = 600;
 
 export function contextPressStartDelay(start: number, now: number) {
   return Math.max(0, Math.min(contextPreviewStartDelay, contextPreviewStartDelay - (now - start)));

@@ -23,7 +23,9 @@ export function createContextPreviewTimeline<Handle>(timers: TimerOperations<Han
       const begin = () => {
         if (current !== generation) return;
         pending = null;
-        const duration = start === null ? 100 : immediate ? 0 : contextPressRemainingDuration(start, timers.now());
+        const duration = start === null || immediate ? 100 : contextPressRemainingDuration(start, timers.now());
+        // A delayed layout or timer cannot establish a long press. Recognition reschedules immediately.
+        if (start !== null && !immediate && duration === 0) return;
         onStart(duration);
       };
       const delay = start === null || immediate ? 0 : contextPressStartDelay(start, timers.now());

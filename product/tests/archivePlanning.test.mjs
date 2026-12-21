@@ -95,6 +95,27 @@ test('omits the single selected folder name and avoids duplicating its selected 
   assert.equal(planZipSelection([photo, { ...other, rootId: 'other-root' }]).status, 'rejected');
 });
 
+test('keeps both selected photos relative to the displayed folder through an extraction plan', () => {
+  const photos = ['first.jpg', 'second.jpg'].map((name) => ({
+    rootId: 'root', path: ['albums', 'trip'], name, kind: 'photo', expectedIdentity: name,
+  }));
+  const zipped = planZipSelection(photos, ['albums', 'trip']);
+  assert.equal(zipped.status, 'ready');
+  assert.deepEqual(zipped.inputs.map(({ path, archivePrefix }) => [path, archivePrefix]), [
+    ['albums/trip/first.jpg', ['first.jpg']], ['albums/trip/second.jpg', ['second.jpg']],
+  ]);
+  const extracted = planExtraction(zipped.inputs.map(({ archivePrefix }) => file(archivePrefix.join('/'))), 24);
+  assert.equal(extracted.status, 'ready');
+  assert.deepEqual(extracted.entries.map(({ segments }) => segments), [['first.jpg'], ['second.jpg']]);
+  assert.equal(planZipSelection(photos, ['other']).status, 'rejected');
+  const nested = planZipSelection([
+    { ...photos[0], path: ['albums', 'trip', 'a'], name: 'photo.jpg' },
+    { ...photos[1], path: ['albums', 'trip', 'b'], name: 'photo.jpg' },
+  ], ['albums', 'trip']);
+  assert.equal(nested.status, 'ready');
+  assert.deepEqual(nested.inputs.map(({ archivePrefix }) => archivePrefix), [['a', 'photo.jpg'], ['b', 'photo.jpg']]);
+});
+
 test('publishes only a verified staging file, then reconciles a committed provider error', async () => {
   const address = { staged: '.staging/tmp', destination: 'album/a.jpg', fingerprint: 'observed' };
   let current = address.staged;

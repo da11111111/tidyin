@@ -1,3 +1,5 @@
+import { cacheQualities } from '../src/storageSettings';
+import { useStorage } from '../src/storage';
 import { reportException } from '../src/diagnostics.ts';
 import { beginFolderSelectionMeasurement, cancelFolderSelectionMeasurement } from '../src/folderSelectionPerformance';
 import { handoffPartialSelection } from '../src/selectionListing';
@@ -14,7 +16,7 @@ import { useLabels } from '../src/labels';
 import { languages } from '../src/localization';
 import { activeRootId, clearDiagnostics, exportDiagnostics, selectRoot, watchDirectoryProgress } from '../src/rootFiles';
 import { invalidateDirectorySnapshots } from '../src/directorySnapshot';
-import { optimizeSelectedDirectory } from '../src/optimizeSelectedDirectory';
+import { optimizeSelectedDirectory, reuseSelectedDirectory } from '../src/optimizeSelectedDirectory';
 import { FolderOptimizationModal, type OptimizationProgress } from '../src/FolderOptimizationModal';
 import { ActionButton as Button, SettingsGroup, SettingsRow, ui } from '../src/ui';
 import { checkBackup, type BackupCheck } from '../src/backupCheck';
@@ -44,6 +46,7 @@ export default function Screen() {
   }, []));
   const [backupResult, setBackupResult] = useState<BackupCheck | 'failed'>();
   const [checkingBackup, setCheckingBackup] = useState(false);
+  const storage = useStorage();
   const monetization = useMonetization();
   const [purchaseNotice, setPurchaseNotice] = useState('');
   async function purchase(restore: boolean) {
@@ -96,10 +99,12 @@ export default function Screen() {
       if (request.signal.aborted) return;
       setOptimizationCancellable(true);
       setOptimization({});
-      const { root: result, complete } = await optimizeSelectedDirectory(db, root, {
-        progressId: 'settings', signal: request.signal,
-        onProgress: (completed) => { if (!request.signal.aborted) setOptimization({ completed }); },
-      });
+      const cached = await reuseSelectedDirectory(db, previous, root, request.signal);
+      const { root: result, complete } = cached ? { root: cached, complete: true } :
+        await optimizeSelectedDirectory(db, root, {
+          progressId: 'settings', signal: request.signal,
+          onProgress: (completed) => { if (!request.signal.aborted) setOptimization({ completed }); },
+        });
       if (request.signal.aborted) return;
       if (result.listing.status !== 'complete' || (!result.indexed && !result.listing.partial)) {
         cancelFolderSelectionMeasurement(); setFolderError(true); return;
@@ -151,11 +156,33 @@ export default function Screen() {
         <SettingsRow symbol="folder" title={text.chooseFolder} onPress={() => { void chooseFolder(); }} />
         <SettingsRow symbol="lock" title={text.security} testID="settings.security" onPress={() => router.push('/security')} />
         <SettingsRow symbol="play.rectangle" title={text.playbackSettings} testID="settings.playback" onPress={() => router.push('/playback')} />
-        <SettingsRow symbol="internaldrive" title={text.storage} testID="settings.storage" onPress={() => router.push('/storage')} />
         <SettingsRow symbol="trash" title={text.trash} testID="settings.trash" onPress={() => router.push('/trash')} />
+        <SettingsRow symbol="trash.slash" title={text.clearCache} onPress={() => {
+          if (!storage.ready || storage.pending) return;
+          Alert.alert(text.clearCache, text.confirmClearCache, [
+            { text: text.cancel, style: 'cancel' },
+            { text: text.clearCache, style: 'destructive', onPress: () => { void storage.clear(); } },
+          ]);
+        }} />
+        <SettingsRow symbol="photo" title={text.cacheQuality}
+          detail={[text.qualityLow, text.qualityBalanced, text.qualityHigh][cacheQualities.indexOf(storage.preference.quality)]}
+          onPress={() => {
+            if (!storage.ready || storage.pending) return;
+            ActionSheetIOS.showActionSheetWithOptions({
+              options: [text.qualityLow, text.qualityBalanced, text.qualityHigh, text.cancel], cancelButtonIndex: 3,
+            }, (index) => {
+              const quality = cacheQualities[index];
+              if (quality) void storage.update({ ...storage.preference, quality });
+            });
+          }} />
+        <SettingsRow symbol="doc" title={text.largeFiles} onPress={() => router.push('/large-files')} />
       </SettingsGroup>
+      {storage.failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.storageError}</Text>}
       {folderError && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.folderUnavailable}</Text>}
       <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.removeAds}</Text>
+      <Text style={{ color: colors.text }}>{language === 'ja'
+        ? '1日1回広告が表示されます　ごめんねorz'
+        : 'An ad is shown once a day. Sorry orz'}</Text>
       <SettingsGroup>
         {monetization.state.paid ? <Text style={{ padding: 14, color: colors.text }}>{text.adsRemoved}</Text> :
           <SettingsRow symbol="shield" title={text.removeAds} detail={monetization.state.price || undefined}

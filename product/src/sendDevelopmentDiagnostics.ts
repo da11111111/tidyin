@@ -1,25 +1,16 @@
-import { NativeModules, TurboModuleRegistry, type TurboModule } from 'react-native';
-
 import { developmentDiagnostics } from './diagnostics';
+import { developmentServerOrigin } from './developmentServerOrigin';
+import { recentLibraryInteractionTrace } from './libraryInteractionTrace';
 import { readDevelopmentDiagnostics } from './rootFiles';
-
-interface SourceCodeModule extends TurboModule {
-  getConstants(): { scriptURL?: string };
-}
 
 export async function sendDevelopmentDiagnostics(): Promise<'sent' | 'partial' | 'empty' | 'unavailable' | 'failed'> {
   if (!__DEV__) return 'unavailable';
-  const source = TurboModuleRegistry.get<SourceCodeModule>('SourceCode');
-  const scriptURL = source?.getConstants?.().scriptURL ?? NativeModules.SourceCode?.scriptURL;
-  if (typeof scriptURL !== 'string') return 'unavailable';
-  // React Native's URL implementation appends a relative path to the full
-  // bundle URL. Extract the LAN origin before adding the receiver path.
-  const origin = /^(https?:\/\/(?:localhost|127\.[\d.]+|10\.[\d.]+|192\.168\.[\d.]+|172\.(?:1[6-9]|2\d|3[01])\.[\d.]+|[\w.-]+\.local|\[::1\])(?::\d{1,5})?)(?=[/?#]|$)/i.exec(scriptURL)?.[1];
+  const origin = developmentServerOrigin();
   if (!origin) return 'unavailable';
   const stored = await readDevelopmentDiagnostics();
-  const body = stored ?? (developmentDiagnostics() || JSON.stringify({
+  const body = [stored ?? developmentDiagnostics(), recentLibraryInteractionTrace()].filter(Boolean).join('\n') || JSON.stringify({
     time: Date.now(), operation: 'diagnostics', stage: 'noJavaScriptEvents',
-  }));
+  });
   if (!body) return 'empty';
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12_000);

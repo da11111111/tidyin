@@ -1,5 +1,6 @@
 import { Animated, Easing } from 'react-native';
 
+import { beginLibraryInterval } from './libraryInteractionTrace';
 import type { ContextPreviewPlacement } from './contextMenuLayout';
 
 // A single native progress value drives the preview and the shade together.
@@ -26,11 +27,13 @@ export function setContextPreviewDestination(values: ContextPreviewAnimation, pl
 
 export function animateContextPreview(values: ContextPreviewAnimation, toValue: 0 | 1, duration: number,
   reduceMotion: boolean, complete?: () => void) {
+  const end = beginLibraryInterval(toValue ? 'previewStart' : 'previewClose', { value: toValue });
   if (reduceMotion || duration <= 0) {
     values.progress.setValue(toValue);
+    end(true);
     complete?.();
     return;
   }
   Animated.timing(values.progress, { toValue, duration, easing: Easing.inOut(Easing.cubic), useNativeDriver: true })
-    .start(({ finished }) => { if (finished) complete?.(); });
+    .start(({ finished }) => { end(finished); if (finished) complete?.(); });
 }

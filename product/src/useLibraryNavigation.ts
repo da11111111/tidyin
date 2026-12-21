@@ -1,0 +1,388 @@
+import { beginLibraryInterval } from './libraryInteractionTrace';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useFocusEffect, type useRouter } from 'expo-router';
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+import { beginFolderSelectionMeasurement, cancelFolderSelectionMeasurement, finishFolderSelectionMeasurement } from './folderSelectionPerformance';
+import { rememberDirectory, restoreDirectory } from './directoryRestore';
+import { readAndIndex, refreshCachedDirectory } from './libraryRefresh';
+import { createDirectoryRequestLifetime } from './directoryRequestLifetime';
+import { createDirectoryVisitCache, matchesDirectoryVisit } from './directoryVisitCache';
+import { createDirectoryDisplayRestoration } from './directoryDisplayRestoration';
+import { reportException } from './diagnostics';
+import { activeRootId, observeFile, selectRoot, watchDirectoryProgress, type DirectoryListing } from './rootFiles';
+import { directorySwipeTarget, recordDirectoryVisit, sameDirectory, type DirectoryHistory } from './directoryNavigation';
+import { openLibraryMedia, type LibraryMediaSession } from './openLibraryMedia';
+import { invalidateDirectorySnapshots, readDirectorySnapshotIdentity } from './directorySnapshot';
+import type { OptimizationProgress } from './FolderOptimizationModal';
+import { directoryVisitEpoch } from './directoryVisitEpoch';
+import { directoryBackgroundRefresh, shouldRefreshSelectedRoot } from './directoryBackgroundRefresh';
+import { reconcileCoverVisit, subscribeCoverReplacements } from './coverNavigation';
+import { optimizeSelectedDirectory, reuseSelectedDirectory } from './optimizeSelectedDirectory';
+import type { GridColumns } from './LibraryGridPopover';
+import type { useLabels } from './labels';
+
+type NavigationOptions = {
+  db: SQLiteDatabase;
+  router: ReturnType<typeof useRouter>;
+  params: { rootChanged?: string; optimizationIncomplete?: string; openFolder?: string };
+  focused: boolean;
+  text: ReturnType<typeof useLabels>;
+  inFlightRef: { current: boolean };
+  setNotice: (value: string) => void;
+  beginDisplayMeasurement: (stage: string, path: readonly string[], columns?: GridColumns) => void;
+  clearScrollPositions: () => void;
+  queueScrollPosition: (path: readonly string[]) => void;
+  isScrollLocked: () => boolean;
+  resetImports: () => void;
+  startSelection: () => void;
+  clearResults: () => void;
+};
+
+export function partialAccessFor(result: { listing: DirectoryListing; partialOperable?: ReadonlySet<string> }) {
+  return result.listing.status === 'complete' && result.listing.partial && result.partialOperable
+    ? { listing: result.listing, keys: result.partialOperable } : null;
+}
+
+// Coordinates directory requests, cached visits, restoration and focus lifetime.
+export function useLibraryNavigation({
+  db, router, params, focused, text, inFlightRef, setNotice, beginDisplayMeasurement,
+  clearScrollPositions, queueScrollPosition, isScrollLocked, resetImports, startSelection, clearResults,
+}: NavigationOptions) {
+  const callbacks = useRef({ resetImports, startSelection, clearResults });
+  useLayoutEffect(() => { callbacks.current = { resetImports, startSelection, clearResults }; });
+  const [path, setPath] = useState<readonly string[]>([]);
+  const focusPath = useRef<readonly string[]>([]);
+  const forward = useRef<DirectoryHistory>([]);
+  const lastMedia = useRef<LibraryMediaSession | null>(null);
+  const [visits] = useState(createDirectoryVisitCache);
+  const refreshedDirectories = useRef(new Set<string>());
+  const rememberVisit = useCallback((path: readonly string[], result: Parameters<typeof visits.remember>[1]) => {
+    if (result.listing.status !== 'complete' || result.recoveryPending) return;
+    const generation = directoryVisitEpoch();
+    const root = result.listing.rootId;
+    void readDirectorySnapshotIdentity(db, root, path).then((snapshot) => {
+      if (snapshot && generation === directoryVisitEpoch()) visits.remember(path, result, generation, snapshot.identity);
+    }).catch((error) => reportException('index', 'rememberVisit', error));
+  }, [db, visits]);
+  useEffect(() => subscribeCoverReplacements((root, replacements) => {
+    visits.reconcile((path, result) => reconcileCoverVisit(result, root, path, replacements));
+  }), [visits]);
+  const restorePending = useRef(true);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const [listing, setListing] = useState<DirectoryListing>({ status: 'unselected' });
+  const listingRef = useRef(listing);
+  useLayoutEffect(() => { listingRef.current = listing; }, [listing]);
+  const [loading, setLoading] = useState(true);
+  const [optimization, setOptimization] = useState<OptimizationProgress | null>(null);
+  const [optimizationCancellable, setOptimizationCancellable] = useState(false);
+  const [cachedListing, setCachedListing] = useState(false);
+  const [requests] = useState(createDirectoryRequestLifetime);
+  const [selectionFailed, setSelectionFailed] = useState(false);
+  const [indexed, setIndexed] = useState(false);
+  const [partialAccess, setPartialAccess] = useState<ReturnType<typeof partialAccessFor>>(null);
+  const [recoveryPending, setRecoveryPending] = useState(false);
+  const recoveryPendingRef = useRef(recoveryPending);
+  useLayoutEffect(() => { recoveryPendingRef.current = recoveryPending; }, [recoveryPending]);
+  useFocusEffect(useCallback(() => () => {
+    directoryBackgroundRefresh.cancel();
+    requests.cancel();
+    inFlightRef.current = false;
+    setOptimization(null);
+  }, [inFlightRef, requests]));
+  const load = useCallback(async (segments: readonly string[], selecting = false, force = false,
+    initialListing?: Extract<DirectoryListing, { status: 'complete' }>) => {
+    if (inFlightRef.current) return;
+    directoryBackgroundRefresh.cancel();
+    if (selecting) refreshedDirectories.current.clear();
+    if (!selecting) beginDisplayMeasurement('navigation', segments);
+    inFlightRef.current = true;
+    const request = requests.begin();
+    const endLoad = beginLibraryInterval('listState', { loading: true });
+    let failed = false;
+    let background: { root: string; key: string } | undefined;
+    const restoration = createDirectoryDisplayRestoration(() => queueScrollPosition(segments));
+    setOptimizationCancellable(!selecting);
+    const isCurrent = () => requests.isCurrent(request.id);
+    const previousPath = focusPath.current;
+    let selectionWaiting = selecting;
+    const subscription = selecting ? watchDirectoryProgress((event) => {
+      if (!isCurrent()) return;
+      if (event.stage === 'select' && selectionWaiting) { beginFolderSelectionMeasurement(); setOptimization({}); }
+      if (event.stage === 'read' && event.request === request.id && event.total !== undefined && event.completed !== undefined) {
+        setOptimization({ completed: event.completed, total: event.total });
+      }
+    }) : undefined;
+    let selectionCommitted = false;
+    try {
+      const previousRoot = selecting ? await activeRootId() : null;
+      if (selecting && !await selectRoot()) { cancelFolderSelectionMeasurement(); return; }
+      selectionCommitted = selecting;
+      selectionWaiting = false;
+      let selectedRoot: string | null = null;
+      if (selecting) {
+        visits.clear();
+        selectedRoot = await activeRootId();
+        if (!selectedRoot) throw new Error('Selected folder is unavailable');
+        if (previousRoot && previousRoot !== selectedRoot) await invalidateDirectorySnapshots(db, previousRoot);
+        if (!isCurrent()) return;
+        setOptimizationCancellable(true);
+      }
+      if (!isCurrent()) return;
+      restorePending.current = false;
+      callbacks.current.resetImports();
+      if (force) visits.clear();
+      const visited = visits.get(segments, directoryVisitEpoch());
+      const currentListing = listingRef.current;
+      let cachedVisit = !selecting && !force && visited?.generation === directoryVisitEpoch()
+        && visited.result.listing.status === 'complete' && currentListing.status === 'complete'
+        && visited.result.listing.rootId === currentListing.rootId ? visited.result : undefined;
+      if (cachedVisit?.listing.status === 'complete') {
+        const root = cachedVisit.listing.rootId;
+        const snapshot = await readDirectorySnapshotIdentity(db, root, segments);
+        if (!visited || !matchesDirectoryVisit(visited, snapshot) || await activeRootId() !== root
+            || visited?.generation !== directoryVisitEpoch()) {
+          visits.clear();
+          cachedVisit = undefined;
+        }
+      }
+      if (!isCurrent()) return;
+      if (!cachedVisit) setLoading(true);
+      setSelectionFailed(false);
+      setNotice('');
+      if (selecting) callbacks.current.startSelection();
+      const reused = selecting && selectedRoot ? await reuseSelectedDirectory(db, previousRoot, selectedRoot, request.signal) : null;
+      const selection = reused ? { root: reused, complete: true } : selecting && selectedRoot ? await optimizeSelectedDirectory(db, selectedRoot, {
+        signal: request.signal, progressId: request.id,
+        onProgress: (completed) => { if (isCurrent()) setOptimization({ completed }); },
+      }) : undefined;
+      if (selection && !selection.complete && isCurrent()
+          && !(selection.root.listing.status === 'complete' && selection.root.listing.partial)) setNotice(text.folderPartial);
+      const next = selection?.root ?? cachedVisit ?? await readAndIndex(db, segments, undefined, {
+        useCache: !force, progressId: selecting ? request.id : undefined, signal: request.signal, initialListing,
+        onListing: (initial) => {
+          if (!isCurrent()) return;
+          if (!selecting) restoration.queueOnce();
+          focusPath.current = segments;
+          setPath(segments);
+          setListing(initial);
+          setIndexed(false);
+          setPartialAccess(null);
+          setCachedListing(false);
+          if (!selecting) {
+            setOptimization(null);
+            setLoading(false);
+          }
+        },
+      });
+      if (selecting && next.listing.status !== 'complete') cancelFolderSelectionMeasurement();
+      if (!isCurrent()) return;
+      if (next.listing.status === 'complete') {
+        const key = JSON.stringify([next.listing.rootId, segments]);
+        if (next.indexed && !next.listing.partial && !next.recoveryPending) {
+          if (shouldRefreshSelectedRoot(next.cached, segments, selecting, params.rootChanged)
+              && !refreshedDirectories.current.has(key)) background = { root: next.listing.rootId, key };
+        }
+        rememberVisit(segments, next);
+        forward.current = selecting ? [] : recordDirectoryVisit(previousPath, segments, forward.current);
+        if (selecting) {
+          lastMedia.current = null;
+          clearScrollPositions();
+        }
+        restoration.queueOnce();
+      }
+      focusPath.current = segments;
+      setPath(segments);
+      callbacks.current.clearResults();
+      setListing(next.listing);
+      setIndexed(next.indexed);
+      setPartialAccess(partialAccessFor(next));
+      setCachedListing(next.cached);
+      setRecoveryPending(next.recoveryPending);
+      await rememberDirectory(db, next.listing, segments).catch((error) => {
+        reportException('index', 'saveDirectory', error);
+        setNotice(text.saveError);
+      });
+    } catch (error) { failed = true; if (selecting) cancelFolderSelectionMeasurement(); reportException('index', 'refresh', error);
+      if (!isCurrent()) return;
+      if (selecting && !selectionCommitted) setSelectionFailed(true);
+      else {
+        focusPath.current = segments;
+        setPath(segments);
+        setIndexed(false);
+        setListing({ status: 'incomplete' });
+      }
+    } finally {
+      endLoad(!failed && isCurrent() && !request.signal.aborted && (!selecting || selectionCommitted));
+      subscription?.remove();
+      if (requests.finish(request.id)) {
+        setOptimization(null);
+        inFlightRef.current = false;
+        setLoading(false);
+        if (background) {
+          const { root, key } = background;
+          void directoryBackgroundRefresh.run({
+            root, activeRoot: activeRootId,
+            current: () => requests.isCurrent(request.id) && !inFlightRef.current && focusPath.current === segments,
+            read: (signal) => refreshCachedDirectory(db, segments, root, signal),
+            publish: (result) => {
+              if (result.listing.status !== 'complete' || result.listing.rootId !== root || result.listing.partial
+                  || !result.indexed || result.recoveryPending) {
+                setIndexed(false);
+                setPartialAccess(null);
+                setCachedListing(true);
+                setRecoveryPending(result.recoveryPending);
+                return;
+              }
+              refreshedDirectories.current.add(key);
+              rememberVisit(segments, result);
+              setListing(result.listing);
+              setIndexed(true);
+              setPartialAccess(null);
+              setCachedListing(false);
+              setRecoveryPending(false);
+            },
+            failed: (error) => {
+              reportException('index', 'backgroundDirectoryRefresh', error);
+              setIndexed(false);
+              setPartialAccess(null);
+              setCachedListing(true);
+            },
+            unavailable: () => {
+              setIndexed(false);
+              setPartialAccess(null);
+              setCachedListing(true);
+              setNotice(text.folderUnavailable);
+            },
+          });
+        }
+      }
+    }
+  }, [beginDisplayMeasurement, db, rememberVisit, text.folderPartial, text.folderUnavailable, text.saveError, params.rootChanged, clearScrollPositions, queueScrollPosition, inFlightRef, setNotice, requests, visits]);
+
+  const cancelOptimization = useCallback(() => {
+    cancelFolderSelectionMeasurement();
+    requests.cancel();
+    inFlightRef.current = false;
+    setOptimization(null);
+    setLoading(false);
+    setIndexed(false);
+    setCachedListing(false);
+    setListing({ status: 'incomplete' });
+    setNotice(text.folderUnavailable);
+  }, [inFlightRef, requests, setNotice, text.folderUnavailable]);
+
+  useEffect(() => {
+    if (!focused || params.rootChanged === '1' || inFlightRef.current || loading || optimization || listing.status !== 'complete') return;
+    const frame = requestAnimationFrame(() => finishFolderSelectionMeasurement(listing.entries.length, cachedListing));
+    return () => cancelAnimationFrame(frame);
+  }, [focused, params.rootChanged, loading, optimization, listing, cachedListing, inFlightRef]);
+
+  const rememberMedia = useCallback((session: LibraryMediaSession) => { lastMedia.current = session; }, []);
+
+  const openLastMedia = useCallback(() => {
+    const session = lastMedia.current;
+    if (!session || inFlightRef.current) return;
+    directoryBackgroundRefresh.cancel();
+    inFlightRef.current = true;
+    setNotice('');
+    void (async () => {
+      const { rootId, path: mediaPath, identity } = session.source;
+      if (!identity || await activeRootId() !== rootId) return false;
+      const file = await observeFile(rootId, mediaPath);
+      if (file.state !== 'present' || file.fingerprint !== identity) return false;
+      return openLibraryMedia(db, { ...session.source, onViewed: (current) => {
+        lastMedia.current = { ...session, source: { ...session.source, ...current } };
+      } }, session.entries);
+    })().then((opened) => {
+      if (opened) beginDisplayMeasurement('mediaReturn', focusPath.current);
+      if (!opened) { lastMedia.current = null; setNotice(text.mediaUnavailable); }
+    }).catch((error) => {
+      reportException('index', 'reopenMedia', error);
+      setNotice(text.mediaUnavailable);
+    }).finally(() => { inFlightRef.current = false; });
+  }, [beginDisplayMeasurement, db, inFlightRef, setNotice, text.mediaUnavailable]);
+
+  const handleDirectorySwipe = useCallback((direction: 'left' | 'right') => {
+    if (inFlightRef.current || isScrollLocked()) return;
+    const target = directorySwipeTarget(focusPath.current, direction, forward.current, !!lastMedia.current);
+    if (target?.type === 'directory' && !sameDirectory(target.path, focusPath.current)) void load(target.path);
+    else if (target?.type === 'lastMedia') openLastMedia();
+  }, [inFlightRef, isScrollLocked, load, openLastMedia]);
+  useEffect(() => {
+    if (typeof params.openFolder !== 'string') return;
+    const segments = params.openFolder.split('/');
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      router.setParams({ openFolder: undefined });
+      if (segments.every((part) => part && part !== '.' && part !== '..' && !part.includes('\0'))) {
+        void load(segments);
+      } else setNotice(text.folderUnavailable);
+    });
+    return () => { active = false; };
+  }, [params.openFolder, load, router, setNotice, text.folderUnavailable]);
+
+  useFocusEffect(useCallback(() => {
+    if (inFlightRef.current || params.rootChanged === '1' || typeof params.openFolder === 'string') return;
+    let active = true;
+    const controller = new AbortController();
+    const opened = focusPath.current;
+    const restoring = restorePending.current;
+    const current = () => active && !inFlightRef.current && focusPath.current === opened
+      && restorePending.current === restoring;
+    const refresh = async () => {
+      const visible = listingRef.current;
+      if (!restoring && visible.status === 'complete' && !recoveryPendingRef.current
+          && await activeRootId() === visible.rootId) return;
+      if (restoring) {
+        setLoading(true);
+        if (restoreAttempt > 0) setSelectionFailed(false);
+      }
+      const { path: target, next } = restoring
+        ? await restoreDirectory(db, await activeRootId(), (segments, root) => readAndIndex(db, segments, root, { useCache: true, signal: controller.signal }))
+        : { path: opened, next: await readAndIndex(db, opened, undefined, { useCache: true, indexOnly: true, signal: controller.signal }) };
+      if (!current()) return;
+      rememberVisit(target, next);
+      if (restoring) {
+        restorePending.current = next.listing.status !== 'complete';
+        focusPath.current = target;
+        setPath(target);
+        setLoading(false);
+      }
+      setListing(next.listing);
+      setIndexed(next.indexed);
+      setPartialAccess(partialAccessFor(next));
+      setCachedListing(next.cached);
+      setRecoveryPending(next.recoveryPending);
+    };
+    void refresh().catch((error) => {
+      if (!controller.signal.aborted) reportException('index', restoring ? 'restoreDirectory' : 'focusRefresh', error);
+      if (!current()) return;
+      setIndexed(false);
+      setListing({ status: 'incomplete' });
+      setLoading(false);
+    });
+    return () => { active = false; controller.abort(); };
+  }, [db, params.rootChanged, params.openFolder, rememberVisit, restoreAttempt, inFlightRef]));
+
+  const resetNavigationHistory = useCallback(() => {
+    directoryBackgroundRefresh.cancel();
+    refreshedDirectories.current.clear();
+    visits.clear();
+    forward.current = [];
+    lastMedia.current = null;
+    clearScrollPositions();
+  }, [clearScrollPositions, visits]);
+
+  const retryDirectory = useCallback(() => {
+    if (restorePending.current) setRestoreAttempt((n) => n + 1);
+    else void load(path, false, true);
+  }, [load, path]);
+
+  return {
+    path, listing, loading, indexed, partialAccess, recoveryPending, cachedListing,
+    optimization, optimizationCancellable, selectionFailed, load, cancelOptimization, retryDirectory, resetNavigationHistory,
+    setListing, setIndexed, setPartialAccess, setRecoveryPending, setLoading, rememberMedia, handleDirectorySwipe,
+  };
+}

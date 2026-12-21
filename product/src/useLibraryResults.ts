@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { directoryBackgroundRefresh } from './directoryBackgroundRefresh';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { reportException } from './diagnostics';
 import { readIndexedDirectory } from './directorySnapshot';
@@ -95,6 +96,7 @@ export function useLibraryResults({ db, path, listing, indexed, moving, selected
 
   function searchRoot() {
     if (inFlightRef.current || (!moving && selected) || listing.status !== 'complete' || !query.trim()) return;
+    directoryBackgroundRefresh.cancel();
     inFlightRef.current = true;
     const controller = new AbortController();
     search.current = controller;

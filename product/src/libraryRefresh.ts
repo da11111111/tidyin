@@ -15,6 +15,8 @@ type RefreshOptions = {
   indexOnly?: boolean;
   initialListing?: Extract<DirectoryListing, { status: 'complete' }>;
   onListing?: (listing: Extract<Awaited<ReturnType<typeof readPublicDirectory>>, { status: 'complete' }>) => void;
+  scannedListing?: DirectoryListing;
+  background?: boolean;
 };
 
 // Serialize refreshes for this database, including calls from different screens.
@@ -33,6 +35,17 @@ export function readAndIndex(
 
 function requireActive(signal?: AbortSignal) {
   if (signal?.aborted) throw new Error('Directory refresh cancelled');
+}
+
+/** Keep an uninterruptible provider read outside the foreground index queue. */
+export async function refreshCachedDirectory(db: SQLiteDatabase, path: readonly string[], root: string, signal: AbortSignal) {
+  requireActive(signal);
+  const listing = await readPublicDirectory(db, path);
+  requireActive(signal);
+  if ((listing.status === 'complete' && listing.rootId !== root) || await activeRootId() !== root) {
+    return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: false, cached: false };
+  }
+  return readAndIndex(db, path, root, { signal, scannedListing: listing, background: true });
 }
 
 // One local query avoids three recovery passes on every directory visit.
@@ -74,8 +87,11 @@ async function performReadAndIndex(
   let cached = false;
   let saved = null;
   const root = await activeRootId();
+  if (options.background && (!root || root !== expectedRoot || await hasPendingRecovery(db, root))) {
+    return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: true, cached: false };
+  }
   const fresh = () => readFreshDirectory(db, expectedRoot ?? root, path,
-    () => readPublicDirectory(db, path, options.progressId));
+    () => options.scannedListing ? Promise.resolve(options.scannedListing) : readPublicDirectory(db, path, options.progressId), signal);
   if (options.useCache) {
     if (root && (!expectedRoot || root === expectedRoot)) {
       saved = await measurePerformance('cacheLookup', () => readDirectorySnapshot(db, root, path));
@@ -109,6 +125,7 @@ async function performReadAndIndex(
   // A partial provider response cannot establish that missing indexed items were deleted.
   if (listing.status === 'complete') options.onListing?.(listing);
   if (listing.status === 'complete' && listing.partial) {
+    if (options.background) return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: false, cached: false };
     rememberPartialDirectory(listing.rootId, path, listing);
     return await preparePartial(listing, false);
   }
@@ -119,7 +136,7 @@ async function performReadAndIndex(
     if (await activeRootId() !== listing.rootId) return { listing: { status: 'needs_access' as const }, indexed: false, recoveryPending: false, cached: false };
     return { listing, indexed: true, recoveryPending: false, cached: true };
   }
-  const recoveryPending = await measurePerformance('dbRecovery', async () => {
+  const recoveryPending = options.background ? false : await measurePerformance('dbRecovery', async () => {
   let importRecoveryPending = false;
   if (listing.status === 'complete') {
     try { await reconcileImports(db, listing.rootId); }

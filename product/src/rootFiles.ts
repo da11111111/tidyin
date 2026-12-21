@@ -202,8 +202,13 @@ export function getCoverImage(rootId: string, path: string, identity: string, vi
 }
 
 export async function selectRoot(): Promise<boolean> {
+  const previousRoot = await activeRootId();
   const selected = await (rootFiles?.selectRoot() ?? Promise.resolve(false));
-  if (selected) { clearPartialDirectories(); clearPreviewCache(); }
+  if (selected) {
+    clearPartialDirectories();
+    const currentRoot = await activeRootId();
+    if (!previousRoot || !currentRoot || previousRoot !== currentRoot) clearPreviewCache();
+  }
   return selected;
 }
 

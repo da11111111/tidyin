@@ -10,7 +10,6 @@ import { libraryStyles as styles } from './libraryStyles';
 export type ContextOverlayAction = { id: string; title: string; symbol: SFSymbol; destructive?: boolean; disabled?: boolean };
 type Overlay = {
   id: string; target: ContextRect; placement: ContextPreviewPlacement; values: ContextPreviewAnimation;
-  preview: ReactNode;
   interactive: boolean; actions: ContextOverlayAction[]; dismissLabel: string;
   background: ColorValue; border: ColorValue; text: ColorValue;
   onReady: () => void; onCancel: () => void; onAction: (id: string) => void;
@@ -87,12 +86,6 @@ function OverlayLayer({ overlay, frame, frameReady }: { overlay: Overlay; frame:
     accessibilityViewIsModal={interactive} accessibilityElementsHidden={!interactive}>
     <ContextMenuShade target={overlay.target} frame={frame} values={overlay.values}
       onDismiss={overlay.onCancel} dismissLabel={overlay.dismissLabel} />
-    {frameReady && <Animated.View pointerEvents="none" accessibilityElementsHidden
-      style={{ position: 'absolute', left: overlay.target.x - frame.x, top: overlay.target.y - frame.y,
-        width: overlay.target.width, height: overlay.target.height,
-        transform: [{ translateX: overlay.values.x }, { translateY: overlay.values.y }, { scale: overlay.values.scale }] }}>
-      {overlay.preview}
-    </Animated.View>}
     {frameReady && <Animated.ScrollView pointerEvents={interactive ? 'auto' : 'none'}
       accessibilityElementsHidden={!interactive} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
       style={[styles.contextMenu, { ...layout.menu, opacity: menuOpacity,

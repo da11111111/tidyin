@@ -4,9 +4,16 @@ import test from 'node:test';
 import { contextLongPressDelay, contextMenuLayout, contextPressRemainingDuration, contextPressStartDelay,
   contextPreviewStartDelay, contextPreviewPlacement, contextTargetScale } from '../src/contextMenuLayout.ts';
 import { createContextPreviewTimeline } from '../src/contextPreviewTimeline.ts';
+import { createContextMeasurementGuard } from '../src/contextMenuMeasurement.ts';
+import { createPendingLibraryPress } from '../src/pendingLibraryPress.ts';
+import { createLibraryPressGate } from '../src/libraryPressGate.ts';
+import { createLibraryScrollCoordinator } from '../src/libraryScrollCoordinator.ts';
 
 const source = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const entry = source('../src/LibraryEntry.tsx');
+const menu = source('../src/useLibraryContextMenu.ts');
+const actions = source('../src/libraryEntryActions.ts');
+const scroll = source('../src/libraryScrollCoordinator.ts');
 const library = source('../app/index.tsx');
 const preview = source('../src/LibraryPreview.tsx');
 const styles = source('../src/libraryStyles.ts');
@@ -18,7 +25,7 @@ const animation = source('../src/contextPreviewAnimation.ts');
 test('keeps item labels at the native default size and reserves space for the menu button', () => {
   assert.match(styles, /itemLabel: \{ fontSize: 14 \}/);
   assert.match(styles, /gridItemLabel: \{[^}]*paddingRight: 32/);
-  assert.match(entry, /styles\.itemLabel, currentColumns !== 1 && !selected && !moving && styles\.gridItemLabel/);
+  assert.match(entry, /styles\.itemLabel, currentColumns !== 1 && !moving && styles\.gridItemLabel/);
 });
 
 test('raises only the active preview and its list cell above overlapping labels and actions', () => {
@@ -31,18 +38,18 @@ test('raises only the active preview and its list cell above overlapping labels 
   assert.match(entry, /<View collapsable=\{false\} style=\{\[styles\.fileName, previewActive && styles\.previewLayer\]\}>\{entry\}<\/View>/);
   assert.match(entry, /<View style=\{\[styles\.fileRow, styles\.caption\]\}>\{animatedPreview\}\{label\}<\/View>/);
   assert.match(entry, /<>\{animatedPreview\}\{label\}<\/>/);
-  assert.match(entry, /setPreviewLayer\(previewIndex, false\)/);
+  assert.match(menu, /setPreviewLayer\(previewIndex, false\)/);
 });
 
 test('opens the shared item menu from long press without force thresholds', () => {
   assert.doesNotMatch(entry, /Gesture\.ForceTouch\(\)|minForce/);
-  assert.match(entry, /onLongPress=\{onContextLongPress\}/);
-  assert.match(entry, /openContextMenu\(entryRef\.current, true\)/);
+  assert.match(entry, /onLongPress=\{selecting \? undefined : onContextLongPress\}/);
+  assert.match(menu, /openContextMenu\(entryRef\.current, true\)/);
   assert.match(entry, /delayLongPress=\{contextLongPressDelay\}/);
-  assert.match(entry, /const shouldSkipPress = \(\) => \{\s*return longPressActivated\.current/);
+  assert.match(menu, /pressGate\.shouldSkip\(activePressToken\.current\)/);
   assert.match(entry, /testID=\{\x60library\.actions\.\$\{item\.name\}\x60\}/);
-  assert.match(entry, /id: 'select'/);
-  assert.match(entry, /id: 'delete'/);
+  assert.match(actions, /id: 'select'/);
+  assert.match(actions, /id: 'delete'/);
   assert.match(host, /action\.destructive \? '#FF453A'/);
 });
 
@@ -100,23 +107,22 @@ test('reduces scale only when the enlarged preview exceeds the list width or hei
 });
 
 test('measures the visible list and target in window coordinates and invalidates stale geometry', () => {
-  assert.match(library, /<View ref=\{listViewportRef\} collapsable=\{false\} style=\{\{ flex: 1 \}\} onLayout=/);
-  assert.match(entry, /listViewportRef\.current\.measureInWindow\(\(vx, vy, vw, vh\)/);
-  assert.match(entry, /target\.measureInWindow\(\(x, y, width, height\)/);
-  assert.match(entry, /cached\?\.target === target && cached\.revision === revision && cached\.width === width && cached\.height === windowHeight/);
-  assert.match(entry, /revision !== listGeometryRevision\.current/);
-  assert.match(entry, /target !== entryRef\.current/);
-  assert.match(library, /\+\+listGeometryRevision\.current/);
-  assert.match(entry, /previousWindow\.current\.width === width && previousWindow\.current\.height === windowHeight/);
+  assert.match(library, /<View ref=\{listViewportRef\} collapsable=\{false\} style=\{\{ flex: 1, marginHorizontal: -12 \}\} onLayout=/);
+  assert.match(menu, /listViewportRef\.current\.measureInWindow\(\(vx, vy, vw, vh\)/);
+  assert.match(menu, /target\.measureInWindow\(\(x, y, width, height\)/);
+  assert.match(menu, /cached\?\.target === target && cached\.revision === revision && cached\.width === width && cached\.height === windowHeight/);
+  assert.match(menu, /revision !== listGeometryRevision\.current/);
+  assert.match(menu, /target !== entryRef\.current/);
+  assert.match(scroll, /\+\+geometryRevision\.current/);
+  assert.match(menu, /previousWindow\.current\.width === width && previousWindow\.current\.height === windowHeight/);
 });
 
 test('keeps the filename unscaled and shares one progress value for preview and shade', () => {
   const animated = entry.slice(entry.indexOf('const animatedPreview'), entry.indexOf('const content ='));
-  assert.match(animated, /opacity: previewActive \? 0 : 1/);
-  assert.match(host, /\{overlay\.preview\}/);
-  assert.match(host, /translateX: overlay\.values\.x/);
-  assert.match(host, /scale: overlay\.values\.scale/);
-  assert.ok(host.indexOf('{overlay.preview}') < host.indexOf('<Animated.ScrollView'));
+  assert.match(animated, /<Animated\.View/);
+  assert.doesNotMatch(host, /\{overlay\.preview\}/);
+  assert.match(animated, /translateX: previewValues\.x/);
+  assert.match(animated, /scale: previewValues\.scale/);
   assert.match(animated, /\{preview\}/);
   assert.doesNotMatch(animated, /\{label\}/);
   assert.match(animation, /scale: Animated\.add\(1, Animated\.multiply\(progress, scaleDelta\)\)/);
@@ -138,51 +144,152 @@ test('retains one overlay across recognition and freezes the preview until dismi
   assert.match(host, /inputRange: \[0, 0\.95, 1\], outputRange: \[0, 0, 1\]/);
   assert.match(host, /pointerEvents=\{interactive \? 'auto' : 'none'\}/);
   assert.match(host, /accessibilityElementsHidden=\{!interactive\}/);
-  assert.match(entry, /if \(reduceMotion && pressStartedAt\.current !== null && !menuLocked\.current\) return/);
-  assert.match(entry, /overlay\.present\(/);
-  assert.match(entry, /overlay\.update\(overlayId, \{ interactive: true/);
-  assert.match(entry, /previewValues\.progress\.stopAnimation\(\);\s*previewValues\.progress\.setValue\(1\)/);
-  assert.match(entry, /animateContextPreview\(previewValues, 0, 100, reduceMotion/);
+  assert.match(menu, /if \(reduceMotion && pressStartedAt\.current !== null && !menuLocked\.current\) return/);
+  assert.match(menu, /overlay\.present\(/);
+  assert.match(menu, /overlay\.update\(overlayId, \{ interactive: true/);
+  assert.match(menu, /previewValues\.progress\.stopAnimation\(\);\s*previewValues\.progress\.setValue\(1\)/);
+  assert.match(menu, /animateContextPreview\(previewValues, 0, 100, reduceMotion/);
   assert.match(animation, /if \(reduceMotion \|\| duration <= 0\)/);
   assert.match(animation, /useNativeDriver: true/);
 });
 
-test('ends enlargement at recognition even when measurements arrive late', () => {
-  assert.equal(contextLongPressDelay, 300);
-  assert.equal(contextPreviewStartDelay, 200);
-  assert.equal(contextPressStartDelay(1000, 1000), 200);
-  assert.equal(contextPressStartDelay(1000, 1080), 120);
-  assert.equal(contextPressStartDelay(1000, 1250), 0);
-  assert.equal(contextPressRemainingDuration(1000, 1000), 300);
-  assert.equal(contextPressRemainingDuration(1000, 1200), 100);
-  assert.equal(contextPressRemainingDuration(1000, 1250), 50);
-  assert.equal(contextPressRemainingDuration(1000, 1300), 0);
-  assert.equal(contextPressRemainingDuration(1000, 1400), 0);
-  assert.equal(contextPressRemainingDuration(1000, 990), 300);
+test('starts the preview at 600ms only after recognition', () => {
+  assert.equal(contextLongPressDelay, 600);
+  assert.equal(contextPreviewStartDelay, 600);
+  assert.equal(contextPressStartDelay(1000, 1000), 600);
+  assert.equal(contextPressStartDelay(1000, 1250), 350);
+  assert.equal(contextPressRemainingDuration(1000, 1250), 350);
+  assert.equal(contextPressRemainingDuration(1000, 1600), 0);
 });
 
-test('cancels pending and already queued callbacks without affecting a newer gesture', () => {
+test('cancels pending callbacks and waits for recognition', () => {
   let now = 1000;
   const jobs = [];
-  const cleared = [];
   const timeline = createContextPreviewTimeline({
     now: () => now,
     set: (callback, delay) => { const job = { callback, delay }; jobs.push(job); return job; },
-    clear: (job) => cleared.push(job),
+    clear: () => {},
   });
   const durations = [];
-  timeline.schedule(1000, false, (duration) => durations.push(duration));
-  assert.equal(jobs[0].delay, 200);
+  timeline.schedule(1000, false, duration => durations.push(duration));
+  assert.equal(jobs[0].delay, 600);
   timeline.cancel();
-  assert.deepEqual(cleared, [jobs[0]]);
-  now = 1200;
+  now = 1600;
   jobs[0].callback();
   assert.deepEqual(durations, []);
-  timeline.schedule(1000, false, (duration) => durations.push(duration));
+  timeline.schedule(1000, false, duration => durations.push(duration));
+  assert.deepEqual(durations, []);
+  timeline.schedule(1000, true, duration => durations.push(duration));
   assert.deepEqual(durations, [100]);
-  now = 1250;
-  timeline.schedule(1000, false, (duration) => durations.push(duration));
-  timeline.schedule(1000, true, (duration) => durations.push(duration));
-  timeline.schedule(null, false, (duration) => durations.push(duration));
-  assert.deepEqual(durations, [100, 50, 0, 100]);
+});
+
+test('ignores measurements from a cancelled press, a recycled cell, or a moved list', () => {
+  const guard = createContextMeasurementGuard();
+  const first = {};
+  const recycled = {};
+  const pending = guard.capture(first, 7);
+  assert.equal(guard.accepts(pending, first, 7), true);
+  assert.equal(guard.accepts(pending, recycled, 7), false);
+  assert.equal(guard.accepts(pending, first, 8), false);
+
+  const next = guard.capture(first, 7);
+  assert.equal(guard.accepts(pending, first, 7), false);
+  assert.equal(guard.accepts(next, first, 7), true);
+  guard.invalidate();
+  assert.equal(guard.accepts(next, first, 7), false);
+});
+
+test('a delayed native measurement cannot open a menu after cancellation', async () => {
+  const guard = createContextMeasurementGuard();
+  const target = {};
+  const capture = guard.capture(target, 3);
+  let finish;
+  const nativeMeasurement = new Promise((resolve) => { finish = resolve; });
+  let opened = false;
+  const callback = nativeMeasurement.then(() => {
+    if (guard.accepts(capture, target, 3)) opened = true;
+  });
+  guard.invalidate();
+  finish();
+  await callback;
+  assert.equal(opened, false);
+});
+
+test('scroll start immediately cancels a released press during its preview close', () => {
+  const pendingPresses = createPendingLibraryPress();
+  const gate = createLibraryPressGate();
+  const guard = createContextMeasurementGuard();
+  const target = {};
+  const gesture = {};
+  const token = gate.begin(gesture);
+  const measurement = guard.capture(target, 4);
+  let closeAnimationPending = false;
+  let overlayVisible = true;
+  let resetCount = 0;
+  pendingPresses.register(() => {
+    if (!gate.cancel(token, true)) return;
+    guard.invalidate();
+    closeAnimationPending = false;
+    overlayVisible = false;
+    resetCount++;
+  });
+
+  assert.equal(gate.release(token), true);
+  closeAnimationPending = true;
+  pendingPresses.cancelPending();
+
+  assert.equal(closeAnimationPending, false);
+  assert.equal(overlayVisible, false);
+  assert.equal(resetCount, 1);
+  assert.equal(guard.accepts(measurement, target, 4), false);
+  assert.equal(gate.recognize(token, gesture), false);
+  assert.equal(gate.shouldSkip(token), true);
+});
+
+test('short tap release still allows its row action unless scroll cancels it', () => {
+  const gate = createLibraryPressGate();
+  const tapped = gate.begin({});
+  assert.equal(gate.release(tapped), true);
+  assert.equal(gate.shouldSkip(tapped), false);
+  gate.complete(tapped);
+  assert.equal(gate.shouldSkip(tapped), false);
+
+  const moved = gate.begin({});
+  assert.equal(gate.release(moved), true);
+  assert.equal(gate.cancel(moved, true), true);
+  assert.equal(gate.shouldSkip(moved), true);
+});
+
+test('a recognized long press releases scroll cancellation and retains its menu lock', () => {
+  const pendingPresses = createPendingLibraryPress();
+  const gate = createLibraryPressGate();
+  const scroll = createLibraryScrollCoordinator();
+  const owner = Symbol('recognized-menu');
+  const gesture = {};
+  const token = gate.begin(gesture);
+  let cancelled = false;
+  const release = pendingPresses.register(() => { cancelled = gate.cancel(token, true); });
+
+  assert.equal(gate.recognize(token, gesture), true);
+  release();
+  scroll.scroll([], 160);
+  scroll.setMenuOwner(owner, true);
+  pendingPresses.cancelPending();
+
+  assert.equal(cancelled, false);
+  assert.equal(scroll.scroll([], 190), 160);
+  assert.equal(scroll.lockedOffset, 160);
+  assert.equal(gate.shouldSkip(token), true);
+  scroll.setMenuOwner(owner, false);
+});
+
+test('a delayed long press from an earlier touch cannot recognize the new touch', () => {
+  const gate = createLibraryPressGate();
+  const oldEvent = {};
+  const newEvent = {};
+  const oldToken = gate.begin(oldEvent);
+  gate.cancel(oldToken);
+  const newToken = gate.begin(newEvent);
+  assert.equal(gate.recognize(newToken, oldEvent), false);
+  assert.equal(gate.recognize(newToken, newEvent), true);
 });

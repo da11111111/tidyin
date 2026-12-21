@@ -1,3 +1,5 @@
+import { invalidateDirectoryVisits } from './directoryVisitEpoch.ts';
+
 export type PreviewData = { uri: string | null; counts?: { photos: number; videos: number } };
 
 // Display-only cache survives list remounts. Source access is still checked for
@@ -28,6 +30,7 @@ export function clearPreviewCache() {
   values.clear();
   generation++;
   epoch++;
+  invalidateDirectoryVisits();
   for (const listener of listeners) listener();
 }
 

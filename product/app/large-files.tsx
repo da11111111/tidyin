@@ -52,7 +52,7 @@ export default function LargeFiles() {
       .finally(() => { if (current === generation.current) busy.current = false; });
   }
   return <View style={{ flex: 1, padding: 24, gap: 12, backgroundColor: colors.background }}>
-    <ScreenBackButton destination="/storage" label={text.storage} testID="largeFiles.back" />
+    <ScreenBackButton destination="/settings" label={text.settings} testID="largeFiles.back" />
     <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.largeFiles}</Text>
     {failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.storageError}</Text>}
     <FlatList data={rows} keyExtractor={(item) => item.id} renderItem={({ item }) =>

@@ -1,0 +1,26 @@
+{
+  "events": {
+    "buttonSearch": true, "buttonAdd": true, "buttonCancel": true, "buttonChooseFolder": true,
+    "buttonRetry": true, "buttonBack": true, "buttonRoot": true, "buttonReload": true,
+    "buttonMore": true, "buttonRestore": true, "buttonSelect": true, "buttonDescendants": true,
+    "buttonSort": true, "buttonGrid": true, "buttonImport": true, "buttonRemoveOriginal": true,
+    "buttonCreateFolder": true, "buttonSearchAll": true, "buttonMove": true, "buttonCompress": true,
+    "buttonTrash": true, "buttonMoveHere": true, "buttonMenu": true,
+    "listState": true, "listVisible": true, "listLayout": true, "listRestore": true,
+    "listScrollBegin": true, "listScrollSample": true, "listScrollEnd": true, "listLock": true, "scrollCorrection": true,
+    "pressIn": true, "pressOut": true, "itemPress": true, "longPress": true, "pressCancel": true,
+    "previewMeasureStart": true, "previewMeasureResult": true, "previewMeasureStale": true,
+    "previewPrepared": true, "previewStart": true, "previewClose": true, "previewReset": true,
+    "previewMount": true, "previewUnmount": true, "previewResolveStart": true, "previewResolveEnd": true,
+    "previewResolveCancel": true, "previewImageLoad": true, "previewImageError": true,
+    "menuOpen": true, "menuClose": true, "menuAction": true, "menuMeasureRetry": true
+  },
+  "fields": {
+    "index": true, "token": true, "revision": true, "attempt": true, "offset": true,
+    "previous": true, "lockedOffset": true, "x": true, "y": true, "width": true, "height": true,
+    "active": true, "interactive": true, "ready": true, "cached": true, "locked": true,
+    "dragging": true, "duration": true, "value": true, "count": true, "columns": true,
+    "partial": true, "loading": true, "visible": true, "first": true, "last": true,
+    "itemKind": true, "selected": true, "scrollEnabled": true, "targetY": true, "viewportY": true
+  }
+}

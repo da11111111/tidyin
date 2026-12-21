@@ -1,0 +1,48 @@
+import { lockedScrollCorrection, updateContextMenuOwners } from './contextMenuScrollLock.ts';
+
+// Coordinates native scroll events, menu locks and deferred position restoration.
+export function createLibraryScrollCoordinator() {
+  let owners: ReadonlySet<symbol> = new Set();
+  let lockedOffset: number | null = null;
+  let lastOffset: number | null = null;
+  let layout = '';
+  let restoreGeneration = 0;
+  let pending: { generation: number; offset: number } | null = null;
+  const offsets = new Map<string, number>();
+  const geometryRevision = { current: 0 };
+
+  return {
+    geometryRevision,
+    setMenuOwner(owner: symbol, open: boolean) {
+      const next = updateContextMenuOwners(owners, owner, open);
+      if (next === owners) return null;
+      const firstLock = owners.size === 0 && next.size > 0;
+      owners = next;
+      if (firstLock) lockedOffset = lastOffset ?? 0;
+      else if (owners.size === 0) lockedOffset = null;
+      return { owners, firstLock, lockedOffset };
+    },
+    get lockedOffset() { return lockedOffset; },
+    get lastOffset() { return lastOffset; },
+    get pendingRestore() { return pending; },
+    updateLayout(next: string) {
+      if (layout !== next) { layout = next; ++geometryRevision.current; }
+    },
+    scroll(path: readonly string[], offset: number) {
+      if (lockedOffset !== null) return lockedScrollCorrection(offset, lockedOffset);
+      if (lastOffset !== offset) { lastOffset = offset; ++geometryRevision.current; }
+      if (pending === null) offsets.set(JSON.stringify(path), offset);
+      return null;
+    },
+    clearPositions() { offsets.clear(); pending = null; },
+    queuePosition(path: readonly string[]) {
+      pending = { generation: ++restoreGeneration, offset: offsets.get(JSON.stringify(path)) ?? 0 };
+    },
+    isPendingRestore(request: { generation: number; offset: number }) { return pending === request; },
+    finishRestore(request: { generation: number; offset: number }) {
+      if (pending !== request) return false;
+      pending = null;
+      return true;
+    },
+  };
+}
