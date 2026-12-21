@@ -1,12 +1,31 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 const source = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const bookmark = source('../modules/tidyin-files/ios/FolderBookmark.swift');
 const module = source('../modules/tidyin-files/ios/TidyinFilesModule.swift');
 const diagnostics = source('../modules/tidyin-files/ios/NativeDiagnostics.swift');
 const store = source('../modules/tidyin-files/ios/DiagnosticStore.swift');
+
+test('Swift boundary classification and counters', {
+  skip: process.platform === 'darwin' ? false : 'Swift compiler for iOS is available on macOS',
+}, () => {
+  const temporary = mkdtempSync(path.join(tmpdir(), 'tidyin-child-boundary-'));
+  try {
+    const executable = path.join(temporary, 'boundary-tests');
+    const file = (name) => fileURLToPath(new URL(name, import.meta.url));
+    execFileSync('swiftc', ['-parse-as-library', file('../modules/tidyin-files/ios/ChildBoundary.swift'),
+      file('./swift/ChildBoundaryTests.swift'), '-o', executable]);
+    execFileSync(executable);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
 
 test('child type retries without optional metadata and requires link safety before fallback', () => {
   const child = bookmark.slice(bookmark.indexOf('private func childType('), bookmark.indexOf('func read(segments:'));
@@ -68,11 +87,14 @@ test('coordinated directory reads use shallow enumeration and fallback only on f
   const read = bookmark.slice(bookmark.indexOf('func read(segments:'), bookmark.indexOf('func withSelectedRoot'));
   assert.match(read, /NSFileCoordinator\(\)\.coordinate[\s\S]*?RootSelectionTrace\.children\(at: directory/);
   assert.match(read, /target = try trace\.measure\("resolveChild"\) \{ try selectedChild\(segment, in: target, root: root, trace: trace\) \}/);
-  assert.match(read, /try checkChildBoundary\(child, in: directory\)/);
+  assert.match(read, /let boundary = childBoundary\(child, in: directory\)[\s\S]*?guard boundary == \.valid else \{[\s\S]*?skipped \+= 1\s*continue/);
+  assert.match(read, /if values\.isLink \|\| \(!values\.isDirectory && !values\.isRegular\) \{ continue \}/);
   assert.doesNotMatch(read, /checkBoundary\(directory, root: root\)/);
   const child = bookmark.slice(bookmark.indexOf('private func selectedChild('), bookmark.indexOf('func read(segments:'));
   assert.match(child, /RootSelectionTrace\.children\(at: directory[\s\S]*?lastPathComponent\.utf8\.elementsEqual\(segment\.utf8\)[\s\S]*?matches\.count == 1[\s\S]*?trace\.inspectTarget\(root: root, target: match\)[\s\S]*?trace\.targetAttributes\(match, requireNonSymlink: true\)[\s\S]*?checkChildBoundary\(match, in: directory\)/);
-  assert.match(bookmark, /private func checkChildBoundary[\s\S]*?resolved\.count == boundary\.count \+ 1, resolved\.starts\(with: boundary\)/);
+  const boundary = source('../modules/tidyin-files/ios/ChildBoundary.swift');
+  assert.match(boundary, /child\.count == directory\.count \+ 1/);
+  assert.match(boundary, /child\.starts\(with: directory\)/);
   assert.doesNotMatch(read, /appendPathComponent\(segment\)/);
   for (const stage of ['resolve', 'access', 'list', 'childItemAttributes', 'coordinate']) {
     assert.ok(read.includes('"' + stage + '"'), stage);
@@ -84,8 +106,8 @@ test('target and child failures are separated and diagnostics contain only fixed
   const trace = source('../modules/tidyin-files/ios/RootSelectionTrace.swift');
   assert.match(read, /try trace\.targetAttributes\(directory,?[\s\S]*?RootSelectionTrace\.children/);
   assert.match(read, /catch \{\s*failureCounts\.add\(child, stage: "childItemAttributes", error: error\)[\s\S]*?skipped \+= 1\s*continue/);
-  assert.match(read, /try checkChildBoundary\(child, in: directory\)/);
-  assert.match(read, /if let firstFailure, skipped == children\.count \{ throw firstFailure \}/);
+  assert.match(read, /trace\.recordBoundaryRejections\(boundaryRejections\)/);
+  assert.match(read, /ChildListingDisposition\.assess\(validCount: entries\.count, failureCount: skipped\) == \.failed[\s\S]*?throw firstFailure/);
   assert.match(read, /if collected\.skipped > 0 \{\s*result\["partial"\] = true/);
   assert.match(read, /trace\.inspectTarget\(root: root, target: directory\)[\s\S]*?trace\.targetAttributes\(directory/);
   assert.doesNotMatch(read, /alreadyValidated|if !alreadyValidated/);
