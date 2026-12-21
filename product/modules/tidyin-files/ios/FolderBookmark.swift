@@ -268,12 +268,16 @@ final class FolderBookmark {
     }
 #endif
 
-    private func checkChildBoundary(_ child: URL, in directory: URL) throws {
+    private func childBoundary(_ child: URL, in directory: URL) -> ChildBoundaryAssessment {
         // A coordinator may return a different URL for its requested item.
         // Validate each enumerated child against that coordinated directory.
         let boundary = directory.resolvingSymlinksInPath().standardizedFileURL.pathComponents
         let resolved = child.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-        guard resolved.count == boundary.count + 1, resolved.starts(with: boundary) else {
+        return .assess(directory: boundary, child: resolved)
+    }
+
+    private func checkChildBoundary(_ child: URL, in directory: URL) throws {
+        guard childBoundary(child, in: directory) == .valid else {
             throw DiagnosticFailure(stage: "boundary", cause: FolderError.invalidChild)
         }
     }
@@ -390,6 +394,7 @@ final class FolderBookmark {
                     var skipped = 0
                     var failureCounts = RootSelectionTrace.ChildFailureCounts()
                     var fallbackFailures = RootSelectionTrace.ChildFailureCounts()
+                    var boundaryRejections = ChildBoundaryRejections()
                     var firstFailure: Error?
                     let step = max(1, children.count / 100)
                     progress?(0, children.count)
@@ -409,8 +414,15 @@ final class FolderBookmark {
                         }
                         if values.isLink || (!values.isDirectory && !values.isRegular) { continue }
                         let optionalMetadata = values.metadata
-                        // A boundary violation invalidates the whole listing, even if other children succeeded.
-                        try checkChildBoundary(child, in: directory)
+                        // Reject this child without exposing or indexing it. Requested paths
+                        // still use the strict checkChildBoundary above.
+                        let boundary = childBoundary(child, in: directory)
+                        guard boundary == .valid else {
+                            boundaryRejections.record(boundary)
+                            if firstFailure == nil { firstFailure = DiagnosticFailure(stage: "boundary", cause: FolderError.invalidChild) }
+                            skipped += 1
+                            continue
+                        }
                         let contentType = optionalMetadata?.contentType ?? UTType(filenameExtension: child.pathExtension)
                         let kind: String
                         if values.isDirectory == true { kind = "folder" }
@@ -438,11 +450,14 @@ final class FolderBookmark {
                     }
                     }
                     trace.record("listedItems", value: "count\(children.count)")
-                    trace.recordChildFailures(failureCounts, total: skipped)
+                    trace.recordChildFailures(failureCounts, total: failureCounts.total)
+                    trace.recordBoundaryRejections(boundaryRejections)
                     if fallbackFailures.total > 0 {
                         trace.recordChildFailures(fallbackFailures, total: fallbackFailures.total, label: "childFallbackFailures")
                     }
-                    if let firstFailure, skipped == children.count { throw firstFailure }
+                    if ChildListingDisposition.assess(validCount: entries.count, failureCount: skipped) == .failed {
+                        throw firstFailure ?? DiagnosticFailure(stage: "childProcessing", cause: FolderError.unavailable)
+                    }
                     return (entries, skipped)
                 }
             }
