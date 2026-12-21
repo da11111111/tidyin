@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { DirectoryListing } from './rootFiles';
 import type { ScannedEntry } from './scanPlan';
 import { clearPartialDirectories } from './partialDirectoryCache.ts';
-import { clearPreviewCache } from './previewCache.ts';
+import { clearPreviewCache, invalidateDirectoryPreviews } from './previewCache.ts';
 import { isReservedTrashPath } from './trashPaths.ts';
 
 type Snapshot = { parent_id: string | null; label: string; directory_label: string | null; identity: string | null };
@@ -37,6 +37,11 @@ export async function readDirectorySnapshot(
   return result;
 }
 
+/** Read a completed index without contacting the file provider. */
+export async function readIndexedDirectory(db: SnapshotDB, rootId: string, path: readonly string[]): Promise<DirectoryListing> {
+  return (await readDirectorySnapshot(db, rootId, path))?.listing ?? { status: 'incomplete' };
+}
+
 export async function invalidateDirectorySnapshots(
   db: Pick<SQLiteDatabase, 'runAsync'>, rootId: string, path?: readonly string[],
 ) {
@@ -61,8 +66,9 @@ export async function readFreshDirectory(
   read: () => Promise<DirectoryListing>,
 ): Promise<DirectoryListing> {
   const invalidate = async () => {
-    clearPartialDirectories(root ?? undefined);
-    clearPreviewCache();
+    // A failed child scan cannot invalidate unrelated visited directories or
+    // their thumbnails. Only invalidate covers affected by this directory.
+    if (root) invalidateDirectoryPreviews(root, path);
     if (root) await db.runAsync('DELETE FROM directory_snapshots WHERE root_id = ? AND path = ?;', root, path.join('/'));
   };
   let listing: DirectoryListing;

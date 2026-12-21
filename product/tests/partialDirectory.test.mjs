@@ -38,6 +38,7 @@ test('direct index and trash restoration guard partial listings before mutation'
   const source = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
   assert.match(source('../src/libraryIndex.ts'), /if \(listing\.partial\) return false;\s*return recordDirectoryListing/);
   assert.match(source('../src/trashRestore.ts'), /if \(listing\.partial\) return 'blocked';[\s\S]*?planRestoreName/);
-  assert.match(source('../src/libraryRefresh.ts'), /if \(listing\.status === 'complete' && listing\.partial\)[\s\S]*?return \{ listing, indexed: false/);
-  assert.match(source('../app/index.tsx'), /listing\.partial &&[\s\S]*?text\.folderPartial[\s\S]*?onPress=\{\(\) => \{ void load\(path\);/);
+  assert.match(source('../src/libraryRefresh.ts'), /if \(listing\.status === 'complete' && listing\.partial\)[\s\S]*?return await preparePartial/);
+  assert.match(source('../src/libraryRefresh.ts'), /return \{ listing, indexed: false, recoveryPending, cached, partialOperable \}/);
+  assert.match(source('../app/index.tsx'), /listing\.partial &&[\s\S]*?text\.folderPartial[\s\S]*?onPress=\{\(\) => \{ void load\(path, false, true\);/);
 });

@@ -2,20 +2,21 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { useTheme } from 'expo-router/react-navigation';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useCallback, useEffect, useId, useRef, useState, type ElementRef } from 'react';
-import { Animated, Platform, Pressable, Text, View, type HostInstance } from 'react-native';
+import { Platform, Pressable, Text, View, type HostInstance } from 'react-native';
 
 import { useLibraryContextOverlay } from './LibraryContextOverlay';
 import { LibraryPreviewView, useLibraryPreview } from './LibraryPreview';
 import { contextLongPressDelay, contextPreviewPlacement, type ContextRect } from './contextMenuLayout';
 import { animateContextPreview, createContextPreviewAnimation, setContextPreviewDestination } from './contextPreviewAnimation';
 import { createContextPreviewTimeline } from './contextPreviewTimeline';
-import { reportException } from './diagnostics';
+import { reportDiagnostic, reportException } from './diagnostics';
+import { persistAlbumCover } from './albumCoverSave';
 import type { useLabels } from './labels';
 import { libraryStyles as styles } from './libraryStyles';
-import { favoriteIndexedEntry, saveAlbumCover } from './mediaIndex';
+import { favoriteIndexedEntry, saveVerifiedAlbumCover } from './mediaIndex';
 import { selectionPath, type MoveSelection } from './moveSelection';
 import { openLibraryMedia, type LibraryMedia, type LibraryMediaSession, type LibraryMediaSource } from './openLibraryMedia';
-import { getCoverImage, type DirectoryListing } from './rootFiles';
+import { getCoverImage, observeFile, type DirectoryListing } from './rootFiles';
 import type { ScannedEntry } from './scanPlan';
 import type { LibraryMatch } from './searchLibrary';
 import type { ZipSelection } from './zipSelection';
@@ -45,25 +46,25 @@ type LibraryEntryContext = {
   setPreviewLayer: (index: number, active: boolean) => void;
   setContextMenuOpen: (owner: symbol, open: boolean) => void;
   text: ReturnType<typeof useLabels>;
-  coverRevision: number;
   selection: (item: Entry) => ZipSelection | null;
   setFilter: (value: 'all') => void;
   setMoving: (value: readonly MoveSelection[]) => void;
   setNotice: (value: string) => void;
-  setCoverRevision: (update: (previous: number) => number) => void;
   requestRename: (item: Entry) => void;
   requestExtract: (item: Entry) => void;
   requestTrash: (entries: readonly ZipSelection[]) => void;
   requestZip: (items?: readonly ZipSelection[] | null) => void;
   toggleSelection: (item: Entry) => void;
   inFlight: { current: boolean };
-  setLoading: (value: boolean) => void;
   rememberMedia: (session: LibraryMediaSession) => void;
+  beginMediaReturn: () => void;
+  thumbnailDisplayed: () => void;
+  measurementVersion: number;
   load: (path: readonly string[], selecting?: boolean) => Promise<void>;
 };
 
 type MenuAction = { id: 'select' | 'rename' | 'move' | 'extract' | 'compress' | 'favorite' | 'cover' | 'delete';
-  title: string; symbol: SFSymbol; destructive?: boolean };
+  title: string; symbol: SFSymbol; destructive?: boolean; disabled?: boolean };
 
 export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryContext }) {
   const [menuOwner] = useState(() => Symbol('library-context-menu'));
@@ -86,16 +87,11 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   const pressVersion = useRef(0);
   const longPressActivated = useRef(false);
   const [previewValues] = useState(createContextPreviewAnimation);
-  const previewTransform = [
-    { translateX: previewValues.x },
-    { translateY: previewValues.y },
-    { scale: previewValues.scale },
-  ];
   const entryRef = useRef<ElementRef<typeof View>>(null);
   const { db, path, expand, moving, selected, loading, listing, files, currentColumns, colors, dark, reduceMotion,
-    width, windowHeight, listViewportRef, listGeometryRevision, previewIndex, previewVisible, previewActive, setPreviewLayer, setContextMenuOpen, text, coverRevision, selection, setFilter, setMoving, setNotice, setCoverRevision,
-    requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight: inFlightRef, setLoading, load,
-    rememberMedia } = ctx;
+    width, windowHeight, listViewportRef, listGeometryRevision, previewIndex, previewVisible, previewActive, setPreviewLayer, setContextMenuOpen, text, selection, setFilter, setMoving, setNotice,
+    requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight: inFlightRef, load,
+    rememberMedia, beginMediaReturn, thumbnailDisplayed, measurementVersion } = ctx;
   const menuLocked = useRef(false);
   const setOwnMenuLock = useCallback((open: boolean) => {
     if (menuLocked.current === open) return;
@@ -145,21 +141,28 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   const prefix = 'parentPath' in item ? (expand ? displayParent.slice(path.length) : displayParent) : [];
   const mediaKind = item.kind === 'photo' || item.kind === 'video' ? item.kind : null;
   const canEdit = selection(item) !== null;
+  const canShowCover = !!mediaKind && parent.length > 0;
   const previewEnabled = listing.status === 'complete' && !moving;
   const previewData = useLibraryPreview({
     rootId: listing.status === 'complete' ? listing.rootId : '', address, item,
-    revision: folder ? coverRevision : 0, enabled: previewEnabled && previewVisible,
+    enabled: previewEnabled && previewVisible,
   });
   const displayedPreview = previewData;
   const label = (
     <Text numberOfLines={1} testID={mediaKind ? undefined : `library.item.${item.name}`}
-      style={{ color: colors.text, paddingRight: currentColumns !== 1 && !selected && !moving && canEdit ? 26 : 0 }}>
+      style={[styles.itemLabel, currentColumns !== 1 && !selected && !moving && styles.gridItemLabel, { color: colors.text }]}>
       {prefix.length > 0 && <Text style={{ color: dark ? '#A3A3A3' : '#737373' }}>{prefix.join('/') + '/'}</Text>}
       {item.displayName || item.name}
     </Text>
   );
   const row = [styles.row, { borderBottomColor: colors.border }];
   const marked = selected?.some((entry) => selectionPath(entry) === [...parent, item.name].join('/'));
+  const preview = previewEnabled ? (
+    <LibraryPreviewView item={item} data={displayedPreview}
+      onDisplayed={previewVisible ? thumbnailDisplayed : undefined} displayVersion={measurementVersion}
+      ratio={aspectRatios[currentColumns]} photoLabel={text.photo} videoLabel={text.video}
+      selected={!!selected && !moving && !!marked} />
+  ) : null;
   const canFavorite = item.kind === 'folder' || item.kind === 'photo' || item.kind === 'video';
   const canExtract = item.kind === 'archive' && /\.(zip|rar|[r-z]\d{2})$/i.test(item.name);
 
@@ -176,20 +179,31 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
       .catch((error) => { reportException('index', 'favorite', error); return setNotice(text.saveError); });
   };
   const setCover = (frameMs: number | null) => {
-    const target = selection(item);
-    if (!target) return;
+    if (!canShowCover || listing.status !== 'complete' || !item.stableIdentity || !mediaKind) {
+      reportDiagnostic('albumCover', 'sourceUnavailable');
+      setNotice(text.mediaUnavailable);
+      return;
+    }
+    const rootId = listing.rootId;
+    const identity = item.stableIdentity;
+    setNotice('');
     void (async () => {
-      const jpeg = await getCoverImage(target.rootId, address, target.expectedIdentity, mediaKind === 'video', frameMs ?? 0);
-      const saved = jpeg && await saveAlbumCover(db, target.rootId, address, target.expectedIdentity, jpeg, frameMs);
-      if (saved) setCoverRevision((revision) => revision + 1);
-      setNotice(saved ? text.coverSaved : text.mediaUnavailable);
+      const result = await persistAlbumCover(
+        () => getCoverImage(rootId, address, identity, mediaKind === 'video', frameMs ?? 0),
+        (jpeg) => saveVerifiedAlbumCover(db, rootId, address, identity, mediaKind, jpeg, frameMs, observeFile, listing.label),
+      );
+      setNotice(result === 'saved' ? text.coverSaved : result === 'saveFailed' ? text.saveError : text.mediaUnavailable);
     })().catch((error) => { reportException('index', 'saveCover', error); return setNotice(text.saveError); });
   };
   const playMedia = (forCover = false) => {
+    if (forCover && !item.stableIdentity) {
+      reportDiagnostic('albumCover', 'sourceUnavailable');
+      setNotice(text.mediaUnavailable);
+      return;
+    }
     if (!mediaKind || listing.status !== 'complete' || inFlightRef.current) return;
     const rootId = listing.rootId;
     inFlightRef.current = true;
-    setLoading(true);
     setNotice('');
     const playlist = files.flatMap((entry): LibraryMedia[] => {
       if (entry.kind !== 'photo' && entry.kind !== 'video') return [];
@@ -197,35 +211,34 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
       return [{ path: [...entryParent, entry.name].join('/'), identity: entry.stableIdentity, kind: entry.kind }];
     });
     const source: LibraryMediaSource = {
-      rootId, path: address, identity: item.stableIdentity,
+      rootId, rootLabel: listing.label, path: address, identity: item.stableIdentity,
       kind: mediaKind, dismissTitle: text.closeViewer, speedTitle: text.speed,
-      favoriteTitle: text.addFavorite, coverTitle: parent.length ? text.setCover : undefined,
+      favoriteTitle: text.addFavorite, coverTitle: canShowCover ? text.setCover : undefined,
       cancelTitle: text.cancel,
       ...(forCover ? { autoPlay: true } : {}),
       onCoverSaved: () => {
-        setCoverRevision((revision) => revision + 1);
         setNotice(text.coverSaved);
       },
     };
     void openLibraryMedia(db, { ...source, onViewed: (current) => {
       rememberMedia({ source: { ...source, ...current }, entries: playlist });
     } }, playlist).then((opened) => {
+      if (opened) beginMediaReturn();
       if (!opened) setNotice(text.mediaUnavailable);
     }).catch((error) => { reportException('index', forCover ? 'coverPlayback' : 'playback', error); return setNotice(text.mediaUnavailable); }).finally(() => {
       inFlightRef.current = false;
-      setLoading(false);
     });
   };
 
   const actions: MenuAction[] = [
-    ...(canEdit ? [{ id: 'select' as const, title: text.selectItem, symbol: 'checkmark.circle' as const }] : []),
-    ...(canEdit ? [{ id: 'rename' as const, title: text.rename, symbol: 'pencil' as const }] : []),
-    ...(canEdit ? [{ id: 'move' as const, title: text.move, symbol: 'folder' as const }] : []),
-    ...(canExtract ? [{ id: 'extract' as const, title: text.extract, symbol: 'archivebox' as const }] : []),
-    ...(canFavorite ? [{ id: 'compress' as const, title: text.compress, symbol: 'archivebox' as const }] : []),
-    ...(canFavorite ? [{ id: 'favorite' as const, title: text.addFavorite, symbol: 'star' as const }] : []),
-    ...(mediaKind && parent.length ? [{ id: 'cover' as const, title: text.setCover, symbol: 'photo' as const }] : []),
-    ...(canEdit ? [{ id: 'delete' as const, title: text.delete, symbol: 'trash' as const, destructive: true }] : []),
+    { id: 'select', title: text.selectItem, symbol: 'checkmark.circle', disabled: !canEdit },
+    { id: 'rename', title: text.rename, symbol: 'pencil', disabled: !canEdit },
+    { id: 'move', title: text.move, symbol: 'folder', disabled: !canEdit },
+    ...(canExtract ? [{ id: 'extract' as const, title: text.extract, symbol: 'archivebox' as const, disabled: !canEdit }] : []),
+    ...(canFavorite ? [{ id: 'compress' as const, title: text.compress, symbol: 'archivebox' as const, disabled: !canEdit }] : []),
+    ...(canFavorite ? [{ id: 'favorite' as const, title: text.addFavorite, symbol: 'star' as const, disabled: !canEdit }] : []),
+    ...(canShowCover ? [{ id: 'cover' as const, title: text.setCover, symbol: 'photo' as const }] : []),
+    { id: 'delete', title: text.delete, symbol: 'trash', destructive: true, disabled: !canEdit },
   ];
 
   const executeAction = (id: MenuAction['id'], favoritedAt?: number) => {
@@ -273,7 +286,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   const onMenuAction = (token: number, id: string) => {
     if (token !== menuVersion.current) return;
     const action = actions.find((candidate) => candidate.id === id);
-    if (!action) return;
+    if (!action || action.disabled) return;
     closeContextMenu(token);
     executeAction(action.id, Date.now());
   };
@@ -285,7 +298,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     overlayPrepared.current = true;
     overlayReady.current = false;
     overlay.present({
-      id: overlayId, target: rect, placement, values: previewValues, interactive, actions,
+      id: overlayId, target: rect, placement, values: previewValues, interactive, actions, preview,
       dismissLabel: text.cancel, background: dark ? '#252529' : '#F4F4F6', border: colors.border, text: colors.text,
       onReady: () => {
         if (token !== menuVersion.current || !overlayPrepared.current) return;
@@ -317,7 +330,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     });
   };
   const openContextMenu = (target: ElementRef<typeof View> | null, reusePress = false) => {
-    if (!target || loading || moving || selected || !canEdit || listing.status !== 'complete') {
+    if (!target || loading || moving || selected || listing.status !== 'complete') {
       if (reusePress) closeContextMenu();
       return;
     }
@@ -329,9 +342,17 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     const show = (rect: ContextRect, viewport: ContextRect) => {
       if (token !== menuVersion.current) return;
       if (revision !== listGeometryRevision.current) {
-        // A tap can scroll its button into view before window measurement finishes.
-        // Re-measure once the list settles; long presses still cancel on movement.
-        if (!reusePress && retries++ < 2) {
+        // Native momentum may finish after the lock is requested. Measure the
+        // settled position before presenting either kind of menu.
+        if (retries++ < 3) {
+          if (reusePress) {
+            overlay.dismiss(overlayId);
+            overlayPrepared.current = false;
+            overlayReady.current = false;
+            previewStarted.current = false;
+            previewValues.progress.stopAnimation();
+            previewValues.progress.setValue(0);
+          }
           requestAnimationFrame(() => {
             if (token !== menuVersion.current || target !== entryRef.current) return;
             revision = listGeometryRevision.current;
@@ -361,9 +382,12 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   };
   const handleLongPress = () => {
     longPressActivated.current = true;
+    // Freeze the list as soon as the gesture is recognized, before asynchronous
+    // window measurements or the menu animation finish.
+    setOwnMenuLock(true);
     openContextMenu(entryRef.current, true);
   };
-  const onContextLongPress = Platform.OS === 'ios' && canEdit && !selected && !moving && listing.status === 'complete'
+  const onContextLongPress = Platform.OS === 'ios' && !selected && !moving && listing.status === 'complete'
     ? handleLongPress : undefined;
   const onPressIn = () => {
     resetOverlay();
@@ -386,16 +410,11 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   const shouldSkipPress = () => {
     return longPressActivated.current;
   };
-  const preview = previewEnabled ? (
-    <LibraryPreviewView item={item} data={displayedPreview}
-      ratio={aspectRatios[currentColumns]} photoLabel={text.photo} videoLabel={text.video}
-      selected={!!selected && !moving && !!marked} />
-  ) : null;
   const animatedPreview = preview && (
     <View ref={entryRef} collapsable={false} style={[
       currentColumns !== 1 && { width: '100%' }, previewActive && styles.previewLayer,
     ]}>
-      <Animated.View style={{ transform: previewTransform }}>{preview}</Animated.View>
+      <View style={{ opacity: previewActive ? 0 : 1 }}>{preview}</View>
     </View>
   );
   const content = currentColumns === 1
@@ -437,16 +456,16 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
           <Text style={{ color: colors.text }}>{marked ? '✓' : text.selectItem}</Text>
         </Pressable>
       )}
-      {canEdit && !selected && !moving && (currentColumns === 1 ? (
+      {!selected && !moving && (currentColumns === 1 ? (
         <>
-          <Pressable accessibilityRole="button" testID={`library.rename.${item.name}`} disabled={loading}
+          {canEdit && <><Pressable accessibilityRole="button" testID={`library.rename.${item.name}`} disabled={loading}
             onPress={() => requestRename(item)} style={styles.rowAction}>
             <Text style={{ color: colors.text }}>{text.rename}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" testID={`library.move.${item.name}`} disabled={loading}
             onPress={beginMove} style={styles.rowAction}>
             <Text style={{ color: colors.text }}>{text.move}</Text>
-          </Pressable>
+          </Pressable></>}
           <Pressable accessibilityLabel={text.itemActions} testID={`library.actions.${item.name}`} disabled={loading}
             onPress={() => openContextMenu(entryRef.current)} style={styles.rowAction}>
             <SymbolView name="ellipsis" size={20} tintColor={colors.text} />

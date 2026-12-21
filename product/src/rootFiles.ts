@@ -1,5 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
-import { performanceNow, reportPerformance, setDiagnosticSink, setPerformanceSink } from './diagnostics.ts';
+import { clearDevelopmentDiagnostics, performanceNow, reportPerformance, setDiagnosticSink, setPerformanceSink } from './diagnostics.ts';
 import { createRootProbe, type ProbeCheck, type ProbeRow } from './rootProbe.ts';
 
 import type { ScannedEntry } from './scanPlan';
@@ -21,7 +21,10 @@ type RootFilesModule = {
   clearThumbnailCache: () => Promise<boolean>;
   clearDiagnostics: () => Promise<boolean>;
   exportDiagnostics: () => Promise<'shared' | 'empty' | 'cancelled' | 'failed'>;
+  readDevelopmentDiagnostics?: () => Promise<string>;
   recordDiagnostic?: (operation: string, stage: string, category: string, nativeCode: number | null) => void;
+  recordDiagnosticDetails?: (operation: string, stage: string, category: string, nativeCode: number | null,
+    reason: string, source: string | null, line: number | null) => void;
   recordPerformance?: (stage: string, elapsedMs: number, count: number, cached: boolean) => void;
   trashUptimeMs: () => number;
   verifyTrashContents: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<boolean>;
@@ -73,12 +76,22 @@ if (__DEV__) {
   // React Native DevTools console. Never request a directory on startup.
   Object.assign(globalThis, { tidyinProbeRoot: createRootProbe(rootFiles) });
 }
-setDiagnosticSink((operation, stage, category, nativeCode) => rootFiles?.recordDiagnostic?.(operation, stage, category, nativeCode));
+setDiagnosticSink((operation, stage, category, nativeCode, context) => {
+  if (context && rootFiles?.recordDiagnosticDetails) {
+    rootFiles.recordDiagnosticDetails(operation, stage, category, nativeCode, context.reason, context.source ?? null, context.line ?? null);
+  } else {
+    rootFiles?.recordDiagnostic?.(operation, stage, category, nativeCode);
+  }
+});
 setPerformanceSink((stage, elapsedMs, count, cached) => rootFiles?.recordPerformance?.(stage, elapsedMs, count, cached));
 
-export function clearDiagnostics() {
-  return rootFiles?.clearDiagnostics() ?? Promise.resolve(false);
+export async function clearDiagnostics() {
+  const cleared = await (rootFiles?.clearDiagnostics() ?? Promise.resolve(false));
+  if (cleared) clearDevelopmentDiagnostics();
+  return cleared;
 }
+
+export function readDevelopmentDiagnostics() { return rootFiles?.readDevelopmentDiagnostics?.(); }
 export function exportDiagnostics() {
   return rootFiles?.exportDiagnostics() ?? Promise.resolve('failed' as const);
 }

@@ -31,7 +31,7 @@ export function useLibraryPreview({ rootId, address, item, revision = 0, enabled
   const { kind, stableIdentity, modifiedAt, sizeBytes } = item;
   const key = JSON.stringify([rootId, address, kind, stableIdentity, modifiedAt, sizeBytes, revision]);
   const generation = useSyncExternalStore(subscribePreviewCache, previewCacheGeneration, previewCacheGeneration);
-  const [state, setState] = useState<PreviewData & { key: string }>({ key, ...(getPreviewCache(key) ?? { uri: null }) });
+  const [state, setState] = useState<PreviewData & { key: string; generation: number }>({ key, generation, ...(getPreviewCache(key) ?? { uri: null }) });
 
   useEffect(() => {
     if (!enabled) return;
@@ -42,7 +42,7 @@ export function useLibraryPreview({ rootId, address, item, revision = 0, enabled
     const publish = (patch: Partial<PreviewData>) => {
       if (signal.aborted) return;
       resolved = { ...resolved, ...patch };
-      setState({ key, ...resolved });
+      setState({ key, generation, ...resolved });
     };
     async function resolve() {
       if (kind === 'folder') {
@@ -67,7 +67,7 @@ export function useLibraryPreview({ rootId, address, item, revision = 0, enabled
     return () => controller.abort();
   }, [address, db, enabled, generation, key, kind, modifiedAt, rootId, sizeBytes, stableIdentity]);
 
-  return enabled ? peekPreviewCache(key) ?? (state.key === key ? state : { uri: null }) : { uri: null };
+  return peekPreviewCache(key) ?? (state.key === key && state.generation === generation ? state : { uri: null });
 }
 
 type PreviewViewProps = {
@@ -77,13 +77,18 @@ type PreviewViewProps = {
   photoLabel: string;
   videoLabel: string;
   selected?: boolean;
+  onDisplayed?: () => void;
+  displayVersion?: number;
 };
 
-export function LibraryPreviewView({ item, data: { uri, counts }, ratio, photoLabel, videoLabel, selected = false }: PreviewViewProps) {
+export function LibraryPreviewView({ item, data: { uri, counts }, ratio, photoLabel, videoLabel, selected = false, onDisplayed, displayVersion }: PreviewViewProps) {
   const { colors } = useTheme();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const showImage = !!uri && failedUri !== uri;
+  useEffect(() => {
+    if (showImage && loadedUri === uri) onDisplayed?.();
+  }, [showImage, loadedUri, uri, onDisplayed, displayVersion]);
   return (
     <View accessible={false} style={[styles.preview, { backgroundColor: colors.card },
       ratio ? { aspectRatio: ratio, width: '100%' } : { width: 38, height: 38 }]}>

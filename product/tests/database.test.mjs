@@ -7,7 +7,7 @@ import { applyDirectoryScan } from '../src/directoryIndex.ts';
 import { recordDirectoryListing } from '../src/directoryRegistration.ts';
 import { advanceJournalItem, recordMovePlan } from '../src/operationJournal.ts';
 import { runFileMove } from '../src/runFileMove.ts';
-import { getFavorites, getPlaybackHistory, readAlbumCover, resetAlbumCover, saveAlbumCover, savePlayback, setFavorite } from '../src/mediaIndex.ts';
+import { getFavorites, getPlaybackHistory, readAlbumCover, resetAlbumCover, saveAlbumCover, saveVerifiedAlbumCover, savePlayback, setFavorite } from '../src/mediaIndex.ts';
 import { limitHistory } from '../src/playbackSettings.ts';
 import { finishFileImport, recordCheckedImport, startFileImport } from '../src/importJournal.ts';
 import { removeFinishedTrashRecord } from '../src/trashRecords.ts';
@@ -338,6 +338,62 @@ test('manual album covers survive cache clearing and follow the album identity',
   assert.equal(await readAlbumCover(db, 'root', 'renamed', 'replacement'), null);
   await resetAlbumCover(db, 'root', 'renamed', 'album-id');
   assert.equal(await readAlbumCover(db, 'root', 'renamed', 'album-id'), null);
+});
+
+test('verified covers can be saved from a partial listing without completing its index', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.exec(`
+    INSERT INTO roots (id, locator, provider, label, access_state, created_at)
+    VALUES ('root', 'fixture', 'local', 'Fixture', 'accessible', 1);
+    INSERT INTO items (id, root_id, parent_id, kind, name, relative_path, provider_id, added_at, state, scan_generation)
+    VALUES ('album', 'root', NULL, 'folder', 'album', 'album', 'album-id', 1, 'active', 1);
+  `);
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'album/photo.jpg', 'photo-id', 'photo', 'photo-data', null), true);
+  assert.equal(await readAlbumCover(db, 'root', 'album', 'album-id'), 'photo-data');
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'album/movie.mov', 'movie-id', 'video', 'frame-data', 250), true);
+  assert.equal(await readAlbumCover(db, 'root', 'album', 'album-id'), 'frame-data');
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'album/movie.mov', 'different-id', 'video', 'bad', 0), false);
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'missing/photo.jpg', 'other', 'photo', 'bad', null), false);
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', '../photo.jpg', 'other', 'photo', 'bad', null), false);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM directory_snapshots').get().n, 0);
+});
+
+test('a verified folder can keep a cover even if the matching media index row is stale', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  await recordDirectoryListing(db, { rootId: 'root', label: 'Fixture', entries: [
+    { name: 'album', kind: 'folder', stableIdentity: 'folder:verified' },
+  ] }, []);
+  await recordDirectoryListing(db, { rootId: 'root', label: 'Fixture', entries: [
+    { name: 'photo.jpg', kind: 'photo', stableIdentity: 'old-photo' },
+  ] }, ['album']);
+  const observe = async (root, path) => {
+    assert.deepEqual([root, path], ['root', 'album']);
+    return { state: 'present', fingerprint: 'folder:verified' };
+  };
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'album/photo.jpg', 'new-photo', 'photo', 'jpeg', null, observe), true);
+  assert.equal(await readAlbumCover(db, 'root', 'album', 'folder:verified'), 'jpeg');
+  assert.equal(sqlite.prepare('SELECT source_id FROM covers').get().source_id, null);
+  assert.equal(sqlite.prepare("SELECT provider_id FROM items WHERE relative_path = 'album/photo.jpg'").get().provider_id, 'old-photo');
+  const replacement = async () => ({ state: 'present', fingerprint: 'folder:replacement' });
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'album/photo.jpg', 'new-photo', 'photo', 'replacement-jpeg', null, replacement), true);
+  assert.equal(await readAlbumCover(db, 'root', 'album', 'folder:replacement'), 'replacement-jpeg');
+  assert.equal(await readAlbumCover(db, 'root', 'album', 'folder:verified'), null);
+  assert.equal(sqlite.prepare("SELECT jpeg_base64 FROM covers JOIN items ON owner_id = id WHERE provider_id = 'folder:verified'").get().jpeg_base64, 'jpeg');
+});
+
+test('registers only verified folder ancestors and saves the cover when the root index is absent', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  const observe = async (_root, path) => path === 'missing'
+    ? { state: 'unknown' } : { state: 'present', fingerprint: `folder:${path}` };
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'missing/album/movie.mp4', 'movie', 'video', 'bad', 100, observe, 'Root'), false);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM roots').get().n, 0);
+  assert.equal(await saveVerifiedAlbumCover(db, 'root', 'parent/album/movie.mp4', 'movie', 'video', 'frame', 100, observe, 'Root'), true);
+  assert.equal(await readAlbumCover(db, 'root', 'parent/album', 'folder:parent/album'), 'frame');
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM items').get().n, 2);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM directory_snapshots').get().n, 0);
 });
 
 test('prunes old playback rows without modifying indexed files', async (t) => {

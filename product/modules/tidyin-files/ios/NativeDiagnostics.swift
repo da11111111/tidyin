@@ -2,6 +2,29 @@ import Darwin
 import FileProvider
 import Foundation
 
+enum ScriptDiagnosticReason: String {
+    case permission, notFound, network, timeout, cancelled, capacity, conflict, invalid, database, unsupported, unknown
+}
+
+struct ScriptDiagnosticContext {
+    let reason: ScriptDiagnosticReason
+    let source: String?
+    let line: Int?
+
+    init?(reason: String, source: String?, line: Int?) {
+        guard let reason = ScriptDiagnosticReason(rawValue: reason) else { return nil }
+        self.reason = reason
+        if let source, source.range(of: #"^(src|app)/[A-Za-z_][A-Za-z0-9_-]{0,39}$"#, options: .regularExpression) != nil,
+           let line, (1...9_999_999).contains(line) {
+            self.source = source
+            self.line = line
+        } else {
+            self.source = nil
+            self.line = nil
+        }
+    }
+}
+
 // Never persist an arbitrary NSError domain. Providers can embed private
 // identifiers in domains as well as in error messages and userInfo.
 enum DiagnosticDomain: String, Hashable {
@@ -108,6 +131,21 @@ func tidyinDiagnostic(_ operation: String, _ stage: String, _ error: Error) {
 func tidyinCleanup(_ operation: String, _ stage: String, _ cleanup: () throws -> Void) {
     do { try cleanup() }
     catch { tidyinDiagnostic(operation, stage, error) }
+}
+
+// Optional reads may legitimately miss (for example a thumbnail cache entry).
+// Other failures still need a diagnostic even when the caller can continue.
+func diagnosticOptional<T>(_ operation: String, _ stage: String, ignoreMissing: Bool = false,
+                           _ action: () throws -> T) -> T? {
+    do { return try action() }
+    catch {
+        let native = ((error as? DiagnosticFailure)?.cause ?? error) as NSError
+        let missing = (native.domain == NSPOSIXErrorDomain && native.code == Int(ENOENT))
+            || (native.domain == NSCocoaErrorDomain && [CocoaError.Code.fileNoSuchFile.rawValue,
+                                                         CocoaError.Code.fileReadNoSuchFile.rawValue].contains(native.code))
+        if !ignoreMissing || !missing { tidyinDiagnostic(operation, stage, error) }
+        return nil
+    }
 }
 
 // Keep provider errors and archive failures distinct while retaining the original

@@ -7,3 +7,8 @@ export function updateContextMenuOwners(owners: ReadonlySet<symbol>, owner: symb
   else next.delete(owner);
   return next;
 }
+
+// A native scroll event may arrive after scrolling was disabled.
+export function lockedScrollCorrection(offset: number, locked: number | null): number | null {
+  return locked !== null && Math.abs(offset - locked) > 0.5 ? locked : null;
+}

@@ -15,6 +15,9 @@ import { TrashMaintenance } from '../src/TrashMaintenance';
 import { StorageProvider } from '../src/storage';
 import { SecurityProvider } from '../src/security';
 import { MonetizationProvider } from '../src/monetization';
+import { installRuntimeDiagnostics } from '../src/runtimeDiagnostics';
+
+installRuntimeDiagnostics();
 
 export default function RootLayout() {
   return (

@@ -5,12 +5,14 @@ import { measurePerformance, reportException } from './diagnostics';
 import { readDirectorySnapshot, readFreshDirectory } from './directorySnapshot';
 import { reconcileImports } from './importFiles';
 import { clearPartialDirectories, readPartialDirectory, rememberPartialDirectory } from './partialDirectoryCache';
+import { readPartialDirectoryAccess } from './partialDirectoryAccess';
 import { addIndexedDates, checkInterruptedMoves, indexListing } from './libraryIndex';
 import { reconcileTrashRestores } from './trash';
-import { activeRootId, type DirectoryListing } from './rootFiles';
+import { activeRootId, observeFile, type DirectoryListing } from './rootFiles';
 
 type RefreshOptions = {
   useCache?: boolean; progressId?: string; signal?: AbortSignal;
+  indexOnly?: boolean;
   initialListing?: Extract<DirectoryListing, { status: 'complete' }>;
   onListing?: (listing: Extract<Awaited<ReturnType<typeof readPublicDirectory>>, { status: 'complete' }>) => void;
 };
@@ -49,6 +51,26 @@ async function performReadAndIndex(
 ) {
   const { signal } = options;
   requireActive(signal);
+  const preparePartial = async (listing: Extract<DirectoryListing, { status: 'complete' }>, cached: boolean) => {
+    let recoveryPending = true;
+    let partialOperable: ReadonlySet<string> = new Set();
+    try {
+      recoveryPending = await hasPendingRecovery(db, listing.rootId);
+      if (!recoveryPending) {
+        partialOperable = await readPartialDirectoryAccess(db, listing.rootId, path, listing.entries, async (id, target) => {
+          const observed = await observeFile(id, target);
+          return observed.state === 'present' ? observed.fingerprint : null;
+        });
+      }
+    } catch (error) {
+      requireActive(signal);
+      reportException('index', 'readPartialDirectoryAccess', error);
+      recoveryPending = true;
+    }
+    requireActive(signal);
+    if (await activeRootId() !== listing.rootId) return { listing: { status: 'needs_access' as const }, indexed: false, recoveryPending: false, cached: false };
+    return { listing, indexed: false, recoveryPending, cached, partialOperable };
+  };
   let cached = false;
   let saved = null;
   const root = await activeRootId();
@@ -64,13 +86,17 @@ async function performReadAndIndex(
           requireActive(signal);
           if (await activeRootId() !== root) return { listing: { status: 'needs_access' as const }, indexed: false, recoveryPending: false, cached: false };
           options.onListing?.(partial);
-          return { listing: partial, indexed: false, recoveryPending: false, cached: true };
+          return await preparePartial(partial, true);
         }
       }
     }
   } else if (root) clearPartialDirectories(root);
   const initial = !path.length && options.initialListing?.partial && options.initialListing.rootId === root
     ? options.initialListing : undefined;
+  if (options.indexOnly && !saved && !initial) {
+    const status = !root || (expectedRoot && root !== expectedRoot) ? 'needs_access' as const : 'incomplete' as const;
+    return { listing: { status }, indexed: false, recoveryPending: false, cached: false };
+  }
   let listing = saved?.listing ?? initial ?? await fresh();
   requireActive(signal);
   if (listing.status === 'complete' && await activeRootId() !== listing.rootId) {
@@ -84,7 +110,7 @@ async function performReadAndIndex(
   if (listing.status === 'complete') options.onListing?.(listing);
   if (listing.status === 'complete' && listing.partial) {
     rememberPartialDirectory(listing.rootId, path, listing);
-    return { listing, indexed: false, recoveryPending: false, cached: false };
+    return await preparePartial(listing, false);
   }
   // Cached rows are for display. Actual file operations still verify scope,
   // identity and boundaries immediately before touching the source.
@@ -112,6 +138,7 @@ async function performReadAndIndex(
     const refreshed = await readDirectorySnapshot(db, listing.rootId, path);
     if (refreshed && refreshed.identity === saved?.identity) listing = refreshed.listing;
     else {
+      if (options.indexOnly) return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: false, cached: false };
       cached = false;
       listing = await fresh();
     }

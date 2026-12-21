@@ -45,8 +45,18 @@ export function contextMenuLayout(target: ContextRect, overlay: ContextRect, act
   const visualLeft = left + placement.translateX - target.width * (placement.scale - 1) / 2;
   const menuWidth = Math.max(0, Math.min(240, overlay.width - 24));
   // ScrollView needs a bounded height, including when the menu exceeds the viewport.
-  const menuHeight = Math.min(Math.max(0, overlay.height - 32), Math.max(0, actionCount) * 46 + 14);
-  const menuTop = Math.max(12, Math.min(top + placement.translateY + target.height + extraY + 8, overlay.height - menuHeight - 12));
+  const desiredHeight = Math.min(Math.max(0, overlay.height - 32), Math.max(0, actionCount) * 46 + 14);
+  const visualTop = top + placement.translateY - extraY;
+  const visualBottom = top + placement.translateY + target.height + extraY;
+  const below = Math.max(0, overlay.height - 12 - (visualBottom + 8));
+  const above = Math.max(0, visualTop - 8 - 12);
+  const useAbove = below < desiredHeight && above > below;
+  const available = useAbove ? above : below;
+  // Keep the preview visible. For tall menus, scroll the menu in the space
+  // available on its side of the preview.
+  const menuHeight = available >= 92 ? Math.min(desiredHeight, available) : desiredHeight;
+  const preferredTop = useAbove ? visualTop - 8 - menuHeight : visualBottom + 8;
+  const menuTop = Math.max(12, Math.min(preferredTop, overlay.height - menuHeight - 12));
   return {
     target: { left, top, width: target.width, height: target.height },
     menu: { left: Math.max(12, Math.min(visualLeft, overlay.width - menuWidth - 12)), top: menuTop, width: menuWidth, height: menuHeight },

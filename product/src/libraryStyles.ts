@@ -20,6 +20,8 @@ export const libraryStyles = StyleSheet.create({
   folderStats: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   missingNames: { maxHeight: 136 },
   fileName: { flex: 1 },
+  itemLabel: { fontSize: 14 },
+  gridItemLabel: { minWidth: 0, minHeight: 28, paddingRight: 32, textAlignVertical: 'center' },
   previewLayer: { position: 'relative', zIndex: 2, overflow: 'visible' },
   caption: { minWidth: 0, gap: 6 },
   cardAction: { position: 'absolute', right: 4, bottom: 3, width: 28, height: 28, borderRadius: 8,

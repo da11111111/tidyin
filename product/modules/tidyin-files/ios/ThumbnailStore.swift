@@ -35,7 +35,9 @@ final class ThumbnailStore {
     func cachedThumbnail(scope: String, path: String, key: String) throws -> URL? {
         let directory = try sourceDirectory(scope: scope, path: path)
         let result = directory.appendingPathComponent(hash("\(quality)|\(key)") + ".jpg")
-        let values = try? result.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        let values = diagnosticOptional("thumbnailCache", "entryAttributes", ignoreMissing: true) {
+            try result.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        }
         if values?.isRegularFile == true && values?.isSymbolicLink == false {
             return result
         }
@@ -88,10 +90,16 @@ final class ThumbnailStore {
                     kCGImageSourceThumbnailMaxPixelSize: 512,
                 ] as CFDictionary)
             }
+            if let error { tidyinDiagnostic("thumbnail", "coordinateImage", error) }
             image = error == nil ? photo : nil
         }
-        guard let image else { return nil }
-        return UIImage(cgImage: image).jpegData(compressionQuality: quality)
+        guard let image else {
+            DiagnosticStore.shared.append("thumbnail", "decodeImage", "unavailable", nil)
+            return nil
+        }
+        let data = UIImage(cgImage: image).jpegData(compressionQuality: quality)
+        if data == nil { DiagnosticStore.shared.append("thumbnail", "encodeImage", "unavailable", nil) }
+        return data
     }
 
     private func cacheDirectory() throws -> URL {

@@ -299,6 +299,52 @@ final class FolderBookmark {
         return try child.get()
     }
 
+    // A provider may omit URL resource keys. Check the entry relative to the
+    // open directory without following links before accepting a fallback.
+    private func childType(_ child: URL, directory: Int32, keys: Set<URLResourceKey>,
+                           failures: inout RootSelectionTrace.ChildFailureCounts) throws
+        -> (isDirectory: Bool, isRegular: Bool, isLink: Bool, metadata: URLResourceValues?) {
+        func flags(_ values: URLResourceValues) -> (Bool, Bool, Bool)? {
+            if values.isSymbolicLink == true { return (false, false, true) }
+            guard values.isSymbolicLink == false else { return nil }
+            if values.isDirectory == true { return (true, false, false) }
+            if values.isRegularFile == true { return (false, true, false) }
+            if values.isDirectory == false && values.isRegularFile == false { return (false, false, false) }
+            return nil
+        }
+        var metadata: URLResourceValues?
+        do {
+            let values = try child.resourceValues(forKeys: keys)
+            metadata = values
+            if let (folder, regular, link) = flags(values) {
+                return (folder, regular, link, metadata)
+            }
+        } catch {
+            failures.add(child, stage: "childFullAttributes", error: error)
+            do {
+                metadata = try child.resourceValues(forKeys: [.contentTypeKey, .contentModificationDateKey, .fileSizeKey])
+            } catch {
+                failures.add(child, stage: "childOptionalMetadata", error: error)
+            }
+        }
+        // Some providers cannot return optional metadata together with type keys.
+        do {
+            let values = try child.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey])
+            if let (folder, regular, link) = flags(values) { return (folder, regular, link, metadata) }
+        } catch {
+            failures.add(child, stage: "childTypeAttributes", error: error)
+        }
+        let name = child.lastPathComponent
+        guard directory >= 0, !name.isEmpty, name != ".", name != "..",
+              !name.contains("/"), !name.contains("\0") else { throw FolderError.invalidChild }
+        var info = stat()
+        guard fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        let type = info.st_mode & mode_t(S_IFMT)
+        return (type == mode_t(S_IFDIR), type == mode_t(S_IFREG), type == mode_t(S_IFLNK), metadata)
+    }
+
     func read(segments: [String], progress: ((Int, Int) -> Void)? = nil) throws -> [String: Any] {
         let trace = RootSelectionTrace("readDirectory", includeEnvironment: false)
         let start = ProcessInfo.processInfo.systemUptime
@@ -343,6 +389,7 @@ final class FolderBookmark {
                     var entries = [[String: Any]]()
                     var skipped = 0
                     var failureCounts = RootSelectionTrace.ChildFailureCounts()
+                    var fallbackFailures = RootSelectionTrace.ChildFailureCounts()
                     var firstFailure: Error?
                     let step = max(1, children.count / 100)
                     progress?(0, children.count)
@@ -351,40 +398,25 @@ final class FolderBookmark {
                         defer {
                             if (index + 1) % step == 0 || index + 1 == children.count { progress?(index + 1, children.count) }
                         }
-                        let values: URLResourceValues
+                        let values: (isDirectory: Bool, isRegular: Bool, isLink: Bool, metadata: URLResourceValues?)
                         do {
-                            values = try child.resourceValues(forKeys: keys)
+                            values = try childType(child, directory: descriptor, keys: keys, failures: &fallbackFailures)
                         } catch {
                             failureCounts.add(child, stage: "childItemAttributes", error: error)
                             if firstFailure == nil { firstFailure = DiagnosticFailure(stage: "childItemAttributes", cause: error) }
                             skipped += 1
                             continue
                         }
-                        // Unknown link status cannot be trusted for navigation or indexing.
-                        guard let isLink = values.isSymbolicLink else {
-                            let error = DiagnosticFailure(stage: "childSafety", cause: FolderError.invalidChild)
-                            failureCounts.add(child, stage: "childSafety", error: error)
-                            if firstFailure == nil { firstFailure = error }
-                            skipped += 1
-                            continue
-                        }
-                        if isLink { continue }
-                        if values.isDirectory != true && values.isRegularFile != true {
-                            if values.isDirectory == nil || values.isRegularFile == nil {
-                                let error = DiagnosticFailure(stage: "childSafety", cause: FolderError.invalidChild)
-                                failureCounts.add(child, stage: "childSafety", error: error)
-                                if firstFailure == nil { firstFailure = error }
-                                skipped += 1
-                            }
-                            continue
-                        }
+                        if values.isLink || (!values.isDirectory && !values.isRegular) { continue }
+                        let optionalMetadata = values.metadata
                         // A boundary violation invalidates the whole listing, even if other children succeeded.
                         try checkChildBoundary(child, in: directory)
+                        let contentType = optionalMetadata?.contentType ?? UTType(filenameExtension: child.pathExtension)
                         let kind: String
                         if values.isDirectory == true { kind = "folder" }
-                        else if values.contentType?.conforms(to: .image) == true { kind = "photo" }
-                        else if values.contentType?.conforms(to: .movie) == true { kind = "video" }
-                        else if values.contentType?.conforms(to: .archive) == true
+                        else if contentType?.conforms(to: .image) == true { kind = "photo" }
+                        else if contentType?.conforms(to: .movie) == true { kind = "video" }
+                        else if contentType?.conforms(to: .archive) == true
                                     || child.lastPathComponent.range(of: "\\.(zip|rar|[r-z][0-9]{2})$",
                                                                     options: [.regularExpression, .caseInsensitive]) != nil {
                             kind = "archive"
@@ -393,16 +425,23 @@ final class FolderBookmark {
                         let identity = ExclusiveMove.indexIdentity(directory: descriptor, name: child.lastPathComponent)
                         var entry: [String: Any] = ["name": child.lastPathComponent, "kind": kind,
                                                     "stableIdentity": identity.map { $0 as Any } ?? NSNull()]
-                        if kind == "folder" { entry["displayName"] = Self.displayName(child) }
-                        if let date = values.contentModificationDate {
+                        if kind == "folder" {
+                            entry["displayName"] = Self.displayName(child) { stage, error in
+                                fallbackFailures.add(child, stage: stage, error: error)
+                            }
+                        }
+                        if let date = optionalMetadata?.contentModificationDate {
                             entry["modifiedAt"] = (date.timeIntervalSince1970 * 1000).rounded()
                         }
-                        if values.isRegularFile == true, let size = values.fileSize { entry["sizeBytes"] = size }
+                        if values.isRegular, let size = optionalMetadata?.fileSize { entry["sizeBytes"] = size }
                         entries.append(entry)
                     }
                     }
                     trace.record("listedItems", value: "count\(children.count)")
                     trace.recordChildFailures(failureCounts, total: skipped)
+                    if fallbackFailures.total > 0 {
+                        trace.recordChildFailures(fallbackFailures, total: fallbackFailures.total, label: "childFallbackFailures")
+                    }
                     if let firstFailure, skipped == children.count { throw firstFailure }
                     return (entries, skipped)
                 }
@@ -422,11 +461,19 @@ final class FolderBookmark {
         return result
     }
 
-    private static func displayName(_ url: URL) -> String {
-        if let localized = try? url.resourceValues(forKeys: [.localizedNameKey]).localizedName, !localized.isEmpty {
+    private static func displayName(_ url: URL, onFailure: ((String, Error) -> Void)? = nil) -> String {
+        func read(_ stage: String, _ key: URLResourceKey) -> URLResourceValues? {
+            do { return try url.resourceValues(forKeys: [key]) }
+            catch {
+                if let onFailure { onFailure(stage, error) }
+                else { tidyinDiagnostic("displayName", stage, error) }
+                return nil
+            }
+        }
+        if let localized = read("localizedName", .localizedNameKey)?.localizedName, !localized.isEmpty {
             return localized
         }
-        if let name = try? url.resourceValues(forKeys: [.nameKey]).name, !name.isEmpty {
+        if let name = read("name", .nameKey)?.name, !name.isEmpty {
             return name
         }
         return url.lastPathComponent
@@ -470,7 +517,10 @@ final class FolderBookmark {
                 guard case .present(let actual) = ExclusiveMove.observe(root: root, address: address),
                       actual == identity else { return false }
                 target = address.url(in: root)
-                if (try? target.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isReadableKey]).isReadable) != true {
+                let readable = diagnosticOptional("validateDirectory", "attributes") {
+                    try target.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isReadableKey]).isReadable
+                }
+                if readable != true {
                     target = root
                     for segment in segments {
                         target = try selectedChild(segment, in: target, root: root, trace: trace)

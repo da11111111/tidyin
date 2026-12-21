@@ -51,9 +51,17 @@ final class DiagnosticStore {
         return try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))
             .compactMap { url in
                 guard url.lastPathComponent.range(of: #"^\d{13}-[A-F0-9-]{36}\.jsonl$"#,
-                                                    options: .regularExpression) != nil,
-                      let info = try? url.resourceValues(forKeys: keys),
-                      info.isRegularFile == true, info.isSymbolicLink == false,
+                                                    options: .regularExpression) != nil else { return nil }
+                let info: URLResourceValues
+                do { info = try url.resourceValues(forKeys: keys) }
+                catch {
+                    // Do not call the diagnostic store recursively on a store failure.
+                    let domain = DiagnosticDomain.classify((error as NSError).domain)
+                    NSLog("[tidyin-diag] operation=diagnostics stage=segmentAttributes domain=%@ code=%ld",
+                          domain.rawValue, (error as NSError).code)
+                    return nil
+                }
+                guard info.isRegularFile == true, info.isSymbolicLink == false,
                       let size = info.fileSize, let date = info.contentModificationDate else { return nil }
                 return (url, size, date)
             }.sorted { $0.0.lastPathComponent < $1.0.lastPathComponent }
@@ -114,7 +122,7 @@ final class DiagnosticStore {
     func append(_ operation: String, _ stage: String, _ category: String, _ code: Int?,
                 domain: DiagnosticDomain? = nil, details: DiagnosticDetails? = nil, depth: Int? = nil,
                 attempt: Int? = nil, elapsedMs: Int? = nil, value: String? = nil,
-                measurement: DiagnosticMeasurement? = nil) {
+                measurement: DiagnosticMeasurement? = nil, scriptContext: ScriptDiagnosticContext? = nil) {
         let identifier = #"^[A-Za-z][A-Za-z0-9]{0,39}$"#
         guard [operation, stage, category].allSatisfy({
             $0.range(of: identifier, options: .regularExpression) != nil
@@ -135,6 +143,13 @@ final class DiagnosticStore {
                 if let message = details?.message { record["message"] = message }
                 if let reason = details?.reason { record["reason"] = reason }
                 if let depth { record["depth"] = depth }
+                if let scriptContext {
+                    record["reasonCode"] = scriptContext.reason.rawValue
+                    if let source = scriptContext.source, let line = scriptContext.line {
+                        record["source"] = source
+                        record["line"] = line
+                    }
+                }
                 var data = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
                 data.append(0x0a)
                 self.pending.append(data)
@@ -152,20 +167,30 @@ final class DiagnosticStore {
         }
     }
 
-    func export() throws -> URL? {
+    func exportData() throws -> Data {
         try queue.sync {
             try flush()
             let directory = try directory()
             try prune(directory)
             let entries = try segments(in: directory)
-            guard !entries.isEmpty else { return nil }
             var data = Data()
             for (url, _, _) in entries { data.append(try Data(contentsOf: url)) }
-            guard !data.isEmpty else { return nil }
-            let result = manager.temporaryDirectory.appendingPathComponent("tidyin-diagnostics-\(UUID().uuidString).jsonl")
-            try data.write(to: result, options: [.withoutOverwriting])
-            return result
+            return data
         }
+    }
+
+    // The JavaScript fatal handler runs on the bridge, outside this queue.
+    // Flush records already enqueued before handing control back to React Native.
+    func flushForFatal() {
+        queue.sync { flushSafely() }
+    }
+
+    func export() throws -> URL? {
+        let data = try exportData()
+        guard !data.isEmpty else { return nil }
+        let result = manager.temporaryDirectory.appendingPathComponent("tidyin-diagnostics-\(UUID().uuidString).jsonl")
+        try data.write(to: result, options: [.withoutOverwriting])
+        return result
     }
 
     func clear() throws {

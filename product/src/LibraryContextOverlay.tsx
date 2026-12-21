@@ -7,9 +7,10 @@ import { contextMenuLayout, type ContextPreviewPlacement, type ContextRect } fro
 import type { ContextPreviewAnimation } from './contextPreviewAnimation';
 import { libraryStyles as styles } from './libraryStyles';
 
-export type ContextOverlayAction = { id: string; title: string; symbol: SFSymbol; destructive?: boolean };
+export type ContextOverlayAction = { id: string; title: string; symbol: SFSymbol; destructive?: boolean; disabled?: boolean };
 type Overlay = {
   id: string; target: ContextRect; placement: ContextPreviewPlacement; values: ContextPreviewAnimation;
+  preview: ReactNode;
   interactive: boolean; actions: ContextOverlayAction[]; dismissLabel: string;
   background: ColorValue; border: ColorValue; text: ColorValue;
   onReady: () => void; onCancel: () => void; onAction: (id: string) => void;
@@ -86,6 +87,12 @@ function OverlayLayer({ overlay, frame, frameReady }: { overlay: Overlay; frame:
     accessibilityViewIsModal={interactive} accessibilityElementsHidden={!interactive}>
     <ContextMenuShade target={overlay.target} frame={frame} values={overlay.values}
       onDismiss={overlay.onCancel} dismissLabel={overlay.dismissLabel} />
+    {frameReady && <Animated.View pointerEvents="none" accessibilityElementsHidden
+      style={{ position: 'absolute', left: overlay.target.x - frame.x, top: overlay.target.y - frame.y,
+        width: overlay.target.width, height: overlay.target.height,
+        transform: [{ translateX: overlay.values.x }, { translateY: overlay.values.y }, { scale: overlay.values.scale }] }}>
+      {overlay.preview}
+    </Animated.View>}
     {frameReady && <Animated.ScrollView pointerEvents={interactive ? 'auto' : 'none'}
       accessibilityElementsHidden={!interactive} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
       style={[styles.contextMenu, { ...layout.menu, opacity: menuOpacity,
@@ -97,7 +104,8 @@ function OverlayLayer({ overlay, frame, frameReady }: { overlay: Overlay; frame:
 
 function TextAction({ action, color, onPress }: { action: ContextOverlayAction; color: ColorValue; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={action.title} testID={`library.context.action.${action.id}`}
-    onPress={onPress} style={styles.contextAction}>
+    accessibilityState={{ disabled: !!action.disabled }} disabled={action.disabled}
+    onPress={onPress} style={[styles.contextAction, action.disabled && { opacity: 0.45 }]}>
     <SymbolView name={action.symbol} size={19} tintColor={action.destructive ? '#FF453A' : color} />
     <Text numberOfLines={1} style={{ flex: 1, color: action.destructive ? '#FF453A' : color, fontSize: 16 }}>{action.title}</Text>
   </Pressable>;

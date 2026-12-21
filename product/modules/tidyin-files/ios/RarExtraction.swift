@@ -93,7 +93,7 @@ enum RarExtraction {
     }
 
     static func header(_ url: URL) -> String {
-        guard let reader = try? Reader(url) else { return "unreadable" }
+        guard let reader = diagnosticOptional("rarHeaders", "open", { try Reader(url) }) else { return "unreadable" }
         if reader.flags & 0x0001 == 0 { return "standalone" }
         return reader.flags & 0x0100 != 0 ? "first" : "continuation"
     }
@@ -122,7 +122,9 @@ enum RarExtraction {
                 }
             }
         }
-        if let available = try? staging.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
+        if let available = diagnosticOptional("rarExtract", "capacity", {
+            try staging.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+        })?.volumeAvailableCapacity,
            available >= 0, UInt64(available) < total { throw Failure.insufficientCapacity }
         let reader = try Reader(first)
         var processed: UInt64 = 0

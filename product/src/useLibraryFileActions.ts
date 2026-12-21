@@ -40,6 +40,7 @@ type FileActionContext = {
   setMoving: Dispatch<SetStateAction<readonly MoveSelection[] | null>>;
   setListing: (value: DirectoryListing) => void;
   setIndexed: (value: boolean) => void;
+  onRefreshed: (result: Awaited<ReturnType<typeof readAndIndex>>) => void;
   setRecoveryPending: (value: boolean) => void;
   setLoading: (value: boolean) => void;
   setNotice: (value: string) => void;
@@ -47,7 +48,7 @@ type FileActionContext = {
 
 export function useLibraryFileActions(context: FileActionContext) {
   const { db, text, path, listing, indexed, restoringTrash, clearRestoringTrash, inFlight, selected, selection,
-    setSelected, setMoving, setListing, setIndexed, setRecoveryPending, setLoading, setNotice } = context;
+    setSelected, setMoving, setListing, setIndexed, onRefreshed, setRecoveryPending, setLoading, setNotice } = context;
   const importJob = useRef<AbortController | null>(null);
   const [importProgress, setImportProgress] = useState<{ file: number; count: number; percent: number }>();
   const [zipProgress, setZipProgress] = useState<{ mode: 'compress' | 'extract'; percent: number }>();
@@ -146,6 +147,7 @@ export function useLibraryFileActions(context: FileActionContext) {
         const refreshed = await readAndIndex(db, path, rootId);
         setListing(refreshed.listing);
         setIndexed(refreshed.indexed);
+        onRefreshed(refreshed);
         setRecoveryPending(refreshed.recoveryPending);
         notice = [text.importResult(saved, skipped, issues, controller.signal.aborted), ...[...reasons].map((key) => text[key])].join('\n');
       }
@@ -330,6 +332,7 @@ export function useLibraryFileActions(context: FileActionContext) {
       const refreshed = await readAndIndex(db, path, plan.rootId);
       setListing(refreshed.listing);
       setIndexed(refreshed.indexed);
+      onRefreshed(refreshed);
       setRecoveryPending(refreshed.recoveryPending);
       if (complete) setSelected(null);
       else setNotice(permanentDelete ? text.purgeFailed : text.trashBlocked);
@@ -448,6 +451,7 @@ export function useLibraryFileActions(context: FileActionContext) {
           const refreshed = await readAndIndex(db, path);
           setListing(refreshed.listing);
           setIndexed(refreshed.indexed);
+          onRefreshed(refreshed);
           setRecoveryPending(refreshed.recoveryPending);
         }
       } catch (error) { reportException('index', 'moveOrRename', error);

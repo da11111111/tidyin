@@ -82,7 +82,9 @@ enum ExclusiveMove {
     }
 
     static func observe(root: URL, address: RelativeFileAddress) -> FileEvidence {
-        guard let directory = try? address.openParent(in: root) else { return .unknown }
+        guard let directory = diagnosticOptional("observeFile", "openParent", ignoreMissing: true, {
+            try address.openParent(in: root)
+        }) else { return .unknown }
         defer { close(directory) }
         return observe(directory: directory, name: address.name, includeFolders: true)
     }

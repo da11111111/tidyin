@@ -8,6 +8,33 @@ const module = source('../modules/tidyin-files/ios/TidyinFilesModule.swift');
 const diagnostics = source('../modules/tidyin-files/ios/NativeDiagnostics.swift');
 const store = source('../modules/tidyin-files/ios/DiagnosticStore.swift');
 
+test('child type retries without optional metadata and requires link safety before fallback', () => {
+  const child = bookmark.slice(bookmark.indexOf('private func childType('), bookmark.indexOf('func read(segments:'));
+  assert.match(child, /values\.isSymbolicLink == true[\s\S]*?guard values\.isSymbolicLink == false else \{ return nil \}/);
+  assert.match(child, /child\.resourceValues\(forKeys: keys\)[\s\S]*?child\.resourceValues\(forKeys: \[\.isDirectoryKey, \.isRegularFileKey, \.isSymbolicLinkKey\]\)[\s\S]*?fstatat\(directory, name, &info, AT_SYMLINK_NOFOLLOW\)/);
+  assert.match(child, /guard directory >= 0[\s\S]*?throw NSError\(domain: NSPOSIXErrorDomain/);
+});
+
+test('native fallback failures are counted even when later attempts succeed', () => {
+  const trace = source('../modules/tidyin-files/ios/RootSelectionTrace.swift');
+  const child = bookmark.slice(bookmark.indexOf('private func childType('), bookmark.indexOf('func read(segments:'));
+  for (const stage of ['childFullAttributes', 'childOptionalMetadata', 'childTypeAttributes']) {
+    assert.ok(child.includes('failures.add(child, stage: "' + stage + '"'), stage);
+  }
+  assert.match(bookmark, /recordChildFailures\(fallbackFailures, total: fallbackFailures\.total, label: "childFallbackFailures"\)/);
+  assert.match(trace, /mutating func add\([\s\S]*?total \+= 1/);
+  assert.match(trace, /groups\.count < 16[\s\S]*?overflow \+= 1/);
+});
+
+test('native diagnostic context accepts only classified reasons and bounded app locations', () => {
+  assert.match(diagnostics, /ScriptDiagnosticReason\(rawValue: reason\)/);
+  assert.match(diagnostics, /\^\(src\|app\)\/\[A-Za-z_\]/);
+  assert.match(diagnostics, /\(1\.\.\.9_999_999\)\.contains\(line\)/);
+  assert.match(store, /record\["reasonCode"\] = scriptContext\.reason\.rawValue/);
+  assert.match(module, /Function\("recordDiagnosticDetails"\)[\s\S]*?flushForFatal\(\)/);
+  assert.match(store, /func flushForFatal\(\) \{\s*queue\.sync \{ flushSafely\(\) \}/);
+});
+
 test('folder selection probes listing and bookmark independently while retaining only a successful session', () => {
   const select = bookmark.slice(bookmark.indexOf('func select(_ url:'), bookmark.indexOf('#if DEBUG\n    func probe'));
   assert.match(select, /startAccessingSecurityScopedResource\(\)[\s\S]*?var ownsScope = true[\s\S]*?if ownsScope \{[\s\S]*?stopAccessingSecurityScopedResource\(\)/);
@@ -149,12 +176,13 @@ test('name diagnostics compare picker, coordinated and restored URLs without log
   const read = bookmark.slice(bookmark.indexOf('func read(segments:'), bookmark.indexOf('func withSelectedRoot'));
   assert.doesNotMatch(read.match(/let keys: Set<URLResourceKey> = \[[\s\S]*?\]/)[0], /localizedNameKey/);
   assert.match(read, /if kind == "folder" \{\s*entry\["displayName"\] = Self\.displayName\(child\)/);
-  assert.match(bookmark, /private static func displayName[\s\S]*?try\? url\.resourceValues[\s\S]*?return url\.lastPathComponent/);
+  assert.match(bookmark, /private static func displayName[\s\S]*?try url\.resourceValues[\s\S]*?return url\.lastPathComponent/);
 });
 
-test('folder display names prefer localizedName, then name, then the URL component without logging or renaming', () => {
+test('folder display names prefer localizedName, then name, then the URL component without logging names or renaming', () => {
   const display = bookmark.slice(bookmark.indexOf('private static func displayName('),
     bookmark.indexOf('func withSelectedRoot'));
-  assert.match(display, /try\? url\.resourceValues\(forKeys: \[\.localizedNameKey\]\)\.localizedName, !localized\.isEmpty[\s\S]*?return localized[\s\S]*?try\? url\.resourceValues\(forKeys: \[\.nameKey\]\)\.name, !name\.isEmpty[\s\S]*?return name[\s\S]*?return url\.lastPathComponent/);
-  assert.doesNotMatch(display, /record\(|tidyinDiagnostic\(|setResourceValues|moveItem|removeItem/);
+  assert.match(display, /read\("localizedName", \.localizedNameKey\)\?\.localizedName, !localized\.isEmpty[\s\S]*?return localized[\s\S]*?read\("name", \.nameKey\)\?\.name, !name\.isEmpty[\s\S]*?return name[\s\S]*?return url\.lastPathComponent/);
+  assert.match(display, /onFailure\(stage, error\)[\s\S]*?tidyinDiagnostic\("displayName", stage, error\)/);
+  assert.doesNotMatch(display, /record\(|tidyinDiagnostic\([^\n]*url|setResourceValues|moveItem|removeItem/);
 });

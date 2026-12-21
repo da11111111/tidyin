@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { readDirectorySnapshot } from './directorySnapshot';
 import { previewCacheGeneration } from './previewCache';
-import { readDirectory, type DirectoryListing } from './rootFiles';
+import type { DirectoryListing } from './rootFiles';
 
 // Share only in-flight requests. Completed provider results are not cached here.
 const pending = new Map<string, { promise: Promise<DirectoryListing>; consumers: Set<AbortSignal> }>();
@@ -35,9 +35,10 @@ export function readPreviewDirectory(
   const consumers = new Set([signal]);
   const request = limited(async () => {
     const snapshot = await readDirectorySnapshot(db, root, path);
-    // Only visible previews request a missing listing. Share that result with
-    // other previews, without indexing or preloading navigation targets.
-    const listing = snapshot?.listing ?? await readDirectory(path);
+    // Folder selection indexes descendants. Rendering a cover must never
+    // enumerate the provider again when its snapshot is unavailable.
+    if (!snapshot) return { status: 'incomplete' as const };
+    const listing = snapshot.listing;
     if (listing.status === 'complete' && listing.rootId !== root) return { status: 'needs_access' as const };
     if (listing.status === 'complete' && !listing.partial && generation === previewCacheGeneration()) {
       completed.set(key, listing);

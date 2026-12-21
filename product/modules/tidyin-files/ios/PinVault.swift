@@ -56,8 +56,11 @@ final class PinVault {
         let status = SecItemCopyMatching(request as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess else { throw Failure.keychain(status) }
-        guard let data = result as? Data, let record = try? JSONDecoder().decode(Record.self, from: data),
-              record.salt.count == 32, record.verifier.count == 32, record.failures >= 0 else { throw Failure.invalidRecord }
+        guard let data = result as? Data else { throw Failure.invalidRecord }
+        let record: Record
+        do { record = try JSONDecoder().decode(Record.self, from: data) }
+        catch { tidyinDiagnostic("security", "decodePinRecord", error); throw Failure.invalidRecord }
+        guard record.salt.count == 32, record.verifier.count == 32, record.failures >= 0 else { throw Failure.invalidRecord }
         return record
     }
     private func save(_ record: Record) throws {

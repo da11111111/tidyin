@@ -32,7 +32,7 @@ public final class TidyinFilesModule: Module {
                 .map { "\($0.utf8.count):\($0)" }.joined()
         }
         guard !identity.isEmpty, (try? RelativeFileAddress(path)) != nil else { return nil }
-        guard let active = try? bookmark.activeRootID() else {
+        guard let active = diagnosticOptional("thumbnail", "activeRoot", { try bookmark.activeRootID() }) ?? nil else {
             thumbnailStore.invalidate(scope: scope)
             if thumbnailScope == scope { thumbnailScope = nil }
             return nil
@@ -47,7 +47,9 @@ public final class TidyinFilesModule: Module {
             } catch { tidyinDiagnostic("thumbnail", "cacheLookup", error) }
         }
         guard let lease = mediaLease(scope: scope, path: path, identity: identity, operation: "thumbnail") else { return nil }
-        let actual = try? lease.url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        let actual = diagnosticOptional("thumbnail", "sourceAttributes") {
+            try lease.url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        }
         let modified = (actual?.contentModificationDate?.timeIntervalSince1970).map { ($0 * 1000).rounded() } ?? -1
         let key = cacheKey(modified, Double(actual?.fileSize ?? -1))
         do { return try thumbnailStore.thumbnail(lease: lease, scope: scope, path: path, key: key, video: video, timeMs: timeMs)?.absoluteString }
@@ -170,6 +172,16 @@ public final class TidyinFilesModule: Module {
             NSLog("[tidyin-diag] operation=%@ stage=%@ type=javascript category=%@ code=%@", operation, stage,
                   category, nativeCode.map(String.init) ?? "none")
             DiagnosticStore.shared.append(operation, stage, category, nativeCode)
+            if operation == "runtime" && stage == "fatal" { DiagnosticStore.shared.flushForFatal() }
+        }
+        Function("recordDiagnosticDetails") { (operation: String, stage: String, category: String, nativeCode: Int?,
+                                                reason: String, source: String?, line: Int?) in
+            guard operation.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
+                  stage.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
+                  ["unspecified", "type", "range", "error", "unknown"].contains(category),
+                  let context = ScriptDiagnosticContext(reason: reason, source: source, line: line) else { return }
+            DiagnosticStore.shared.append(operation, stage, category, nativeCode, scriptContext: context)
+            if operation == "runtime" && stage == "fatal" { DiagnosticStore.shared.flushForFatal() }
         }
         Function("recordPerformance") { (stage: String, elapsedMs: Int, count: Int, cached: Bool) in
             let allowed = ["bridgeRoundTrip", "bridgeAndQueue", "cacheLookup", "dbRecovery", "dbIndex",
@@ -209,6 +221,13 @@ public final class TidyinFilesModule: Module {
                     promise.resolve("failed")
                 }
             }
+        }
+        AsyncFunction("readDevelopmentDiagnostics") { () -> String in
+#if DEBUG
+            return String(decoding: try DiagnosticStore.shared.exportData(), as: UTF8.self)
+#else
+            return ""
+#endif
         }
         Function("trashUptimeMs") { TrashPurge.continuousClockMs() }
         AsyncFunction("verifyTrashContents") { (scope: String, path: String, owner: String, manifest: [String: String]) -> Bool in

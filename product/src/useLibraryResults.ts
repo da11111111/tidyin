@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { reportException } from './diagnostics';
-import { readAndIndex } from './libraryRefresh';
-import { readPublicDirectory } from './archiveDisposal';
+import { readIndexedDirectory } from './directorySnapshot';
 import { descendantMedia, type VisibleMedia } from './descendantMedia';
 import { filterVisible, listVisible, type ListingOrder } from './libraryOrder';
-import { readDirectory, type DirectoryListing } from './rootFiles';
+import type { DirectoryListing } from './rootFiles';
 import type { FileKind, ScannedEntry } from './scanPlan';
 import { searchLibrary, type LibraryMatch } from './searchLibrary';
 import { selectionPath, type MoveSelection } from './moveSelection';
@@ -62,10 +61,10 @@ export function useLibraryResults({ db, path, listing, indexed, moving, selected
       try {
         for await (const batch of descendantMedia(async (folderPath) => {
           if (folderPath.length === path.length) return source;
-          if (!indexed) return readDirectory(folderPath);
-          const result = await readAndIndex(db, folderPath, source.rootId);
-          if (result.indexed) editable.add(folderPath.join('/'));
-          return result.listing;
+          if (!indexed) return { status: 'incomplete' };
+          const result = await readIndexedDirectory(db, source.rootId, folderPath);
+          if (result.status === 'complete') editable.add(folderPath.join('/'));
+          return result;
         }, { rootId: source.rootId, path }, order, signal)) {
           entries = [...entries, ...batch.entries];
           partial ||= batch.partial;
@@ -102,7 +101,7 @@ export function useLibraryResults({ db, path, listing, indexed, moving, selected
     setSearching(true);
     setNotice('');
     setGlobalMatches(null);
-    void searchLibrary((folder) => readPublicDirectory(db, folder), listing.rootId, query, controller.signal)
+    void searchLibrary((folder) => readIndexedDirectory(db, listing.rootId, folder), listing.rootId, query, controller.signal)
       .then(({ matches, partial }) => {
         if (!controller.signal.aborted) {
           setGlobalMatches(matches);
