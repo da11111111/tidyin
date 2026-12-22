@@ -19,3 +19,12 @@ test('deleting hides the entries before the files move and brings them back if i
   assert.ok(action.indexOf('setListing(withoutEntries(') < action.indexOf('await trashSelected('));
   assert.match(action, /finally \{\s+if \(!refreshedList\) setListing\(before\);/);
 });
+
+test('moving hides the entries at once and brings them back if nothing moved', async () => {
+  const source = await readFile(new URL('../src/useLibraryFileActions.ts', import.meta.url), 'utf8');
+  const action = source.slice(source.indexOf('function runChange('), source.indexOf('function toggleSelection('));
+  assert.ok(action.indexOf('setListing(withoutEntries(') < action.indexOf('await moveIndexedFiles('));
+  // A rename keeps its entry on screen.
+  assert.match(action, /const leaving = nextName === undefined;/);
+  assert.match(action, /finally \{\s+if \(leaving && !moved\) setListing\(before\);/);
+});

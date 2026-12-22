@@ -541,11 +541,21 @@ export function useLibraryFileActions(context: FileActionContext) {
   function runChange(entries: readonly MoveSelection[], nextName?: string, target: readonly string[] = path) {
     runOperation(async () => {
       const destination = nextName !== undefined && entries.length === 1 ? entries[0].path : target;
-      const result = await moveIndexedFiles(db, entries, destination, nextName);
-      if (result.pending) return 'pending';
-      if (!result.committed) return 'blocked';
-      if (result.blocked) setNotice(text.skippedMove + ' ' + result.blocked);
-      return 'committed';
+      // Moved entries all leave the screen at once, as deleted ones do.
+      const leaving = nextName === undefined;
+      const before = listing;
+      let moved = false;
+      if (leaving) setListing(withoutEntries(before, path, entries.map(selectionPath)));
+      try {
+        const result = await moveIndexedFiles(db, entries, destination, nextName);
+        if (result.pending) return 'pending';
+        if (!result.committed) return 'blocked';
+        moved = true;
+        if (result.blocked) setNotice(text.skippedMove + ' ' + result.blocked);
+        return 'committed';
+      } finally {
+        if (leaving && !moved) setListing(before);
+      }
     });
   }
 
