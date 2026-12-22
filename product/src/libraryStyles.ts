@@ -2,6 +2,7 @@ import { StyleSheet } from 'react-native';
 
 export const libraryStyles = StyleSheet.create({
   page: { flex: 1, gap: 10, paddingHorizontal: 16, paddingTop: 8 },
+  noticeHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   brand: { fontSize: 30, fontWeight: '700', letterSpacing: -0.7 },
   movingTitle: { flex: 1 },
@@ -16,7 +17,6 @@ export const libraryStyles = StyleSheet.create({
   toolbar: { flexWrap: 'wrap', gap: 8 },
   toolbarSpacer: { flex: 1 },
   folderStats: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  missingNames: { maxHeight: 136 },
   fileName: { flex: 1 },
   itemLabel: { fontSize: 14 },
   gridItemLabel: { minWidth: 0, minHeight: 28, paddingRight: 32, textAlignVertical: 'center' },

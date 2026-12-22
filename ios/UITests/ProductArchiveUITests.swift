@@ -26,6 +26,7 @@ final class ProductArchiveUITests: ProductUITestCase {
         }
         tapContextAction("extract", for: "tidyin-incomplete.part1.rar", in: app)
         waitFor("library.notice", in: app)
+        element("library.notice", in: app).tap()
         let missing = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "tidyin-incomplete.part2.rar")).firstMatch
         XCTAssertTrue(missing.waitForExistence(timeout: 10))
         XCTAssertFalse(element("library.folder.tidyin-incomplete", in: app).exists)

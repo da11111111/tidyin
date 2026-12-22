@@ -13,12 +13,13 @@ import { createIndexedFolder, moveIndexedFiles } from './libraryIndex';
 import type { useLabels } from './labels';
 import { canRetryImport, failureMessageKey } from './operationFailures';
 import { selectionPath, type MoveSelection } from './moveSelection';
-import { pickImportFiles, rarHeaders, releaseImportSources, removeImportedOriginal,
+import { pickImportFiles, rarHeaders, releaseImportSources, removeImportedOriginal, cancelArchive, cancelImport,
   watchArchiveProgress, watchImportProgress, type DirectoryListing } from './rootFiles';
 import type { ScannedEntry } from './scanPlan';
 import type { LibraryMatch } from './searchLibrary';
 import { planZipSelection, type ZipSelection } from './zipSelection';
 import { planRarGroup } from './rarVolumes';
+import type { TaskStatus } from './statusSummary';
 import { listTrash, purgeTrashEntry, restoreTrash, trashSelected } from './trash';
 import { planTrashSelection } from './trashPlan';
 import { directoryBackgroundRefresh } from './directoryBackgroundRefresh';
@@ -64,6 +65,20 @@ export function useLibraryFileActions(context: FileActionContext) {
   const [retryImport, setRetryImport] = useState<Awaited<ReturnType<typeof pickImportFiles>>>([]);
   const [keepSource, setKeepSource] = useState<readonly ImportedCopy[]>([]);
 
+  const [outcome, setOutcome] = useState<{ kind: 'done' | 'failed'; title: string; detail: string }>();
+  const archiveWarning = useRef('');
+
+  // A plain success disappears by itself; one that still offers an action stays.
+  useEffect(() => {
+    if (outcome?.kind !== 'done' || keepSource.length) return;
+    const timer = setTimeout(() => setOutcome(undefined), 2000);
+    return () => clearTimeout(timer);
+  }, [outcome, keepSource.length]);
+
+  function failTask(title: string, detail = '') {
+    setOutcome({ kind: 'failed', title, detail });
+  }
+
   useEffect(() => {
     let active = true;
     void readSetting(db, permanentDeleteSetting).then((value) => {
@@ -99,13 +114,15 @@ export function useLibraryFileActions(context: FileActionContext) {
     inFlight.current = true;
     setLoading(true);
     setNotice('');
+    setOutcome(undefined);
     setRetryImport([]);
     setKeepSource([]);
     if (!retrying) releaseImportSources();
     let subscription: ReturnType<typeof watchImportProgress>;
     let success = false;
     let ad: Promise<void> = Promise.resolve();
-    let notice = '';
+    let failure: { title: string; detail: string } | undefined;
+    let completed = false;
     let copiesToKeep: ImportedCopy[] = [];
     const retryable: Awaited<ReturnType<typeof pickImportFiles>> = [];
     try {
@@ -115,7 +132,6 @@ export function useLibraryFileActions(context: FileActionContext) {
         ad = offerAd('import');
       }
       let saved = 0;
-      let skipped = 0;
       let issues = 0;
       const reasons = new Set<NonNullable<ReturnType<typeof failureMessageKey>>>();
       const batch: ImportedCopy[] = [];
@@ -134,8 +150,7 @@ export function useLibraryFileActions(context: FileActionContext) {
         subscription?.remove();
         subscription = undefined;
         if (result === 'committed') saved++;
-        else if (result === 'skipped' || result === 'duplicate') skipped++;
-        else if (result !== 'cancelled') {
+        else if (result !== 'cancelled' && result !== 'skipped' && result !== 'duplicate') {
           issues++;
           const reason = failureMessageKey(result);
           if (reason) reasons.add(reason);
@@ -148,17 +163,22 @@ export function useLibraryFileActions(context: FileActionContext) {
         setIndexed(refreshed.indexed);
         onRefreshed(refreshed);
         setRecoveryPending(refreshed.recoveryPending);
-        notice = [text.importResult(saved, skipped, issues, controller.signal.aborted), ...[...reasons].map((key) => text[key])].join('\n');
+        completed = !controller.signal.aborted && issues === 0;
+        if (issues) failure = {
+          title: saved ? text.partialAddFailed(selectedFiles.length, issues) : text.addFailed,
+          detail: [...reasons].map((key) => text[key]).join('\n'),
+        };
       }
       if (fromFiles && !controller.signal.aborted && batch.length) copiesToKeep = batch;
       success = !controller.signal.aborted && issues === 0;
     } catch (error) { reportException('index', 'import', error);
-      notice = text.importError;
+      failure = { title: text.addFailed, detail: text.importError };
     } finally {
       await endWork(backgroundId.current, success);
       backgroundId.current = null;
       await ad;
-      if (notice) setNotice(notice);
+      if (failure) failTask(failure.title, failure.detail);
+      else if (completed) setOutcome({ kind: 'done', title: text.backgroundOrganized, detail: '' });
       if (copiesToKeep.length) setKeepSource(copiesToKeep);
       subscription?.remove();
       if (retryable.length && !controller.signal.aborted) setRetryImport(retryable);
@@ -184,7 +204,9 @@ export function useLibraryFileActions(context: FileActionContext) {
           }
           setKeepSource([]);
           if (!retryImport.length) releaseImportSources();
-          setNotice(text.originalRemovalResult(removed, verified.length));
+          const result = text.originalRemovalResult(removed, verified.length);
+          if (removed === verified.length) setOutcome({ kind: 'done', title: result, detail: '' });
+          else failTask(text.attention, result);
           return 'handled';
         });
       } },
@@ -194,7 +216,7 @@ export function useLibraryFileActions(context: FileActionContext) {
   function requestZip(items = selected) {
     if (!items || inFlight.current) return;
     const plan = planZipSelection(items, path);
-    if (plan.status !== 'ready') { setNotice(text.archiveFailed); return; }
+    if (plan.status !== 'ready') { failTask(text.compressFailed, text.archiveFailed); return; }
     Alert.prompt(text.archiveName, undefined, [
       { text: text.cancel, style: 'cancel' },
       { text: text.compress, onPress: (name) => {
@@ -245,7 +267,7 @@ export function useLibraryFileActions(context: FileActionContext) {
       return;
     }
     const folder = extractionFolderName(item.name, 'zip', 'standalone', listing.entries.map((entry) => entry.name));
-    if (!folder) { setNotice(text.extractFailed); return; }
+    if (!folder) { failTask(text.extractFailedTitle, text.extractFailed); return; }
     const source = selectionPath(target);
     runArchive('extract', (signal) => finishExtraction(() =>
       extractZipFile(db, target.rootId, path, folder, source, target.expectedIdentity, signal, false), [target], signal));
@@ -257,10 +279,9 @@ export function useLibraryFileActions(context: FileActionContext) {
     const result = await extract();
     const retirement = await retireAfterVerifiedExtraction(result, signal, () => trashSelected(db, sources),
       (error) => reportException('archive', 'retireExtractedSources', error));
-    if (retirement === 'committed') setNotice(text.archiveTrashed);
-    else if (retirement === 'partial') setNotice(text.archiveSourcePartial);
-    else if (retirement === 'blocked') setNotice(text.archiveSourceKept);
-    else if (retirement === 'pending') setNotice(text.archiveSourcePending);
+    if (retirement === 'partial') archiveWarning.current = text.archiveSourcePartial;
+    else if (retirement === 'blocked') archiveWarning.current = text.archiveSourceKept;
+    else if (retirement === 'pending') archiveWarning.current = text.archiveSourcePending;
     return result;
   }
 
@@ -368,11 +389,14 @@ export function useLibraryFileActions(context: FileActionContext) {
     missingVolumes.current = null;
     setMissingNames([]);
     setMoreMissing(false);
+    setOutcome(undefined);
+    archiveWarning.current = '';
+    const failedTitle = mode === 'compress' ? text.compressFailed : text.extractFailedTitle;
     runOperation(async () => {
       let progress: ReturnType<typeof watchArchiveProgress>;
       let success = false;
       let ad: Promise<void> = Promise.resolve();
-      let notice = '';
+      let failure: { title: string; detail: string } | undefined;
       try {
         backgroundId.current = await beginWork(mode, text[mode], text.backgroundProcessing, controller);
         ad = offerAd(mode);
@@ -390,27 +414,41 @@ export function useLibraryFileActions(context: FileActionContext) {
           setSelected(null);
           updateWork(backgroundId.current, 100);
         }
-        if (outcome === 'committed') return 'committed';
-        if (outcome === 'pending') return 'pending';
+        if (outcome === 'committed') {
+          if (archiveWarning.current) failure = { title: text.attention, detail: archiveWarning.current };
+          return 'committed';
+        }
+        if (outcome === 'pending') {
+          failure = { title: failedTitle, detail: text.renamePending };
+          return 'pending';
+        }
         const reason = failureMessageKey(outcome);
-        notice = outcome === 'cancelled' ? text.archiveCancelled
-          : reason ? text[reason] : mode === 'compress' ? text.archiveFailed : text.extractFailed;
+        if (outcome !== 'cancelled') {
+          failure = { title: failedTitle,
+            detail: reason ? text[reason] : mode === 'compress' ? text.archiveFailed : text.extractFailed };
+        }
+        return 'handled';
+      } catch (error) {
+        reportException('archive', mode, error);
+        failure = { title: failedTitle, detail: text.renamePending };
+        setIndexed(false);
         return 'handled';
       } finally {
         await endWork(backgroundId.current, success);
         backgroundId.current = null;
         await ad;
-        if (notice) setNotice(notice);
+        if (failure) failTask(failure.title, failure.detail);
+        else if (success) setOutcome({ kind: 'done', title: text.backgroundOrganized, detail: '' });
         progress?.remove();
         setZipProgress(undefined);
         archiveJob.current = null;
       }
-    });
+    }, text.renameBlocked, '');
   }
 
   function runOperation(
     perform: () => Promise<'committed' | 'partial' | 'blocked' | 'pending' | 'handled'>,
-    blockedNotice = text.renameBlocked,
+    blockedNotice = text.renameBlocked, pendingNotice = text.renamePending,
   ) {
     if (inFlight.current) return;
     directoryBackgroundRefresh.cancel();
@@ -422,7 +460,7 @@ export function useLibraryFileActions(context: FileActionContext) {
         const result = await perform();
         if (result === 'blocked') setNotice(blockedNotice);
         if (result === 'pending') {
-          setNotice(text.renamePending);
+          if (pendingNotice) setNotice(pendingNotice);
           setMoving(null);
           setIndexed(false);
         }
@@ -491,10 +529,45 @@ export function useLibraryFileActions(context: FileActionContext) {
     ], 'plain-text', item.name);
   }
 
-  return { importFiles, requestSourceDeletion, requestZip, requestExtract, requestTrash,
+  function resetTask() {
+    setOutcome(undefined);
+    setRetryImport([]);
+    setKeepSource([]);
+    setMissingNames([]);
+    setMoreMissing(false);
+    releaseImportSources();
+  }
+
+  const cancel = (stop: () => void) => [{ label: text.cancel, onPress: stop }];
+  const task: TaskStatus | undefined = importProgress ? {
+    kind: 'running', label: text.taskImporting, title: text.taskImporting, percent: importProgress.percent,
+    detail: text.importProgress(importProgress.file, importProgress.count, importProgress.percent),
+    actions: cancel(() => { importJob.current?.abort(); cancelImport(); }),
+  } : zipProgress ? {
+    kind: 'running', percent: zipProgress.percent,
+    label: zipProgress.mode === 'compress' ? text.taskCompressing : text.taskExtracting,
+    title: zipProgress.mode === 'compress' ? text.taskCompressing : text.taskExtracting,
+    detail: (zipProgress.mode === 'compress' ? text.compressProgress : text.extractProgress)(zipProgress.percent),
+    actions: cancel(() => { archiveJob.current?.abort(); cancelArchive(); }),
+  } : outcome?.kind === 'done' ? {
+    kind: 'done', title: outcome.title,
+    actions: keepSource.length ? [{ label: text.removeOriginal, onPress: requestSourceDeletion },
+      { label: text.close, onPress: resetTask }] : [],
+  } : outcome && {
+    kind: 'failed', failure: {
+      key: 'task', title: outcome.title, dismiss: resetTask,
+      detail: [outcome.detail, ...missingNames].filter(Boolean).join('\n'),
+      actions: [
+        ...(moreMissing ? [{ label: text.more, onPress: loadMoreMissing }] : []),
+        ...(retryImport.length ? [{ label: text.tryAgain, primary: true,
+          onPress: () => { void importFiles(async () => retryImport, true); } }] : []),
+        ...(keepSource.length ? [{ label: text.removeOriginal, onPress: requestSourceDeletion }] : []),
+      ],
+    },
+  };
+
+  return { task, resetTask, importFiles, requestZip, requestExtract, requestTrash,
     trashConfirmationEntries, permanentDelete, deletePreferenceReady, deletePreferenceSaving,
     updatePermanentDelete, cancelTrashConfirmation, confirmTrashConfirmation,
-    restoreHere, loadMoreMissing, runChange, toggleSelection, requestFolder, requestRename,
-    importJob, importProgress, zipProgress, archiveJob, missingNames, moreMissing,
-    retryImport, setRetryImport, keepSource, setKeepSource };
+    restoreHere, runChange, toggleSelection, requestFolder, requestRename };
 }

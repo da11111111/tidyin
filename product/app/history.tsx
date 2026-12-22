@@ -7,6 +7,10 @@ import { Alert, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View
 import { ActionButton as Button, ui } from '../src/ui';
 
 import { useLabels } from '../src/labels';
+import { useStatusCard } from '../src/StatusCard';
+import { combineStatus } from '../src/statusSummary';
+import { useNotices } from '../src/useNotices';
+import { libraryStyles } from '../src/libraryStyles';
 import { clearPlayback, getPlaybackHistory, type HistoryRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
 import { limitHistory, readPlaybackSettings } from '../src/playbackSettings';
@@ -26,7 +30,9 @@ export default function History() {
   const [root, setRoot] = useState<string | null>(null);
   const [rows, setRows] = useState<HistoryRow[]>([]);
   const [more, setMore] = useState(false);
-  const [notice, setNotice] = useState('');
+  const notices = useNotices(text);
+  const { setNotice } = notices;
+  const status = useStatusCard(combineStatus(undefined, notices.failures, notices.succeeded, text.backgroundOrganized), text);
   const [recording, setRecording] = useState(true);
   const inFlight = useRef(false);
 
@@ -61,7 +67,7 @@ export default function History() {
       }
     });
     return () => { active = false; };
-  }, [db, text]));
+  }, [db, setNotice, text]));
 
   function perform(action: (scope: string) => Promise<void>) {
     if (!root || inFlight.current) return;
@@ -72,10 +78,12 @@ export default function History() {
 
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
-      <Text accessibilityRole="header" testID="screen.history" style={[ui.heading, { color: colors.text }]}>
+      <View style={libraryStyles.noticeHeader} {...status.header}>
+        <Text accessibilityRole="header" testID="screen.history" style={[ui.heading, { color: colors.text }]}>
         {text.history}
       </Text>
-      {!!notice && <Text accessibilityRole="alert" style={{ color: colors.text }}>{notice}</Text>}
+        {status.card}
+      </View>
       {!recording && <Text style={{ color: colors.text }}>{text.historyOff}</Text>}
       {rows.length > 0 && <Button title={text.clearHistory} onPress={() => {
         Alert.alert(text.clearHistory, undefined, [
@@ -119,6 +127,7 @@ export default function History() {
         setMore(false);
       })} /> : undefined}
       />
+      {status.panel}
     </View>
   );
 }

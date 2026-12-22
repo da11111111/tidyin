@@ -11,7 +11,7 @@ import { useTheme } from 'expo-router/react-navigation';
 import { FlatList as GestureFlatList, GestureDetector } from 'react-native-gesture-handler';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
-import { ActivityIndicator, Button, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type HostInstance } from 'react-native';
+import { ActivityIndicator, Button, Pressable, Text, TextInput, useWindowDimensions, View, type HostInstance } from 'react-native';
 
 import { LibraryEntry } from '../src/LibraryEntry';
 import { createLibraryEntryActionServices } from '../src/libraryEntryActionServices';
@@ -31,8 +31,7 @@ import { DeleteConfirmationModal } from '../src/DeleteConfirmationModal';
 import { useLanguage } from '../src/language';
 import { buildMoveTargets, selectionPath, type MoveSelection } from '../src/moveSelection';
 import {
-  cancelArchive, cancelImport, descendantAccessibilityLabel, pickImportFiles, pickImportPhotos,
-  releaseImportSources,
+  descendantAccessibilityLabel, pickImportFiles, pickImportPhotos,
 } from '../src/rootFiles';
 import type { ScannedEntry } from '../src/scanPlan';
 import type { ZipSelection } from '../src/zipSelection';
@@ -41,7 +40,9 @@ import { isReservedTrashPath } from '../src/trashPaths';
 import { currentDirectoryName } from '../src/directoryNavigation';
 import { useDirectorySwipes } from '../src/useDirectorySwipes';
 import { FolderOptimizationModal } from '../src/FolderOptimizationModal';
-import { BackgroundScanBadge } from '../src/BackgroundScanBadge';
+import { useStatusCard } from '../src/StatusCard';
+import { combineStatus, type Failure } from '../src/statusSummary';
+import { useNotices } from '../src/useNotices';
 import { SelectionBar } from '../src/SelectionBar';
 import { AddMenuPanel, type AddAction } from '../src/AddMenuPanel';
 import { folderScan } from '../src/optimizeSelectedDirectory';
@@ -86,7 +87,8 @@ export default function Library() {
     onListLayout, onListScroll, onListScrollBeginDrag, onListScrollEndDrag, onListMomentumScrollBegin, onListMomentumScrollEnd,
     clearScrollPositions, queueScrollPosition, restoreScrollPosition, restoreVersion,
   } = useLibraryListScroll<ScannedEntry | LibraryMatch>();
-  const [notice, setNotice] = useState('');
+  const notices = useNotices(text);
+  const { setNotice } = notices;
   const [moving, setMoving] = useState<readonly MoveSelection[] | null>(null);
   const [selected, setSelected] = useState<readonly ZipSelection[] | null>(null);
   const selectedPaths = useMemo(() => new Set(selected?.map(selectionPath)), [selected]);
@@ -98,7 +100,7 @@ export default function Library() {
   } = useLibraryNavigation({
     db, router, params, focused, text, inFlightRef: inFlight, setNotice, beginDisplayMeasurement,
     clearScrollPositions, queueScrollPosition, isScrollLocked,
-    resetImports: () => { setRetryImport([]); setKeepSource([]); releaseImportSources(); },
+    resetImports: () => resetTask(),
     startSelection: () => setSelected(null),
     clearResults: () => { setQuery(''); setGlobalMatches(null); setShowDescendants(false); },
   });
@@ -136,12 +138,11 @@ export default function Library() {
     traceLibraryEvent('listState', { count: files.length, columns: currentColumns, loading,
       visible: focused, partial: partialListing, active: contextMenuOpen, selected: !!selected });
   }, [files.length, currentColumns, loading, focused, partialListing, contextMenuOpen, selected]);
-  const { importFiles, requestSourceDeletion, requestZip, requestExtract, requestTrash,
-    restoreHere, loadMoreMissing, runChange, toggleSelection: toggleSelectionAction, requestFolder, requestRename,
+  const { importFiles, requestZip, requestExtract, requestTrash,
+    restoreHere, runChange, toggleSelection: toggleSelectionAction, requestFolder, requestRename,
     trashConfirmationEntries, permanentDelete, deletePreferenceReady, deletePreferenceSaving,
     updatePermanentDelete, cancelTrashConfirmation, confirmTrashConfirmation,
-    importJob, importProgress, zipProgress, archiveJob, missingNames, moreMissing,
-    retryImport, setRetryImport, keepSource, setKeepSource } = useLibraryFileActions({
+    task, resetTask } = useLibraryFileActions({
       db, text, path, listing, indexed, restoringTrash, clearRestoringTrash: () => router.setParams({ restoreTrash: undefined }),
       inFlight, selected, selection, setSelected, setMoving, setListing, setIndexed, setRecoveryPending, setLoading, setNotice,
       onRefreshed: (result) => setPartialAccess(partialAccessFor(result)),
@@ -196,7 +197,7 @@ export default function Library() {
       });
     });
     return () => { active = false; };
-  }, [params.rootChanged, params.optimizationIncomplete, load, router, loading, searching, text.folderPartial, resetNavigationHistory]);
+  }, [params.rootChanged, params.optimizationIncomplete, load, router, loading, searching, text.folderPartial, resetNavigationHistory, setNotice]);
 
   const directorySwipes = useDirectorySwipes(
     !contextMenuOpen && !loading && listing.status === 'complete' && !moving && !selected && !searchOpen && !searching
@@ -218,7 +219,22 @@ export default function Library() {
   }
 
   const [addOpen, setAddOpen] = useState(false);
-  const [headerBottom, setHeaderBottom] = useState(0);
+  const [hiddenPartial, setHiddenPartial] = useState<typeof listing>();
+  const [hiddenRecovery, setHiddenRecovery] = useState(false);
+  if (hiddenRecovery && !recoveryPending) setHiddenRecovery(false);
+  // Conditions that last until they are fixed or closed.
+  const standing: Failure[] = [
+    ...(listing.status === 'complete' && listing.partial && hiddenPartial !== listing ? [{
+      key: 'partial', title: text.folderPartial, detail: '', dismiss: () => setHiddenPartial(listing),
+      actions: [{ label: text.retry, primary: true,
+        onPress: traceLibraryButton('buttonRetry', () => { void load(path, false, true); }) }],
+    }] : []),
+    ...(recoveryPending && !hiddenRecovery ? [{
+      key: 'recovery', title: text.renamePending, detail: '', actions: [], dismiss: () => setHiddenRecovery(true),
+    }] : []),
+  ];
+  const status = useStatusCard(
+    combineStatus(task, [...standing, ...notices.failures], notices.succeeded, text.backgroundOrganized), text, !moving);
   if (addOpen && (loading || !focused || !!moving)) setAddOpen(false);
   const pickAdd = (run: () => void) => () => { setAddOpen(false); run(); };
   const addActions: AddAction[] = indexed && !moving && !globalMatches && !expanding ? [
@@ -236,11 +252,11 @@ export default function Library() {
       }}>
       <FolderOptimizationModal progress={optimization} title={text.optimizingFolder} checking={text.checkingFolder}
         cancelLabel={text.cancel} onCancel={optimizationCancellable ? cancelOptimization : undefined} />
-      <View style={styles.header} onLayout={({ nativeEvent: { layout } }) => setHeaderBottom(layout.y + layout.height)}>
+      <View style={styles.header} {...status.header}>
         <Text accessibilityRole="header" testID="screen.library" style={[ui.heading, moving ? styles.movingTitle : styles.brand, { color: colors.text }]}>
           {moving ? text.move : 'tidyin'}
         </Text>
-        {!moving && <BackgroundScanBadge label={text.backgroundOrganizing} doneLabel={text.backgroundOrganized} />}
+        {status.card}
         {!moving && <View style={{ flex: 1 }} />}
         <IconButton symbol="magnifyingglass" label={text.search} selected={searchOpen} onPress={traceLibraryButton('buttonSearch', () => {
           setAddOpen(false);
@@ -262,24 +278,6 @@ export default function Library() {
         <SymbolView name="chevron.left" size={19} tintColor={colors.primary} />
       </Pressable>}
       {selectionFailed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.folderAccess}</Text>}
-      {!!notice && <Text accessibilityRole="alert" testID="library.notice" style={{ color: colors.text }}>{notice}</Text>}
-      {missingNames.length > 0 && <View>
-        <ScrollView style={styles.missingNames}>
-          <Text selectable style={{ color: colors.text }}>{missingNames.join('\n')}</Text>
-        </ScrollView>
-        {moreMissing && <Button title={text.more} onPress={traceLibraryButton('buttonMore', loadMoreMissing)} />}
-      </View>}
-      {importProgress && <View>
-        <Text style={{ color: colors.text }}>{text.importProgress(importProgress.file, importProgress.count, importProgress.percent)}</Text>
-        <Button title={text.cancel} onPress={traceLibraryButton('buttonCancel', () => { importJob.current?.abort(); cancelImport(); })} />
-      </View>}
-      {zipProgress && <View>
-        <Text style={{ color: colors.text }}>
-          {(zipProgress.mode === 'compress' ? text.compressProgress : text.extractProgress)(zipProgress.percent)}
-        </Text>
-        <Button title={text.cancel} onPress={traceLibraryButton('buttonCancel', () => { archiveJob.current?.abort(); cancelArchive(); })} />
-      </View>}
-      {!notice && recoveryPending && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.renamePending}</Text>}
       {loading ? <ActivityIndicator /> : listing.status === 'complete' ? (
         <>
           <View style={[styles.breadcrumb, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -306,10 +304,6 @@ export default function Library() {
             </View>
             </>}
           </View>
-          {listing.partial && <View>
-            <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.folderPartial}</Text>
-            <Button title={text.retry} disabled={loading} onPress={traceLibraryButton('buttonRetry', () => load(path, false, true))} />
-          </View>}
           {restoringTrash.length > 0 && <View style={styles.fileRow}>
             <Button title={text.restoreHere} disabled={!indexed || !!globalMatches || !!moving} onPress={traceLibraryButton('buttonRestore', restoreHere)} />
             <Button title={text.cancel} onPress={traceLibraryButton('buttonCancel', () => router.setParams({ restoreTrash: undefined }))} />
@@ -342,8 +336,6 @@ export default function Library() {
             filter={filter} setFilter={setFilter} foldersOnly={!!moving} onClose={() => setSortAnchor(null)} />}
           {gridAnchor && <LibraryGridPopover anchor={gridAnchor} text={text} columns={columns}
             onSelect={saveGrid} onClose={() => setGridAnchor(null)} />}
-          {retryImport.length > 0 && <Button title={text.retryImport} onPress={traceLibraryButton('buttonImport', () => { void importFiles(async () => retryImport, true); })} />}
-          {keepSource.length > 0 && <Button title={text.removeOriginal} onPress={traceLibraryButton('buttonRemoveOriginal', requestSourceDeletion)} />}
           {moving && indexed && <Button title={text.createFolder} onPress={traceLibraryButton('buttonCreateFolder', requestFolder)} />}
           {searchOpen && <TextInput
             value={query}
@@ -406,7 +398,8 @@ export default function Library() {
               : listing.status === 'missing' ? text.folderMissing : text.folderUnavailable}
         </Text>
       )}
-      <AddMenuPanel open={addOpen} top={headerBottom} actions={addActions} emptyText={text.addUnavailable}
+      {status.panel}
+      <AddMenuPanel open={addOpen} top={status.headerBottom} actions={addActions} emptyText={text.addUnavailable}
         closeLabel={text.cancel} onClose={() => setAddOpen(false)} />
     </View>
     <DeleteConfirmationModal

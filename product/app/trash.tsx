@@ -7,6 +7,9 @@ import { ActionButton, ui } from '../src/ui';
 import { ScreenBackButton } from '../src/ScreenBackButton';
 
 import { useLabels } from '../src/labels';
+import { useStatusCard } from '../src/StatusCard';
+import { combineStatus } from '../src/statusSummary';
+import { useNotices } from '../src/useNotices';
 import { reportException } from '../src/diagnostics.ts';
 import { activeRootId } from '../src/rootFiles';
 import { listTrash, purgeTrashEntry, reconcileTrashRestores, refreshRetentionClock, restoreTrash, type TrashRow } from '../src/trash';
@@ -26,7 +29,9 @@ export default function Trash() {
   const [columns, setColumns] = useState<GridColumns>(3);
   const [rows, setRows] = useState<TrashRow[]>([]);
   const [root, setRoot] = useState<string | null>(null);
-  const [notice, setNotice] = useState('');
+  const notices = useNotices(text);
+  const { setNotice } = notices;
+  const status = useStatusCard(combineStatus(undefined, notices.failures, notices.succeeded, text.backgroundOrganized), text);
 
   useFocusEffect(useCallback(() => {
     let focused = true;
@@ -50,7 +55,7 @@ export default function Trash() {
       }
     })().catch((error) => { reportException('trash', 'load', error); if (focused) setNotice(text.readError); });
     return () => { focused = false; };
-  }, [db, text]));
+  }, [db, setNotice, text]));
 
   async function restore(entries: readonly TrashRow[], newParent?: readonly string[]) {
     if (!root || acting.current || !entries.length) return;
@@ -100,8 +105,10 @@ export default function Trash() {
   return (
     <View style={[libraryStyles.page, { backgroundColor: colors.background, paddingHorizontal: 4 }]}>
       <ScreenBackButton destination="/settings" label={text.settings} testID="trash.back" />
-      <Text accessibilityRole="header" testID="screen.trash" style={[ui.heading, { color: colors.text }]}>{text.trash}</Text>
-      {!!notice && <Text accessibilityRole="alert" style={{ color: colors.text }}>{notice}</Text>}
+      <View style={libraryStyles.noticeHeader} {...status.header}>
+        <Text accessibilityRole="header" testID="screen.trash" style={[ui.heading, { color: colors.text }]}>{text.trash}</Text>
+        {status.card}
+      </View>
       {rows.length > 0 && <ActionButton title={text.restoreAll} onPress={() => { void restore(rows); }} />}
       <FlatList
         key={columns}
@@ -114,6 +121,7 @@ export default function Trash() {
           onPurge={() => confirmPurge(item)} /> : null}
         ListEmptyComponent={<Text style={{ color: colors.text }}>{text.trashEmpty}</Text>}
       />
+      {status.panel}
     </View>
   );
 }

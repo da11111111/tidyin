@@ -35,6 +35,8 @@ export function labelsFor(language: Language) {
     compressProgress: (percent: number) => format('compressProgress', percent),
     extractProgress: (percent: number) => format('extractProgress', percent),
     importProgress: (file: number, count: number, percent: number) => format('importProgress', file, count, percent),
+    partialAddFailed: (count: number, failed: number) => format('partialAddFailed', count, failed),
+    failureCount: (count: number) => format('failureCount', count),
     importResult: (saved: number, skipped: number, issues: number, cancelled: boolean) =>
       format(cancelled ? 'importResultCancelled' : 'importResult', saved, skipped, issues),
   };
