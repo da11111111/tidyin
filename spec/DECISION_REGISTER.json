@@ -2,6 +2,27 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-MOVE-START-CURRENT",
+      "decision": "移動先は表示中のフォルダを最初に表示し、現在地は管理フォルダの実際の名前からの道順で示す。DEC-2026-12-23-MOVE-START-PARENTの開始位置を置き換える。",
+      "decision_date": "2026-12-23",
+      "grounds": "一つ上を開くと分かりにくいと利用者が判断した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "デフォルト一個前にするの分かりずらいかもね。",
+          "2"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-MOVE-START-PARENT",
       "decision": "移動先は表示中のフォルダの一つ上を最初に表示する。フォルダ検索は管理フォルダ全体を対象にする。DEC-2026-12-22-MOVE-SHEETの「ホームを最初に表示」を置き換える。",
       "decision_date": "2026-12-23",
