@@ -152,7 +152,7 @@ export function useLibraryFileActions(context: FileActionContext) {
         subscription?.remove();
         subscription = undefined;
         if (result === 'committed') saved++;
-        else if (result !== 'cancelled' && result !== 'skipped' && result !== 'duplicate') {
+        else if (result !== 'cancelled' && result !== 'skipped') {
           issues++;
           const reason = failureMessageKey(result);
           if (reason) reasons.add(reason);

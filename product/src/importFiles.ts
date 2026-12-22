@@ -4,10 +4,11 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { archiveLeafName } from './archiveEntries';
 import { finishFileImport, recordCheckedImport, startFileImport } from './importJournal';
+import { freeImportName } from './importName';
 import { discardAbandonedImport, publishImport } from './importRecovery';
 import { currentIdentity } from './fileIdentity.ts';
 import {
-  discardStagedImport, moveExclusive, observeFile, sameImportedBytes, stageImport, stageRarExtraction, stageZip, stageZipExtraction,
+  discardStagedImport, moveExclusive, observeFile, stageImport, stageRarExtraction, stageZip, stageZipExtraction,
   type PickedFile, type RarInput, type ZipInput,
 } from './rootFiles';
 
@@ -86,10 +87,18 @@ async function saveStagedFile(
 ) {
   if (signal.aborted) return 'cancelled';
   if (!archiveLeafName(name)) return 'failed';
-  let target: Awaited<ReturnType<typeof observeFile>>;
-  try { target = await observeFile(rootId, [...folder, name].join('/')); }
-  catch (error) { reportException('importFiles', 'inspect', error); return 'unavailable'; }
-  if (target.state !== 'absent') return target.state === 'present' ? 'skipped' : 'failed';
+  const stateOf = async (leaf: string) => (await observeFile(rootId, [...folder, leaf].join('/'))).state;
+  try {
+    // An import never loses a file: a taken name gets a number. Archive results keep their name.
+    if (operation.kind === 'import') {
+      const free = await freeImportName(name, stateOf);
+      if (!free) return 'failed';
+      name = free;
+    } else {
+      const found = await stateOf(name);
+      if (found !== 'absent') return found === 'present' ? 'skipped' : 'failed';
+    }
+  } catch (error) { reportException('importFiles', 'inspect', error); return 'unavailable'; }
   let task: Awaited<ReturnType<typeof startFileImport>>;
   try { task = await startFileImport(db, rootId, folder, name, token, operation.kind); }
   catch (error) { reportException('importFiles', 'journalStart', error); return 'unavailable'; }
@@ -113,26 +122,14 @@ async function saveStagedFile(
       await finish('needs_recovery', 'verification_failed');
       return 'pending';
     }
-    const discard = async (reason: 'cancelled' | 'duplicate') => {
+    if (signal.aborted) {
       if (!await discardStagedImport(rootId, task.staged, staged.fingerprint)) {
         await finish('needs_recovery');
-        return 'pending' as const;
+        return 'pending';
       }
-      await finish(reason === 'duplicate' ? 'skipped' : 'cancelled');
-      return reason;
-    };
-    const indexed = operation.batch ? await db.getAllAsync<{ path: string; identity: string }>(
-      `SELECT relative_path AS path, provider_id AS identity FROM items
-       WHERE root_id = ? AND state = 'active' AND kind <> 'folder' AND size_bytes = ? AND provider_id IS NOT NULL;`,
-      rootId, staged.bytes,
-    ) : [];
-    for (const candidate of [...(operation.batch ?? []).filter(({ bytes }) => bytes === staged.bytes), ...indexed]) {
-      if (signal.aborted) return await discard('cancelled');
-      if (await sameImportedBytes(rootId, task.staged, staged.fingerprint, candidate.path, candidate.identity)) {
-        return await discard('duplicate');
-      }
+      await finish('cancelled');
+      return 'cancelled';
     }
-    if (signal.aborted) return await discard('cancelled');
     stage = 'publish';
     const result = await publishImport({
       inspect: (path) => observeFile(rootId, path),
