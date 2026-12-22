@@ -62,19 +62,50 @@ enum FileEvidence {
 }
 
 enum ExclusiveMove {
+    /** A folder reached over the network keeps nothing once deleted. The Files app
+     * mounts SMB shares under its smbclientd directory. */
+    static func isNetworkLocation(_ root: URL) -> Bool {
+        if root.path.contains("/com.apple.filesystems.smbclientd/") { return true }
+        return (try? root.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == false
+    }
+
+    /** Same entry apart from the file number, which SMB may change between connections.
+     * Mirrors sameEntryIdentity in fileIdentity.ts. */
+    static func sameEntry(_ seen: String?, _ saved: String) -> Bool {
+        guard let seen else { return false }
+        if seen == saved { return true }
+        let left = seen.split(separator: ":", omittingEmptySubsequences: false)
+        let right = saved.split(separator: ":", omittingEmptySubsequences: false)
+        let number: Int
+        if left.first == "folder", left.count == 5 { number = 2 } else if left.count == 7 { number = 1 } else { return false }
+        return left.count == right.count && left.indices.allSatisfy { $0 == number || left[$0] == right[$0] }
+    }
+
+    /** The same test as isNetworkLocation, for an open directory. */
+    private static func isNetworkDirectory(_ directory: Int32) -> Bool {
+        var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        let named = path.withUnsafeMutableBytes { fcntl(directory, F_GETPATH, $0.baseAddress!) }
+        if named != -1, String(cString: path).contains("/com.apple.filesystems.smbclientd/") { return true }
+        var volume = statfs()
+        return fstatfs(directory, &volume) == 0 && volume.f_flags & UInt32(MNT_LOCAL) == 0
+    }
+
     private static func observe(directory: Int32, name: String, includeFolders: Bool = false) -> FileEvidence {
         var info = stat()
         guard fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
             return errno == ENOENT ? .absent : .unknown
         }
         let kind = Int32(info.st_mode) & Int32(S_IFMT)
+        // A network share hands out another file number on a later look, so it
+        // cannot be part of the identity there (F20).
+        let number: UInt64 = isNetworkDirectory(directory) ? 0 : UInt64(info.st_ino)
         if includeFolders, kind == Int32(S_IFDIR), info.st_ino != 0, info.st_birthtimespec.tv_sec > 0 {
-            return .present("folder:\(info.st_dev):\(info.st_ino):\(info.st_birthtimespec.tv_sec):\(info.st_birthtimespec.tv_nsec)")
+            return .present("folder:\(info.st_dev):\(number):\(info.st_birthtimespec.tv_sec):\(info.st_birthtimespec.tv_nsec)")
         }
         guard kind == Int32(S_IFREG) else { return .present(nil) }
         guard info.st_ino != 0, info.st_birthtimespec.tv_sec > 0 else { return .present(nil) }
         let fingerprint = [
-            String(info.st_dev), String(info.st_ino), String(info.st_size),
+            String(info.st_dev), String(number), String(info.st_size),
             String(info.st_birthtimespec.tv_sec), String(info.st_birthtimespec.tv_nsec),
             String(info.st_mtimespec.tv_sec), String(info.st_mtimespec.tv_nsec),
         ].joined(separator: ":")

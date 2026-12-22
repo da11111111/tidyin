@@ -21,7 +21,8 @@ enum TrashPurge {
             return false
         }
         let checked = try inspect(root: root, address: address, manifest: manifest)
-        guard case .present(let found) = ExclusiveMove.observe(root: root, address: container), found == ownedIdentity else {
+        guard case .present(let found) = ExclusiveMove.observe(root: root, address: container),
+              ExclusiveMove.sameEntry(found, ownedIdentity) else {
             return false
         }
         return checked.count == manifest.count
@@ -39,7 +40,7 @@ enum TrashPurge {
             result = Result {
                 guard coordinated.standardizedFileURL == target.standardizedFileURL,
                       case .present(let current) = ExclusiveMove.observe(root: root, address: owner),
-                      current == ownedIdentity else { return false }
+                      ExclusiveMove.sameEntry(current, ownedIdentity) else { return false }
                 return try removeKnownEntries(root: root, container: owner.name, address: address, manifest: manifest)
             }
         }
@@ -63,7 +64,7 @@ enum TrashPurge {
               container.range(of: "^\\.tidyin-trash-[a-f0-9]{32}$", options: .regularExpression) != nil,
               let owner = try? RelativeFileAddress(container),
               case .present(let found) = ExclusiveMove.observe(root: root, address: owner),
-              found == ownedIdentity, ownedIdentity.hasPrefix("folder:"),
+              ExclusiveMove.sameEntry(found, ownedIdentity), ownedIdentity.hasPrefix("folder:"),
               manifest[address.name] != nil,
               manifest.keys.allSatisfy({ $0 == address.name || $0.hasPrefix(address.name + "/") }) else { return nil }
         return owner
@@ -79,7 +80,7 @@ enum TrashPurge {
             switch ExclusiveMove.observe(root: root, address: current) {
             case .absent:
                 continue
-            case .present(let identity) where identity == expected:
+            case .present(let identity) where ExclusiveMove.sameEntry(identity, expected):
                 checked.append((current, expected))
                 if expected.hasPrefix("folder:") {
                     let children = try FileManager.default.contentsOfDirectory(atPath: current.url(in: root).path)
@@ -103,7 +104,7 @@ enum TrashPurge {
                 guard entry.segments.first == container else { throw Failure.unknownContents }
                 let parent = try entry.openParent(in: root)
                 defer { close(parent) }
-                guard ExclusiveMove.indexIdentity(directory: parent, name: entry.name) == expected else {
+                guard ExclusiveMove.sameEntry(ExclusiveMove.indexIdentity(directory: parent, name: entry.name), expected) else {
                     throw Failure.unknownContents
                 }
                 let flags = expected.hasPrefix("folder:") ? AT_REMOVEDIR : 0

@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { moveToOwnedTrash, readPublicDirectory } from './archiveDisposal';
+import { reportDiagnostic } from './diagnostics.ts';
 import { indexListing } from './libraryIndex';
 import { planTrashSelection } from './trashPlan';
 import type { TrashRow } from './trashTypes';
@@ -11,8 +12,8 @@ export { purgeTrashEntry, purgeExpiredTrash } from './trashPurge';
 
 export async function trashSelected(db: SQLiteDatabase, selection: Parameters<typeof planTrashSelection>[0]) {
   const plan = planTrashSelection(selection);
-  if (!plan) return 'blocked';
-  if (plan.items.some((item) => isReservedTrashPath([...item.path, item.name]))) return 'blocked';
+  if (!plan) { reportDiagnostic('trash', 'planRejected'); return 'blocked'; }
+  if (plan.items.some((item) => isReservedTrashPath([...item.path, item.name]))) { reportDiagnostic('trash', 'reservedPath'); return 'blocked'; }
   const candidates = [];
   for (const selected of plan.items) {
     const row = await db.getFirstAsync<{ id: string }>(
@@ -20,8 +21,8 @@ export async function trashSelected(db: SQLiteDatabase, selection: Parameters<ty
        AND provider_id = ? AND kind = ? AND state = 'active';`,
       plan.rootId, selected.originalPath, selected.expectedIdentity, selected.kind,
     );
-    if (!row) return 'blocked';
-    if (selected.kind === 'folder' && !await indexTrashFolder(db, plan.rootId, [...selected.path, selected.name])) return 'blocked';
+    if (!row) { reportDiagnostic('trash', 'indexRowMissing'); return 'blocked'; }
+    if (selected.kind === 'folder' && !await indexTrashFolder(db, plan.rootId, [...selected.path, selected.name])) { reportDiagnostic('trash', 'folderNotIndexed'); return 'blocked'; }
     candidates.push({
       id: row.id, selection: selected,
       source: { path: selected.originalPath, fingerprint: selected.expectedIdentity },

@@ -610,6 +610,13 @@ public final class TidyinFilesModule: Module {
             return self.thumbnailStore.imageData(lease: lease, video: video, timeMs: timeMs)?.base64EncodedString()
         }.runOnQueue(thumbnailQueue)
 
+        AsyncFunction("isNetworkRoot") { (scope: String) -> Bool in
+            do { return try self.bookmark.withSelectedRoot(matching: scope) { ExclusiveMove.isNetworkLocation($0) } }
+            catch {
+                tidyinDiagnostic("isNetworkRoot", "access", error)
+                return false
+            }
+        }
         AsyncFunction("observeFile") { (scope: String, path: String) -> [String: Any] in
             do {
                 let address = try RelativeFileAddress(path)

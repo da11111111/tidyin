@@ -2,11 +2,12 @@ import { Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useTheme } from 'expo-router/react-navigation';
 
 export function DeleteConfirmationModal({
-  visible, permanent, ready, saving, title, trashExplanation, permanentExplanation,
+  visible, permanent, locked, ready, saving, title, trashExplanation, permanentExplanation,
   cancelTitle, trashTitle, permanentTitle, onToggle, onCancel, onConfirm,
 }: {
   visible: boolean;
   permanent: boolean;
+  locked: boolean;
   ready: boolean;
   saving: boolean;
   title: string;
@@ -29,17 +30,19 @@ export function DeleteConfirmationModal({
           <Text style={[styles.description, { color: colors.text }]}>
             {permanent ? permanentExplanation : trashExplanation}
           </Text>
-          <View style={styles.toggleRow}>
+          <View style={[styles.toggleRow, { borderColor: colors.border }]}>
             <Text style={[styles.toggleLabel, { color: colors.text }]}>{permanentTitle}</Text>
-            <Switch
-              accessibilityLabel={permanentTitle}
-              accessibilityRole="switch"
-              testID="delete.permanent-toggle"
-              value={permanent}
-              disabled={!ready || saving}
-              onValueChange={onToggle}
-              trackColor={{ false: dark ? '#48484A' : '#D1D1D6', true: '#FF453A' }}
-            />
+            <View style={styles.toggleSlot}>
+              <Switch
+                accessibilityLabel={permanentTitle}
+                accessibilityRole="switch"
+                testID="delete.permanent-toggle"
+                value={permanent}
+                disabled={locked || !ready || saving}
+                onValueChange={onToggle}
+                trackColor={{ false: dark ? '#48484A' : '#D1D1D6', true: '#FF453A' }}
+              />
+            </View>
           </View>
           <View style={styles.buttons}>
             <Pressable accessibilityRole="button" testID="delete.cancel" onPress={onCancel}
@@ -62,8 +65,11 @@ const styles = StyleSheet.create({
   card: { width: '100%', maxWidth: 420, borderWidth: StyleSheet.hairlineWidth, borderRadius: 20, padding: 20, gap: 16 },
   title: { fontSize: 20, lineHeight: 26, fontWeight: '600', textAlign: 'center' },
   description: { fontSize: 15, lineHeight: 21, textAlign: 'center' },
-  toggleRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16 },
+  toggleRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14,
+    borderWidth: StyleSheet.hairlineWidth, borderRadius: 12 },
   toggleLabel: { flex: 1, fontSize: 16, lineHeight: 22 },
+  // The iOS switch can be wider than the size it reports; give it room of its own.
+  toggleSlot: { width: 68, alignItems: 'center', justifyContent: 'center' },
   buttons: { flexDirection: 'row', gap: 10 },
   button: { flex: 1, minHeight: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 10 },
   cancel: { borderWidth: StyleSheet.hairlineWidth },

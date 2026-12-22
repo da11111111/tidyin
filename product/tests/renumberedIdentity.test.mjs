@@ -5,7 +5,7 @@ import { migrate } from '../src/database.ts';
 import { recordDirectoryListing } from '../src/directoryRegistration.ts';
 import { captureDirectoryIndexRevision } from '../src/directoryIndexRevision.ts';
 import { registerCoverOwner } from '../src/coverOwnerIndex.ts';
-import { currentIdentity, readWithCurrentIdentity, sameEntryIdentity } from '../src/fileIdentity.ts';
+import { adoptRenumberedIdentity, currentIdentity, readWithCurrentIdentity, sameEntryIdentity } from '../src/fileIdentity.ts';
 
 test('only the file number may differ', () => {
   assert.equal(sameEntryIdentity('folder:1:10:500:0', 'folder:1:344:500:0'), true);
@@ -90,4 +90,17 @@ test('the number that worked is remembered and tried first next time', async () 
   asked.length = 0;
   await readWithCurrentIdentity(saved, read, observe, memory);
   assert.equal(asked[0], saved);
+});
+
+test('a move or delete takes over a new file number, but never a replaced file', async () => {
+  const run = async (fingerprint) => {
+    const writes = [];
+    const identity = await adoptRenumberedIdentity({ runAsync: async (_sql, ...args) => { writes.push(args); } },
+      'root', 'a.jpg', '1:10:99:500:0:600:0', async () => ({ state: 'present', fingerprint }));
+    return { identity, writes };
+  };
+  assert.deepEqual(await run('1:344:99:500:0:600:0'), {
+    identity: '1:344:99:500:0:600:0', writes: [['1:344:99:500:0:600:0', 'root', 'a.jpg', '1:10:99:500:0:600:0']],
+  });
+  assert.deepEqual(await run('1:344:98:500:0:600:0'), { identity: '1:10:99:500:0:600:0', writes: [] });
 });

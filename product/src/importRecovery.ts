@@ -53,3 +53,23 @@ export async function publishImport(
   if (await evidence() !== 'published') return 'pending';
   return await ports.commit() ? 'committed' : 'pending';
 }
+
+/** Cleans up an operation that already gave up: its verified staging copy is still there
+ * and nothing took the destination name. The source is untouched, so the copy is removed
+ * and the operation is closed as failed. Anything less certain is left as it is.
+ */
+export async function discardAbandonedImport(
+  ports: {
+    inspect: ImportPorts['inspect'];
+    discard: (address: ImportAddress) => Promise<boolean>;
+    close: () => Promise<boolean>;
+  }, address: ImportAddress,
+): Promise<boolean> {
+  try {
+    const [staged, destination] = await Promise.all([ports.inspect(address.staged), ports.inspect(address.destination)]);
+    if (classifyImport(address, staged, destination) !== 'staged' || !await ports.discard(address)) return false;
+    return await ports.close();
+  } catch (error) { reportException('importRecovery', 'discard', error);
+    return false;
+  }
+}

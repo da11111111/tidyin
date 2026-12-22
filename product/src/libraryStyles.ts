@@ -9,6 +9,8 @@ export const libraryStyles = StyleSheet.create({
   breadcrumb: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, minHeight: 48,
     borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
   breadcrumbText: { flex: 1, fontSize: 15, fontWeight: '600' },
+  // Only as wide as the name, so the "›" sits right after it.
+  rootName: { flex: 0, flexShrink: 1 },
   folderBack: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   rootLabel: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
   searchBar: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, borderRadius: 11, paddingHorizontal: 10 },
@@ -19,6 +21,7 @@ export const libraryStyles = StyleSheet.create({
   toolbar: { flexWrap: 'wrap', gap: 8 },
   toolbarSpacer: { flex: 1 },
   folderStats: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  folderStat: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   fileName: { flex: 1 },
   itemLabel: { fontSize: 14 },
   gridItemLabel: { minWidth: 0, minHeight: 28, paddingRight: 32, textAlignVertical: 'center' },
@@ -35,5 +38,5 @@ export const libraryStyles = StyleSheet.create({
   contextMenu: { position: 'absolute', width: 240, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16,
     paddingVertical: 6, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 18,
     shadowOffset: { width: 0, height: 8 }, elevation: 12 },
-  contextAction: { minHeight: 46, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  contextAction: { minHeight: 46, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

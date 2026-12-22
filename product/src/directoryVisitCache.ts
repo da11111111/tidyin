@@ -8,6 +8,11 @@ export function matchesDirectoryVisit(visit: { identity: string | null }, snapsh
   return snapshot !== null && visit.identity === snapshot.identity;
 }
 
+/** Whether a re-read shows exactly what is already on screen, so nothing needs redrawing. */
+export function sameListing(a: DirectoryVisitResult['listing'], b: DirectoryVisitResult['listing']) {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
 // Only listings with a complete status and no pending recovery are reused.
 export function createDirectoryVisitCache(limit = 128) {
   const visits = new Map<string, Visit>();

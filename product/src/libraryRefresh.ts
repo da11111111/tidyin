@@ -8,8 +8,9 @@ import { reconcileImports } from './importFiles';
 import { clearPartialDirectories, readPartialDirectory, rememberPartialDirectory } from './partialDirectoryCache';
 import { readPartialDirectoryAccess } from './partialDirectoryAccess';
 import { addIndexedDates, checkInterruptedMoves, indexListing } from './libraryIndex';
+import { adoptNetworkIdentitiesOnce } from './networkIdentities';
 import { reconcileTrashRestores } from './trash';
-import { activeRootId, observeFile, type DirectoryListing } from './rootFiles';
+import { activeRootId, isNetworkRoot, observeFile, type DirectoryListing } from './rootFiles';
 
 type RefreshOptions = {
   useCache?: boolean; progressId?: string; signal?: AbortSignal;
@@ -101,6 +102,9 @@ async function performReadAndIndex(
   let cached = false;
   let saved = null;
   const root = await activeRootId();
+  if (root) await adoptNetworkIdentitiesOnce(db, root, isNetworkRoot)
+    .catch((error) => { reportException('index', 'adoptNetworkIdentities', error); });
+  requireActive(signal);
   if (options.background && (!root || root !== expectedRoot || await hasPendingRecovery(db, root))) {
     return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: true, cached: false };
   }

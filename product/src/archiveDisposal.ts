@@ -2,7 +2,8 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { importedArchiveCopies, type ArchiveSource } from './archiveRetention';
 import { readSetting, saveSetting } from './database';
-import { reportException } from './diagnostics';
+import { reportDiagnostic, reportException } from './diagnostics';
+import { adoptRenumberedIdentity, currentIdentity, sameEntryIdentity } from './fileIdentity.ts';
 import type { MoveSelection } from './moveSelection';
 import { cancelJournalMove, recordMovePlan } from './operationJournal';
 import { createFolder, moveExclusive, observeFile, readDirectory, trashUptimeMs } from './rootFiles';
@@ -46,7 +47,10 @@ async function ownedFolder(db: SQLiteDatabase, rootId: string) {
   if (typeof value !== 'string') return null;
   const [name, identity] = value.split('|');
   if (!/^\.tidyin-trash-[a-f0-9]{32}$/.test(name) || !identity?.startsWith('folder:')) return null;
-  return { name, identity };
+  // The provider may give the same folder a new number on a later connection.
+  const current = await currentIdentity(identity, () => observeFile(rootId, name));
+  if (current !== identity) await saveSetting(db, trashKey(rootId), name + '|' + current);
+  return { name, identity: current };
 }
 
 export async function verifiedTrashOwner(db: SQLiteDatabase, rootId: string, locator: string) {
@@ -80,13 +84,13 @@ export async function moveToOwnedTrash(
   let folder = await ownedFolder(db, rootId);
   if (folder) {
     const current = await observeFile(rootId, folder.name);
-    if (current.state !== 'present' || current.fingerprint !== folder.identity) return 'blocked';
+    if (current.state !== 'present' || current.fingerprint !== folder.identity) { reportDiagnostic('trash', 'trashFolderChanged'); return 'blocked'; }
   } else {
     const name = '.tidyin-trash-' + await newTrashOperationID(db);
     try { await createFolder(rootId, name); }
     catch (error) { reportException('trash', 'createFolder', error); return 'blocked'; }
     const current = await observeFile(rootId, name);
-    if (current.state !== 'present' || !current.fingerprint?.startsWith('folder:')) return 'blocked';
+    if (current.state !== 'present' || !current.fingerprint?.startsWith('folder:')) { reportDiagnostic('trash', 'trashFolderUnusable'); return 'blocked'; }
     folder = { name, identity: current.fingerprint };
     await saveSetting(db, trashKey(rootId), name + '|' + current.fingerprint);
   }
@@ -94,9 +98,11 @@ export async function moveToOwnedTrash(
   const operation = await newTrashOperationID(db);
   const items = await Promise.all(copies.map(async ({ id, source, selection }) => {
     const task = await newTrashOperationID(db);
+    const fingerprint = await adoptRenumberedIdentity(db, rootId, source.path, source.fingerprint,
+      () => observeFile(rootId, source.path));
     return {
       id: task, itemId: id, source: source.path,
-      destination: `${owned.name}/${task}-${selection.name}`, fingerprint: source.fingerprint,
+      destination: `${owned.name}/${task}-${selection.name}`, fingerprint,
     };
   }));
   await recordMovePlan(db, { id: operation, rootId, items, now: Date.now(), kind });
@@ -104,8 +110,9 @@ export async function moveToOwnedTrash(
   let blocked = 0;
   for (const [index, item] of items.entries()) {
     const evidence = await observeFile(rootId, owned.name);
-    if (evidence.state !== 'present' || evidence.fingerprint !== owned.identity) {
+    if (evidence.state !== 'present' || !sameEntryIdentity(owned.identity, evidence.fingerprint ?? null)) {
       for (const unused of items.slice(index)) await cancelJournalMove(db, { operation, item: unused.id }, 'planned');
+      reportDiagnostic('trash', 'trashFolderChangedMidway');
       return committed ? 'partial' : 'blocked';
     }
     const outcome = await runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive, trashUptimeMs });

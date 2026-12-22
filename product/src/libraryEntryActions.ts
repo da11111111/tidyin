@@ -11,7 +11,8 @@ import type { ZipSelection } from './zipSelection';
 
 export type LibraryEntryItem = ScannedEntry | LibraryMatch;
 export type LibraryMenuAction = {
-  id: 'select' | 'rename' | 'move' | 'extract' | 'compress' | 'favorite' | 'cover' | 'delete';
+  id: 'select' | 'rename' | 'move' | 'extract' | 'compress' | 'favorite' | 'cover' | 'delete'
+    | 'unfavorite' | 'removeHistory' | 'openFolder';
   title: string; symbol: SFSymbol; destructive?: boolean; disabled?: boolean;
 };
 

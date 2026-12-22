@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { reconcileCoverVisit } from '../src/coverNavigation.ts';
 import { readFreshDirectory } from '../src/directorySnapshot.ts';
-import { clearPreviewCache, invalidateDirectoryPreviews, peekPreviewCache, previewCacheEpoch, previewCacheGeneration, putPreviewCache } from '../src/previewCache.ts';
+import { clearPreviewCache, invalidateDirectoryPreviews, lastPreview, peekPreviewCache, previewCacheEpoch, previewCacheGeneration, putPreviewCache } from '../src/previewCache.ts';
 
 test('a partial child refresh preserves unrelated previews and navigation epoch', async () => {
   clearPreviewCache();
@@ -48,4 +48,14 @@ test('a cover repair preserves the displayed parent and discards the replaced su
   assert.equal(visited.listing.entries[1], parent.listing.entries[1]);
   assert.equal(reconcileCoverVisit(parent, 'root', ['album'], replacements), undefined);
   assert.equal(reconcileCoverVisit(parent, 'other', [], replacements), parent);
+});
+
+test('an invalidated cover keeps its last picture until the cache itself is cleared', () => {
+  const cover = JSON.stringify(['r', 'albums', 'folder', 'id', 0]);
+  putPreviewCache(cover, { uri: 'file:///cover' }, previewCacheGeneration());
+  invalidateDirectoryPreviews('r', ['albums']);
+  assert.equal(peekPreviewCache(cover), undefined);
+  assert.deepEqual(lastPreview(cover), { uri: 'file:///cover' });
+  clearPreviewCache();
+  assert.equal(lastPreview(cover), undefined);
 });

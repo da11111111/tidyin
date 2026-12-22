@@ -13,6 +13,17 @@ export function sameEntryIdentity(a: string | null, b: string | null) {
     && left.every((part, index) => index === number || part === right[index]);
 }
 
+/** The identity the native module gives an entry on a network share (F20): the
+ * same parts with the provider's file number set to 0. */
+export function networkIdentity(identity: string) {
+  const parts = identity.split(':');
+  const folder = parts[0] === 'folder';
+  const number = folder && parts.length === 5 ? 2 : parts.length === 7 ? 1 : -1;
+  if (number < 0 || !parts.slice(folder ? 1 : 0).every((part) => /^-?\d+$/.test(part))) return identity;
+  parts[number] = '0';
+  return parts.join(':');
+}
+
 type Observed = { state: string; fingerprint?: string | null };
 
 /** The identity to hand to the native reader: the file's present one when it
@@ -43,4 +54,18 @@ export async function readWithCurrentIdentity<T>(
   const result = await read(current);
   if (result !== null) await memory?.set(current).catch(() => {});
   return result;
+}
+
+/** Before a move or a delete: take over a file number the provider has changed since the
+ * entry was indexed, so the operation itself can still check the identity exactly. */
+export async function adoptRenumberedIdentity(
+  db: { runAsync: (sql: string, ...args: string[]) => Promise<unknown> },
+  rootId: string, path: string, saved: string, observe: () => Promise<Observed>,
+): Promise<string> {
+  const current = await currentIdentity(saved, observe);
+  if (current !== saved) await db.runAsync(
+    "UPDATE items SET provider_id = ? WHERE root_id = ? AND relative_path = ? AND provider_id = ? AND state = 'active';",
+    current, rootId, path, saved,
+  );
+  return current;
 }

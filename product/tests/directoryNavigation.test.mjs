@@ -10,7 +10,9 @@ test('the folder header displays only the current directory name', () => {
 test('root has no parent and only returns to the last viewed media on a right swipe', () => {
   assert.equal(directorySwipeTarget([], 'right', [], false), null);
   assert.deepEqual(directorySwipeTarget([], 'right', [], true), { type: 'lastMedia' });
-  assert.equal(directorySwipeTarget([], 'left', [['gallery']], true), null);
+  assert.equal(directorySwipeTarget([], 'left', [], true), null);
+  // From the top list a left swipe reopens the folder just left.
+  assert.deepEqual(directorySwipeTarget([], 'left', [['gallery']], true), { type: 'directory', path: ['gallery'] });
 });
 
 test('back and forward follow the visited directories without retaining abandoned paths', () => {
@@ -26,4 +28,11 @@ test('back and forward follow the visited directories without retaining abandone
   assert.deepEqual(directorySwipeTarget(b, 'right', [], false), { type: 'directory', path: a });
   assert.equal(sameDirectory(['a'], ['a']), true);
   assert.equal(sameDirectory(['a'], ['b']), false);
+});
+
+test('a re-read with the same content needs no redraw', async () => {
+  const { sameListing } = await import('../src/directoryVisitCache.ts');
+  const listing = (name) => ({ status: 'complete', rootId: 'r', entries: [{ name }], partial: false });
+  assert.equal(sameListing(listing('a'), listing('a')), true);
+  assert.equal(sameListing(listing('a'), listing('b')), false);
 });

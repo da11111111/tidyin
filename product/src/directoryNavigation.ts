@@ -27,6 +27,6 @@ export function directorySwipeTarget(
   if (direction === 'right') {
     return path.length ? { type: 'directory', path: path.slice(0, -1) } : hasLastMedia ? { type: 'lastMedia' } : null;
   }
-  const next = path.length ? forward.at(-1) : undefined;
+  const next = forward.at(-1);
   return next ? { type: 'directory', path: next } : null;
 }

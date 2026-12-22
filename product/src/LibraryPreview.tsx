@@ -8,7 +8,7 @@ import { Image, StyleSheet, View } from 'react-native';
 
 import { readAlbum } from './albumCover';
 import { readPreviewDirectory } from './previewDirectory';
-import { getPreviewCache, peekPreviewCache, previewCacheGeneration, putPreviewCache, subscribePreviewCache, type PreviewData } from './previewCache';
+import { forgetPreview, getPreviewCache, lastPreview, peekPreviewCache, previewCacheGeneration, putPreviewCache, subscribePreviewCache, type PreviewData } from './previewCache';
 import { readAlbumCover } from './mediaIndex';
 import { getThumbnail } from './rootFiles';
 import { createThumbnailRequests } from './thumbnailRequests';
@@ -107,6 +107,7 @@ export function useLibraryPreview({ rootId, address, item, revision = 0, enabled
       settled = true;
       if (!signal.aborted) traceLibraryEvent('previewResolveEnd', { index: traceIndex, itemKind: libraryTraceKind[kind], ready: !!resolved.uri });
       if (!signal.aborted && resolved.uri) putPreviewCache(key, resolved, generation);
+      else if (!signal.aborted) forgetPreview(key);
     }).catch((error) => { settled = true; if (!signal.aborted) reportException('LibraryPreview', 'preview', error); });
     return () => {
       if (!settled && !signal.aborted) traceLibraryEvent('previewResolveCancel', { index: traceIndex, itemKind: libraryTraceKind[kind] });
@@ -114,7 +115,9 @@ export function useLibraryPreview({ rootId, address, item, revision = 0, enabled
     };
   }, [address, db, enabled, generation, key, kind, modifiedAt, rootId, sizeBytes, stableIdentity, traceIndex]);
 
-  return peekPreviewCache(key) ?? (state.key === key && state.generation === generation ? state : { uri: null });
+  // Until the replacement is ready, keep showing the previous picture instead of a blank.
+  return peekPreviewCache(key) ?? (state.key === key && state.generation === generation ? state
+    : lastPreview(key) ?? { uri: null });
 }
 
 type PreviewViewProps = {
@@ -128,6 +131,8 @@ type PreviewViewProps = {
   displayVersion?: number;
   traceIndex?: number;
 };
+
+const displayedPictures = new Set<string>();
 
 export function LibraryPreviewView({ item, data: { uri }, ratio, selected = false, onDisplayed, displayVersion, traceIndex }: PreviewViewProps) {
   const { colors } = useTheme();
@@ -145,9 +150,10 @@ export function LibraryPreviewView({ item, data: { uri }, ratio, selected = fals
   return (
     <View accessible={false} style={[styles.preview, { backgroundColor: colors.card },
       ratio ? { aspectRatio: ratio, width: '100%' } : { width: 38, height: 38 }]}>
-      {(!showImage || loadedUri !== uri) && <SymbolView name={symbols[item.kind]} size={20} tintColor={colors.text} />}
+      {/* A picture shown before needs no icon behind it while a rebuilt row decodes it again. */}
+      {(!showImage || (loadedUri !== uri && !displayedPictures.has(uri))) && <SymbolView name={symbols[item.kind]} size={20} tintColor={colors.text} />}
       {showImage && <Image accessible={false} source={{ uri }} style={StyleSheet.absoluteFill} fadeDuration={0}
-        onLoad={() => { traceLibraryEvent('previewImageLoad', { index: traceIndex, itemKind }); setLoadedUri(uri); }}
+        onLoad={() => { traceLibraryEvent('previewImageLoad', { index: traceIndex, itemKind }); setLoadedUri(uri); displayedPictures.add(uri); }}
         onError={() => { traceLibraryEvent('previewImageError', { index: traceIndex, itemKind }); setFailedUri(uri); }} />}
       {item.kind === 'folder' && showImage && <View pointerEvents="none" style={[styles.folderBadge, { backgroundColor: colors.card }]}>
         <SymbolView name="folder.fill" size={14} tintColor={colors.text} />
