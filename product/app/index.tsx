@@ -7,7 +7,7 @@ import { performanceNow, reportException, reportPerformance } from '../src/diagn
 import { beginLibraryInterval, traceLibraryButton, traceLibraryEvent } from '../src/libraryInteractionTrace';
 import { takePartialSelection } from '../src/selectionListing';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { FlatList as GestureFlatList, GestureDetector, RefreshControl } from 'react-native-gesture-handler';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -218,6 +218,16 @@ export default function Library() {
     requested: params.highlight ?? created?.name, folder: params.openFolder ?? created?.folder, path, ready: !loading && listing.status === 'complete',
     files, columns: currentColumns, listRef,
   });
+
+  const navigation = useNavigation();
+  useEffect(() => (navigation as unknown as { addListener: (event: 'tabPress', listener: () => void) => () => void })
+    .addListener('tabPress', () => {
+      if (!navigation.isFocused() || !path.length || inFlight.current) return;
+      setSelected(null);
+      setQuery('');
+      setSearchOpen(false);
+      void load([]);
+    }), [navigation, path, load, inFlight, setSelected, setQuery, setSearchOpen]);
 
   const swipesAllowed = !contextMenuOpen && !loading && listing.status === 'complete' && !selected && !searchOpen
     && !expanding && !sortAnchor && !gridAnchor && !restoringTrash.length;
