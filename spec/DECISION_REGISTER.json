@@ -2,6 +2,27 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-LOCK-BLANK-CHECKING",
+      "decision": "生体認証の確認中はロック画面を描かず無地にする。取消・失敗時はパスコード入力欄のあるロック画面を表示する。",
+      "decision_date": "2026-12-23",
+      "grounds": "解除後に一覧へ切り替わるまでロック画面が一瞬映ると利用者が指摘した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "解除した後ロック画面が映るのはなぜ",
+          "はい"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-MOVE-START-CURRENT",
       "decision": "移動先は表示中のフォルダを最初に表示し、現在地は管理フォルダの実際の名前からの道順で示す。DEC-2026-12-23-MOVE-START-PARENTの開始位置を置き換える。",
       "decision_date": "2026-12-23",
