@@ -32,8 +32,7 @@ export function IconButton({ symbol, label, onPress, testID, selected, disabled,
   return <Pressable accessibilityRole={role} accessibilityLabel={label}
     accessibilityState={{ selected: !!selected, disabled: !!disabled }} disabled={disabled}
     testID={testID} onPress={onPress}
-    style={({ pressed }) => [styles.icon, { backgroundColor: colors.card, borderColor: selected ? colors.primary : colors.border,
-      opacity: disabled ? 0.45 : pressed ? 0.65 : 1 }, style]}>
+    style={({ pressed }) => [styles.icon, { opacity: disabled ? 0.45 : pressed ? 0.65 : 1 }, style]}>
     <SymbolView name={symbol} size={21} tintColor={tint ?? (selected ? colors.primary : colors.text)} />
   </Pressable>;
 }
@@ -73,7 +72,7 @@ const styles = StyleSheet.create({
   action: { minHeight: 44, justifyContent: 'center', alignItems: 'center', borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   actionText: { fontSize: 15, fontWeight: '600', textAlign: 'center' },
-  icon: { minWidth: 44, minHeight: 44, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth,
+  icon: { minWidth: 44, minHeight: 44,
     alignItems: 'center', justifyContent: 'center' },
   group: { borderRadius: 14, overflow: 'hidden' },
   setting: { minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10,
