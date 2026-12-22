@@ -2,6 +2,27 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-AD-ON-SELECT",
+      "decision": "管理フォルダを選んだ時は、整理の有無にかかわらず広告の表示機会にする。出さなかった理由は利用者の情報を含めず診断ログに残す。",
+      "decision_date": "2026-12-23",
+      "grounds": "整理済みのフォルダの選び直しで広告が出ず、利用者が指摘した。ログから理由が分からなかった。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "フォルダを選択した時の最適化中にも欲しい。",
+          "再度フォルダ選択しても広告でない"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-AD-TEST-RESET",
       "decision": "テスト広告が有効な開発版にだけ、1日1回の表示記録を解除する設定項目を出す。",
       "decision_date": "2026-12-23",
