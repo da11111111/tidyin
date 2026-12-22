@@ -15,13 +15,14 @@ export function sameEntryIdentity(a: string | null, b: string | null) {
 }
 
 /** The identity the native module gives an entry on a network share (F20): the
- * same parts with the device and file numbers set to 0. */
-export function networkIdentity(identity: string) {
+ * same parts with the file number 0 and the device number it reports: 0 in current
+ * builds, the share's present number in builds made before the device rule. */
+export function networkIdentity(identity: string, currentDevice = '0') {
   const parts = identity.split(':');
   const folder = parts[0] === 'folder';
   const device = folder && parts.length === 5 ? 1 : parts.length === 7 ? 0 : -1;
   if (device < 0 || !parts.slice(folder ? 1 : 0).every((part) => /^-?\d+$/.test(part))) return identity;
-  parts[device] = '0';
+  parts[device] = currentDevice;
   parts[device + 1] = '0';
   return parts.join(':');
 }

@@ -11,6 +11,7 @@ import { useStatusCard } from '../src/StatusCard';
 import { combineStatus } from '../src/statusSummary';
 import { useNotices } from '../src/useNotices';
 import { libraryStyles } from '../src/libraryStyles';
+import { restoreDetachedMarks } from '../src/detachedMarks';
 import { clearPlayback, getPlaybackHistory, type HistoryRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
 import { limitHistory, readPlaybackSettings } from '../src/playbackSettings';
@@ -48,6 +49,7 @@ export default function History() {
     void (async () => {
       const scope = await activeRootId();
       const { recordHistory } = await readPlaybackSettings(db);
+      if (scope) await restoreDetachedMarks(db, scope).catch((error) => { reportException('history', 'restore', error); });
       await limitHistory(db, 30);
       const page = scope ? await getPlaybackHistory(db, scope, pageSize) : [];
       if (active) {

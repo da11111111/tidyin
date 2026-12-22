@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { persistAlbumCover } from './albumCoverSave';
-import { currentIdentity } from './fileIdentity.ts';
+import { currentIdentity, identityDifference, sameEntryIdentity } from './fileIdentity.ts';
 import { reportDiagnostic } from './diagnostics';
 import { favoriteIndexedEntry, saveVerifiedAlbumCover, savePlayback } from './mediaIndex';
 import { limitHistory, readPlaybackSettings } from './playbackSettings';
@@ -63,7 +63,10 @@ export async function openLibraryMedia(
         photoIndex: String(photoPlaylistIndices.indexOf(index)),
       } : {}),
     });
-    if (result.status !== 'closed') return false;
+    if (result.status !== 'closed') {
+      reportDiagnostic('playbackRecord', 'viewerUnavailable');
+      return false;
+    }
     const paged = result.mediaIndex !== undefined && !!playlist[result.mediaIndex];
     for (const playback of paged ? result.playbacks ?? [] : [{ ...result, index }]) {
       await recordPlayback(db, source.rootId, videos, playlist[playback.index], playback);
@@ -122,7 +125,7 @@ async function readVideoItems(db: SQLiteDatabase, rootId: string, entries: reado
 
 function videoItem(videos: Videos, { path, identity, kind }: LibraryMedia) {
   const item = videos.get(path);
-  return kind === 'video' && item && item.provider_id === identity ? item : null;
+  return kind === 'video' && item && sameEntryIdentity(item.provider_id, identity) ? item : null;
 }
 
 function resumeFor(videos: Videos, media: LibraryMedia, enabled: boolean) {
@@ -135,13 +138,22 @@ async function recordPlayback(
   { positionMs, durationMs, completed }: { positionMs?: number; durationMs?: number; completed?: boolean },
 ) {
   const item = media ? videoItem(videos, media) : null;
-  if (!item || typeof positionMs !== 'number') return;
+  if (media?.kind !== 'video') return;
+  if (!item || typeof positionMs !== 'number') {
+    // Why nothing is recorded, without names or values.
+    const saved = videos.get(media.path);
+    reportDiagnostic('playbackRecord', typeof positionMs !== 'number' ? 'noPosition' : !saved ? 'noIndexRow'
+      : !media.identity ? 'noIdentity' : identityDifference(saved.provider_id, media.identity));
+    return;
+  }
   await db.withExclusiveTransactionAsync(async (tx) => {
     const settings = await readPlaybackSettings(tx);
-    if (await savePlayback(tx, {
+    const written = await savePlayback(tx, {
       rootId, itemId: item.id, positionMs, durationMs: durationMs ?? null,
       playedAt: Date.now(), completed: completed ?? false, enabled: settings.recordHistory,
-    })) await limitHistory(tx, settings.historyLimit);
+    });
+    reportDiagnostic('playbackRecord', written ? 'saved' : settings.recordHistory ? 'notWritten' : 'recordingOff');
+    if (written) await limitHistory(tx, settings.historyLimit);
   });
   // Reopening in the same viewer session resumes from here.
   item.position_ms = positionMs;

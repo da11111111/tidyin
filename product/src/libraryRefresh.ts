@@ -8,6 +8,7 @@ import { reconcileImports } from './importFiles';
 import { clearPartialDirectories, readPartialDirectory, rememberPartialDirectory } from './partialDirectoryCache';
 import { readPartialDirectoryAccess } from './partialDirectoryAccess';
 import { addIndexedDates, checkInterruptedMoves, indexListing } from './libraryIndex';
+import { restoreDetachedMarks } from './detachedMarks';
 import { adoptNetworkIdentitiesOnce } from './networkIdentities';
 import { reconcileTrashRestores } from './trash';
 import { activeRootId, isNetworkRoot, observeFile, type DirectoryListing } from './rootFiles';
@@ -102,8 +103,10 @@ async function performReadAndIndex(
   let cached = false;
   let saved = null;
   const root = await activeRootId();
-  if (root) await adoptNetworkIdentitiesOnce(db, root, isNetworkRoot)
+  if (root) await adoptNetworkIdentitiesOnce(db, root, isNetworkRoot, observeFile)
     .catch((error) => { reportException('index', 'adoptNetworkIdentities', error); });
+  if (root) await restoreDetachedMarks(db, root)
+    .catch((error) => { reportException('index', 'restoreDetachedMarks', error); });
   requireActive(signal);
   if (options.background && (!root || root !== expectedRoot || await hasPendingRecovery(db, root))) {
     return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: true, cached: false };
@@ -196,6 +199,9 @@ async function performReadAndIndex(
       requireActive(signal); reportException('index', 'indexListing', error); return false;
     }));
   requireActive(signal);
+  // A read may have indexed an entry under a new row; keep its favorites and history.
+  if (!cached && indexed && listing.status === 'complete') await restoreDetachedMarks(db, listing.rootId)
+    .catch((error) => { reportException('index', 'restoreDetachedMarks', error); });
   if (!cached && indexed && listing.status === 'complete') listing = await addIndexedDates(db, listing, path).catch((error) => { reportException('index', 'addIndexedDates', error); return listing; });
   return { listing, indexed, recoveryPending, cached };
 }

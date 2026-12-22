@@ -52,11 +52,13 @@ export function getFavorites(db: MediaDatabase, rootId: string, limit: number, o
 export async function favoriteIndexedEntry(
   db: MediaDatabase, rootId: string, path: string, providerId: string, now: number,
 ): Promise<boolean> {
-  const indexed = await db.getFirstAsync<{ id: string }>(
-    `SELECT id FROM items WHERE root_id = ? AND relative_path = ? AND provider_id = ?
+  const candidates = await db.getAllAsync<{ id: string; provider_id: string | null }>(
+    `SELECT id, provider_id FROM items WHERE root_id = ? AND relative_path = ?
        AND state = 'active' AND kind IN ('folder', 'photo', 'video');`,
-    rootId, path, providerId,
+    rootId, path,
   );
+  // SMB may report other device and file numbers than the ones saved.
+  const indexed = candidates.find((row) => sameEntryIdentity(row.provider_id, providerId));
   if (!indexed) return false;
   await setFavorite(db, rootId, indexed.id, true, now);
   return true;
