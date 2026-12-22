@@ -217,6 +217,10 @@ export default function Screen() {
           onPress={() => { if (!monetization.busy) void purchase(true); }} />
         {monetization.state.privacyRequired && <SettingsRow symbol="hand.raised" title={text.adPrivacy}
           onPress={() => { void monetization.privacy().then((ok) => { if (!ok) setPurchaseNotice(text.adReportUnavailable); }); }} />}
+        {monetization.state.adsTest && <SettingsRow symbol="arrow.counterclockwise" title={text.resetTestAd}
+          testID="settings.reset-test-ad" onPress={() => {
+            void monetization.resetAdDay().then((done) => { if (done) Alert.alert(text.resetTestAdDone); });
+          }} />}
         {monetization.state.canReport && <SettingsRow symbol="exclamationmark.bubble" title={text.reportAd} onPress={reportAd} />}
       </SettingsGroup>
       {!!purchaseNotice && <Text accessibilityRole="alert" style={{ color: colors.text }}>{purchaseNotice}</Text>}

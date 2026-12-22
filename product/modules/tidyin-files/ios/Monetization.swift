@@ -33,12 +33,19 @@ final class Monetization: NSObject, FullScreenContentDelegate {
               let unit = info["TidyinAdUnitID"] as? String, !unit.isEmpty, unit != sampleUnit else { return nil }
         return unit
     }
+    /// True only in a development build showing Google's sample ads.
+    private var testing: Bool { unit == sampleUnit }
+    func resetAdDay() -> Bool {
+        guard testing else { return false }
+        impressionDay?.reset()
+        return true
+    }
     private var privacyRequired: Bool {
         unit != nil && ConsentInformation.shared.privacyOptionsRequirementStatus == .required
     }
     func state() -> [String: Any] {
         ["ready": ready, "paid": paid, "price": price, "privacyRequired": privacyRequired,
-         "adsConfigured": unit != nil, "canReport": UserDefaults.standard.string(forKey: responseKey) != nil]
+         "adsConfigured": unit != nil, "adsTest": testing, "canReport": UserDefaults.standard.string(forKey: responseKey) != nil]
     }
     func start(host: UIViewController?) async -> [String: Any] {
         if started { return state() }

@@ -103,6 +103,9 @@ public final class TidyinFilesModule: Module {
                 promise.resolve(await Monetization.shared.privacy(host: self.appContext?.utilities?.currentViewController()))
             }
         }
+        AsyncFunction("resetAdDay") { (promise: Promise) in
+            Task { @MainActor in promise.resolve(Monetization.shared.resetAdDay()) }
+        }
         AsyncFunction("reportLastAd") { (reason: String, heading: String, promise: Promise) in
             Task { @MainActor in
                 promise.resolve(Monetization.shared.report(reason: reason, heading: heading,

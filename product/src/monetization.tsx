@@ -4,7 +4,7 @@ import { createContext, type PropsWithChildren, useContext, useEffect, useRef, u
 import { reportException } from './diagnostics';
 import { shouldOfferAd, type AdPlace } from './monetizationPolicy';
 
-type State = { ready: boolean; paid: boolean; price: string; privacyRequired: boolean; adsConfigured: boolean; canReport: boolean };
+type State = { ready: boolean; paid: boolean; price: string; privacyRequired: boolean; adsConfigured: boolean; adsTest: boolean; canReport: boolean };
 type Result = 'owned' | 'pending' | 'cancelled' | 'unavailable' | 'unverified' | 'none';
 type Native = {
   startMonetization: () => Promise<State>;
@@ -12,14 +12,16 @@ type Native = {
   restoreRemoveAds: () => Promise<Result>;
   offerInterstitial: () => Promise<'skipped' | 'dismissed' | 'failed'>;
   adPrivacyOptions: () => Promise<boolean>;
+  resetAdDay: () => Promise<boolean>;
   reportLastAd: (reason: string, heading: string) => Promise<boolean>;
   addListener: (event: 'onMonetizationChange', listener: (state: State) => void) => { remove: () => void };
 };
 const native = requireOptionalNativeModule<Native>('TidyinFiles');
-const initial: State = { ready: false, paid: false, price: '', privacyRequired: false, adsConfigured: false, canReport: false };
+const initial: State = { ready: false, paid: false, price: '', privacyRequired: false, adsConfigured: false, adsTest: false, canReport: false };
 let latest = initial;
 const Context = createContext<{ state: State; busy: boolean;
   purchase: () => Promise<Result>; restore: () => Promise<Result>; privacy: () => Promise<boolean>;
+  resetAdDay: () => Promise<boolean>;
   report: (reason: string, heading: string) => Promise<boolean> } | null>(null);
 
 export function MonetizationProvider({ children }: PropsWithChildren) {
@@ -44,6 +46,7 @@ export function MonetizationProvider({ children }: PropsWithChildren) {
     purchase: () => run(native?.purchaseRemoveAds, 'unavailable' as Result),
     restore: () => run(native?.restoreRemoveAds, 'unavailable' as Result),
     privacy: () => run(native?.adPrivacyOptions, false),
+    resetAdDay: () => run(native?.resetAdDay, false),
     report: (reason, heading) => run(native ? () => native.reportLastAd(reason, heading) : undefined, false),
   }}>{children}</Context.Provider>;
 }
