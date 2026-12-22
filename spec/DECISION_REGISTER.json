@@ -2,6 +2,74 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-GRID-CELL",
+      "decision": "グリッドは正方形・角丸2pt・横間隔2pt・段間隔8pt・名前中央寄せにし、カードの三点ボタンをなくして長押しで操作する。",
+      "decision_date": "2026-12-23",
+      "grounds": "横長の切り抜き、名前の窮屈さ、フォルダと写真の見分けにくさを利用者と確認し、案Aの詰めた形を利用者が選んだ。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "案Aかつ隙間狭める場合は？",
+          "その形で実装して"
+        ]
+      },
+      "formal_targets": [
+        "spec/DESIGN.md",
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-BOOK-ICON-NESTED",
+      "decision": "下位階層表示の本アイコンは、現在のフォルダの中にフォルダがある場合だけ表示する。最上位の一覧には表示しない。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者の指定。下位にフォルダがなければ切り替えても表示が変わらない。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "表示される条件の変更　フォルダの中にフォルダがある場合（入れ子になっている）のみ表示 一覧は変わらず表示しない"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-LONG-PRESS-400",
+      "decision": "一覧の長押し判定と拡大開始の時間を0.4秒にする。",
+      "decision_date": "2026-12-23",
+      "grounds": "0.6秒はiOS標準の約0.5秒より長く、利用者が0.4秒を指定した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "0.4で"
+        ]
+      },
+      "formal_targets": [
+        "spec/DESIGN.md",
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/TBD.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-SAME-SECOND-FOLDERS",
       "decision": "内部番号のないネットワーク先では、識別値が同じフォルダも整理の対象にし、循環は深さ64階層で打ち切る。",
       "decision_date": "2026-12-23",
