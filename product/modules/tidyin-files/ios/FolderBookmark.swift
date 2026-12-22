@@ -18,6 +18,18 @@ final class FolderBookmark {
         SHA256.hash(data: bookmark).map { String(format: "%02x", $0) }.joined()
     }
 
+    // A new bookmark of the same folder has different bytes, and so would get a
+    // different id and lose the index, favorites and history saved under the old one.
+    private func savedBookmarkPoints(to url: URL, at file: URL) -> Bool {
+        var stale = false
+        guard let saved = try? Data(contentsOf: file),
+              let resolved = try? URL(resolvingBookmarkData: saved, bookmarkDataIsStale: &stale),
+              !stale, resolved.standardizedFileURL == url.standardizedFileURL,
+              resolved.startAccessingSecurityScopedResource() else { return false }
+        resolved.stopAccessingSecurityScopedResource()
+        return true
+    }
+
     // The retained picker scope is owned until the selection changes or this instance is released.
     private var sessionSelection: Selection?
     // Keep a resolved bookmark URL without retaining an active scope. Each
@@ -222,7 +234,9 @@ final class FolderBookmark {
         }
         try trace.measure("write") {
             try diagnosticStep("write") {
-                try bookmark.write(to: destination, options: [.atomic, .completeFileProtection])
+                if !savedBookmarkPoints(to: url, at: destination) {
+                    try bookmark.write(to: destination, options: [.atomic, .completeFileProtection])
+                }
                 try removeSessionMarker()
             }
         }

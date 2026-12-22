@@ -58,13 +58,21 @@ final class LivePreviewView: ExpoView {
     }
 
     private static func decode(_ url: URL) -> UIImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        let settings: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 1536,
-        ]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, settings as CFDictionary).map { UIImage(cgImage: $0) }
+        var image: UIImage?
+        var failure: NSError?
+        // A file on a share has to be coordinated before it can be read, as the thumbnails do.
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &failure) { coordinated in
+            guard let source = CGImageSourceCreateWithURL(coordinated as CFURL, nil) else { return }
+            let settings: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1536,
+            ]
+            image = CGImageSourceCreateThumbnailAtIndex(source, 0, settings as CFDictionary).map { UIImage(cgImage: $0) }
+        }
+        if let failure { tidyinDiagnostic("livePreview", "coordinateImage", failure) }
+        if image == nil { DiagnosticStore.shared.append("livePreview", "decodeImage", "unavailable", nil) }
+        return image
     }
 
     private func reveal(_ image: UIImage) {

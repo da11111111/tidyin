@@ -5,8 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { reportException } from './diagnostics.ts';
 import { currentIdentity } from './fileIdentity.ts';
-import { folderPreviewEntries } from './folderPreview.ts';
-import { useLanguage } from './language';
+import { folderPreviewCapacity, folderPreviewEntries } from './folderPreview.ts';
 import { LivePreview, livePreviewSupported } from './livePreview';
 import { readPreviewDirectory } from './previewDirectory';
 import { observeFile } from './rootFiles';
@@ -29,8 +28,8 @@ export function ContextContents(props: Props) {
 function FolderContents({ rootId, address, tile }: Props) {
   const db = useSQLiteContext();
   const { colors } = useTheme();
-  const { language } = useLanguage();
   const [entries, setEntries] = useState<readonly ScannedEntry[]>([]);
+  const [capacity, setCapacity] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     void readPreviewDirectory(db, rootId, address.split('/'), controller.signal).then((listing) => {
@@ -38,11 +37,12 @@ function FolderContents({ rootId, address, tile }: Props) {
     }).catch((error) => { if (!controller.signal.aborted) reportException('LibraryPreview', 'contents', error); });
     return () => controller.abort();
   }, [address, db, rootId]);
-  const { shown, rest } = folderPreviewEntries(entries);
-  if (!shown.length) return null;
-  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.folder, { backgroundColor: colors.card }]}>
+  const { shown, rest } = folderPreviewEntries(entries, capacity);
+  // The frame stays see-through until its size says how many tiles it holds.
+  return <View pointerEvents="none" onLayout={({ nativeEvent: { layout } }) => setCapacity(folderPreviewCapacity(layout.width, layout.height))}
+    style={[StyleSheet.absoluteFill, styles.folder, !!shown.length && { backgroundColor: colors.card }]}>
     {shown.map((entry) => <View key={entry.name} style={styles.tile}>{tile(`${address}/${entry.name}`, entry)}</View>)}
-    {rest > 0 && <Text style={[styles.rest, { color: colors.text }]}>{language === 'ja' ? `ほか${rest}件` : `+${rest}`}</Text>}
+    {shown.length > 0 && rest > 0 && <Text style={[styles.rest, { color: colors.text }]}>+{rest}</Text>}
   </View>;
 }
 

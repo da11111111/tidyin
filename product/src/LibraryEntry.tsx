@@ -81,7 +81,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     selectionTap.current = null;
   }, [marked, selected, previewIndex]);
 
-  const { expanded, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } = useLibraryContextMenu({
+  const { expanded, contentsFade, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } = useLibraryContextMenu({
     loading, selected: !!selected, listingStatus: listing.status,
     width, windowHeight, reduceMotion, listViewportRef, listGeometryRevision, previewIndex,
     setPreviewLayer, setContextMenuOpen, pendingPresses, actions, executeAction, dark, colors, cancelLabel: text.cancel,
@@ -91,7 +91,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
       onDisplayed={previewVisible ? thumbnailDisplayed : undefined} displayVersion={measurementVersion}
       ratio={aspectRatios[currentColumns]} photoLabel={text.photo} videoLabel={text.video}
       selected={!!selected && !!marked} traceIndex={previewIndex}
-      contents={expanded && listing.status === 'complete' ? previewContents(listing.rootId, address, item) : undefined} />
+      contentsOpacity={contentsFade} contents={expanded && listing.status === 'complete' ? previewContents(listing.rootId, address, item) : undefined} />
   ) : null;
   const animatedPreview = preview && (
     <View ref={entryRef} collapsable={false} style={[

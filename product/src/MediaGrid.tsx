@@ -97,7 +97,7 @@ export function MediaCard({ rootId, address, item, columns, text, disabled, onPr
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const name = item.displayName || item.name;
-  const { expanded, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } =
+  const { expanded, contentsFade, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } =
     useLibraryContextMenu({
       loading: !!disabled, selected: false, listingStatus: 'complete', width, windowHeight: height, reduceMotion,
       listViewportRef: menu.listViewportRef, listGeometryRevision: menu.listGeometryRevision, pendingPresses: menu.pendingPresses,
@@ -118,7 +118,7 @@ export function MediaCard({ rootId, address, item, columns, text, disabled, onPr
           ] }}>
             <LibraryPreview rootId={rootId} address={address} item={item}
               ratio={columns === 2 ? 1.82 : columns === 3 ? 1.48 : 1} photoLabel={text.photo} videoLabel={text.video}
-              contents={expanded ? previewContents(rootId, address, item as ScannedEntry) : undefined} />
+              contentsOpacity={contentsFade} contents={expanded ? previewContents(rootId, address, item as ScannedEntry) : undefined} />
             {children}
           </Animated.View>
         </View>
