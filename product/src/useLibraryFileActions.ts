@@ -5,7 +5,6 @@ import { readSetting, saveSetting } from './database';
 import { reportDiagnostic, reportException } from './diagnostics';
 import { readAndIndex } from './libraryRefresh';
 import { beginWork, endWork, updateWork } from './backgroundWork';
-import { withoutEntries } from './hideEntries';
 import { overallPercent } from './importPercent';
 import { adTrigger } from './monetization';
 import { createZipFile, extractRarFiles, extractZipFile, importPickedFile, type ImportedCopy } from './importFiles';
@@ -47,6 +46,7 @@ type FileActionContext = {
   onRefreshed: (result: Awaited<ReturnType<typeof readAndIndex>>) => void;
   /** A file the app has just made, so the screen can point it out. */
   onCreated: (folder: readonly string[], name: string) => void;
+  setLeavingPaths: (paths: ReadonlySet<string> | null) => void;
   setRecoveryPending: (value: boolean) => void;
   setLoading: (value: boolean) => void;
   setNotice: (value: string) => void;
@@ -54,7 +54,7 @@ type FileActionContext = {
 
 export function useLibraryFileActions(context: FileActionContext) {
   const { db, text, path, listing, indexed, restoringTrash, clearRestoringTrash, inFlight, selected, selection,
-    setSelected, setMoving, setListing, setIndexed, onRefreshed, setRecoveryPending, setLoading, setNotice, onCreated } = context;
+    setSelected, setMoving, setListing, setIndexed, onRefreshed, setRecoveryPending, setLoading, setNotice, onCreated, setLeavingPaths } = context;
   const importJob = useRef<AbortController | null>(null);
   const [importProgress, setImportProgress] = useState<{ file: number; count: number; percent: number }>();
   const [zipProgress, setZipProgress] = useState<{ mode: 'compress' | 'extract'; percent: number }>();
@@ -352,8 +352,6 @@ export function useLibraryFileActions(context: FileActionContext) {
     inFlight.current = true;
     setLoading(true);
     setNotice('');
-    const before = listing;
-    let refreshedList = false;
     try {
       const itemIDs: string[] = [];
       const selections: ZipSelection[] = [];
@@ -372,7 +370,7 @@ export function useLibraryFileActions(context: FileActionContext) {
         selections.push({ ...item, kind: item.kind as ZipSelection['kind'], expectedIdentity: row.identity });
       }
       // All of them leave the screen at once; a share can only move them one after another.
-      setListing(withoutEntries(before, path, plan.items.map((item) => item.originalPath)));
+      setLeavingPaths(new Set(plan.items.map((item) => item.originalPath)));
       const moved = await trashSelected(db, selections);
       if (moved === 'blocked' || moved === 'pending') { setNotice(text.trashBlocked); return; }
 
@@ -381,7 +379,6 @@ export function useLibraryFileActions(context: FileActionContext) {
       if (permanent && !await purgeItems(plan.rootId, itemIDs)) complete = false;
       const refreshed = await readAndIndex(db, path, plan.rootId);
       setListing(refreshed.listing);
-      refreshedList = true;
       setIndexed(refreshed.indexed);
       onRefreshed(refreshed);
       setRecoveryPending(refreshed.recoveryPending);
@@ -392,7 +389,7 @@ export function useLibraryFileActions(context: FileActionContext) {
       setNotice(permanentDelete ? text.purgeFailed : text.trashBlocked);
       setIndexed(false);
     } finally {
-      if (!refreshedList) setListing(before);
+      setLeavingPaths(null);
       inFlight.current = false;
       setLoading(false);
     }
@@ -532,6 +529,7 @@ export function useLibraryFileActions(context: FileActionContext) {
         setIndexed(false);
         setMoving(null);
       } finally {
+        setLeavingPaths(null);
         inFlight.current = false;
         setLoading(false);
       }
@@ -541,21 +539,13 @@ export function useLibraryFileActions(context: FileActionContext) {
   function runChange(entries: readonly MoveSelection[], nextName?: string, target: readonly string[] = path) {
     runOperation(async () => {
       const destination = nextName !== undefined && entries.length === 1 ? entries[0].path : target;
-      // Moved entries all leave the screen at once, as deleted ones do.
-      const leaving = nextName === undefined;
-      const before = listing;
-      let moved = false;
-      if (leaving) setListing(withoutEntries(before, path, entries.map(selectionPath)));
-      try {
-        const result = await moveIndexedFiles(db, entries, destination, nextName);
-        if (result.pending) return 'pending';
-        if (!result.committed) return 'blocked';
-        moved = true;
-        if (result.blocked) setNotice(text.skippedMove + ' ' + result.blocked);
-        return 'committed';
-      } finally {
-        if (leaving && !moved) setListing(before);
-      }
+      // Moved entries all leave the screen at once, as deleted ones do. A renamed one stays.
+      if (nextName === undefined) setLeavingPaths(new Set(entries.map(selectionPath)));
+      const result = await moveIndexedFiles(db, entries, destination, nextName);
+      if (result.pending) return 'pending';
+      if (!result.committed) return 'blocked';
+      if (result.blocked) setNotice(text.skippedMove + ' ' + result.blocked);
+      return 'committed';
     });
   }
 

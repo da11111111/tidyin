@@ -29,7 +29,7 @@ test('share folders created in the same second are all searched, and a loop stil
 test('the screen searches below the folder, labels the folder and reveals a result there', async () => {
   const [hook, screen, entry] = await Promise.all(['../src/useLibraryResults.ts', '../app/index.tsx',
     '../src/LibraryEntry.tsx'].map((path) => readFile(new URL(path, import.meta.url), 'utf8')));
-  assert.match(hook, /collectLibrary\(\(inner\) => readIndexedDirectory\(db, source\.rootId, \[\.\.\.path, \.\.\.inner\]\)/);
+  assert.match(hook, /searchIndexedBelow\(db, source\.rootId, path\)/);
   assert.match(screen, /router\.setParams\(\{ openFolder: parent\.join\('\/'\) \|\| '\/', highlight: name \}\)/);
   assert.match(entry, /displayParent\.slice\(path\.length\)/);
   assert.match(entry, /if \(ctx\.reveal && !folder && parent\.length > path\.length\) ctx\.reveal\(parent, item\.name\);/);

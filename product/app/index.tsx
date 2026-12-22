@@ -135,10 +135,11 @@ export default function Library() {
     if (!loading) return restoreScrollPosition();
   }, [loading, path, restoreScrollPosition, restoreVersion]);
 
+  const [leavingPaths, setLeavingPaths] = useState<ReadonlySet<string> | null>(null);
   const { query, setQuery, searchOpen, setSearchOpen, 
     filter, setFilter, order, setOrder, showDescendants, setShowDescendants, setExpanded,
     expand, currentTree, expanding, files, searchingBelow, searchPartial } = useLibraryResults({
-      db, path, listing, indexed,
+      db, path, listing, indexed, leavingPaths,
     });
   usePreviewPrefetch(listing.status === 'complete' ? listing.rootId : '', path, files, focused && !loading);
   const currentColumns = columns;
@@ -157,6 +158,7 @@ export default function Library() {
       db, text, path, listing, indexed, restoringTrash, clearRestoringTrash: () => router.setParams({ restoreTrash: undefined }),
       inFlight, selected, selection, setSelected, setMoving, setListing, setIndexed, setRecoveryPending, setLoading, setNotice,
       onRefreshed: (result) => setPartialAccess(partialAccessFor(result)),
+      setLeavingPaths,
       onCreated: (folder, name) => setCreated({ folder: folder.join('/') || '/', name }),
     });
 
