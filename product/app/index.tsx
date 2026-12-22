@@ -422,7 +422,7 @@ export default function Library() {
           ]} />}
           </View>
           </GestureDetector>
-          {!!moving?.length && <MoveSheet items={moving} start={path.slice(0, -1)} text={text} onCancel={traceLibraryButton('buttonCancel', () => setMoving(null))}
+          {!!moving?.length && <MoveSheet items={moving} start={path} text={text} onCancel={traceLibraryButton('buttonCancel', () => setMoving(null))}
             read={async (target) => (await readAndIndex(db, target, moving[0].rootId, { useCache: true })).listing}
             search={(under, name) => searchIndexedFolders(db, moving[0].rootId, under, name)}
             createFolder={async (target, name) => {

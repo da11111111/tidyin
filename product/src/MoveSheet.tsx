@@ -11,7 +11,7 @@ import type { FolderMatch } from './searchFolders';
 
 type Row = { path: readonly string[]; label: string; location?: string };
 
-/** Picks the destination of a move. It opens one folder above the one on screen
+/** Picks the destination of a move. It opens at the folder on screen
  * and leaves the library behind it as it was. */
 export function MoveSheet({ items, start, text, read, search, createFolder, onCancel, onMove }: {
   items: readonly MoveSelection[];
