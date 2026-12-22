@@ -2,6 +2,27 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-REMEMBER-ROOTS",
+      "decision": "一度選んだ管理フォルダは接続情報を保持して識別番号を保ち、別のフォルダを挟んで戻っても整理結果を再利用する。戻った直後は一番上の一覧を裏で確認する。フォルダ選択の手順は1か所にまとめる。",
+      "decision_date": "2026-12-23",
+      "grounds": "選び直すたびに整理し直しになり、保存した内容が使われないという利用者の指摘。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "１個違うファイル選択を挟むとまたなるの？　それじゃDB・キャッシュに保存してる意味なくない？",
+          "デグレに関して注意して実装を。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-COMMERCE-NOTICE",
       "decision": "アプリ内に特定商取引法に基づく表記を置く。運営者名は「tidyin開発者」とし、氏名・住所・電話番号は請求に応じて開示する。公開中の利用規約とプライバシーポリシーは利用者が直す。",
       "decision_date": "2026-12-23",
