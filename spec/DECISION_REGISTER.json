@@ -2,6 +2,50 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-SCAN-DONE-BADGE",
+      "decision": "F09。裏のフォルダ調査が完了したら、ロゴ横の表示を緑の丸と「完了 !」（半角の感嘆符）に変え、2秒後に消す。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーの画面表示の指示。2秒で消す指定は、実機で完了表示を確認した後の指示。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["完了したらくるくるではなく緑●にして、完了！にして", "完了後２秒後に見えなくして。"]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "product/src/BackgroundScanBadge.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-LIBRARY-CHROME",
+      "decision": "F09。ロゴ下の「保存済みの一覧を表示中」と再読み込みを表示しない。一覧下部の選択操作バーは選択モード中だけ表示する。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーの画面表示の指示。手動更新は一覧を下に引く操作で維持する。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": [
+          "保存済みの一覧を表示中と　再読み込み　をけして。",
+          "選択モードが出てる時だけにして"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/UI_DESIGN.md",
+        "product/app/index.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-22-SMB-RENUMBERED-IDENTITY",
       "decision": "F01・F03。読み込みと索引登録では、番号（inode）だけが変わった項目を同じ項目として扱う。移動・削除等の直前確認は厳密なまま変えない。",
       "decision_date": "2026-12-22",
