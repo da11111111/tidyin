@@ -62,6 +62,25 @@ enum FileEvidence {
 }
 
 enum ExclusiveMove {
+    /** A folder reached over the network keeps nothing once deleted. The Files app
+     * mounts SMB shares under its smbclientd directory. */
+    static func isNetworkLocation(_ root: URL) -> Bool {
+        if root.path.contains("/com.apple.filesystems.smbclientd/") { return true }
+        return (try? root.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == false
+    }
+
+    /** Same entry apart from the file number, which SMB may change between connections.
+     * Mirrors sameEntryIdentity in fileIdentity.ts. */
+    static func sameEntry(_ seen: String?, _ saved: String) -> Bool {
+        guard let seen else { return false }
+        if seen == saved { return true }
+        let left = seen.split(separator: ":", omittingEmptySubsequences: false)
+        let right = saved.split(separator: ":", omittingEmptySubsequences: false)
+        let number: Int
+        if left.first == "folder", left.count == 5 { number = 2 } else if left.count == 7 { number = 1 } else { return false }
+        return left.count == right.count && left.indices.allSatisfy { $0 == number || left[$0] == right[$0] }
+    }
+
     private static func observe(directory: Int32, name: String, includeFolders: Bool = false) -> FileEvidence {
         var info = stat()
         guard fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {

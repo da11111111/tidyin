@@ -1,5 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
-import { clearDevelopmentDiagnostics, performanceNow, reportPerformance, setDiagnosticSink, setPerformanceSink } from './diagnostics.ts';
+import { clearDevelopmentDiagnostics, performanceNow, reportException, reportPerformance, setDiagnosticSink, setPerformanceSink } from './diagnostics.ts';
 import { createRootProbe, type ProbeCheck, type ProbeRow } from './rootProbe.ts';
 
 import type { ScannedEntry } from './scanPlan';
@@ -30,6 +30,7 @@ type RootFilesModule = {
     reason: string, source: string | null, line: number | null) => void;
   recordPerformance?: (stage: string, elapsedMs: number, count: number, cached: boolean) => void;
   trashUptimeMs: () => number;
+  isNetworkRoot?: (rootId: string) => Promise<boolean>;
   verifyTrashContents: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<boolean>;
   purgeTrash: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<'removed' | 'unchanged' | 'pending'>;
   pickImportFiles: () => Promise<PickedFile[]>;
@@ -114,6 +115,11 @@ export async function clearThumbnailCache() {
   return result;
 }
 
+/** False where the native module cannot tell, which keeps deletions recoverable. */
+export async function isNetworkRoot(rootId: string) {
+  try { return await (rootFiles?.isNetworkRoot?.(rootId) ?? Promise.resolve(false)); }
+  catch (error) { reportException('trash', 'isNetworkRoot', error); return false; }
+}
 export function trashUptimeMs() { return rootFiles?.trashUptimeMs?.() ?? null; }
 export function verifyTrashContents(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
   return rootFiles?.verifyTrashContents?.(rootId, path, owner, manifest) ?? Promise.resolve(false);

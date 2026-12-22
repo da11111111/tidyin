@@ -35,5 +35,5 @@ export const libraryStyles = StyleSheet.create({
   contextMenu: { position: 'absolute', width: 240, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16,
     paddingVertical: 6, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 18,
     shadowOffset: { width: 0, height: 8 }, elevation: 12 },
-  contextAction: { minHeight: 46, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  contextAction: { minHeight: 46, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

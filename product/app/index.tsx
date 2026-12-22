@@ -5,13 +5,13 @@ import { useLibraryFileActions } from '../src/useLibraryFileActions';
 import { performanceNow, reportException, reportPerformance } from '../src/diagnostics.ts';
 import { beginLibraryInterval, traceLibraryButton, traceLibraryEvent } from '../src/libraryInteractionTrace';
 import { takePartialSelection } from '../src/selectionListing';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { FlatList as GestureFlatList, GestureDetector } from 'react-native-gesture-handler';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
-import { ActivityIndicator, Button, Pressable, Text, TextInput, useWindowDimensions, View, type HostInstance } from 'react-native';
+import { ActivityIndicator, Animated, Button, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type HostInstance } from 'react-native';
 
 import { LibraryEntry } from '../src/LibraryEntry';
 import { createLibraryEntryActionServices } from '../src/libraryEntryActionServices';
@@ -19,7 +19,9 @@ import { useLibraryContextOverlay } from '../src/LibraryContextOverlay';
 import { useLibraryListScroll } from '../src/useLibraryListScroll';
 import { partialAccessFor, useLibraryNavigation } from '../src/useLibraryNavigation';
 import { LibraryCell, LibraryCellLayer } from '../src/LibraryCell';
+import { useHighlightedEntry } from '../src/useHighlightedEntry';
 import { useReduceMotion } from '../src/useReduceMotion';
+import { useSwipeSlide } from '../src/useSwipeSlide';
 import { LibrarySortPopover } from '../src/LibrarySortPopover';
 import { gridColumns, LibraryGridPopover, type GridColumns } from '../src/LibraryGridPopover';
 import type { PopoverAnchor } from '../src/AnchoredPopover';
@@ -55,7 +57,7 @@ export default function Library() {
   const db = useSQLiteContext();
   const entryActionServices = useMemo(() => createLibraryEntryActionServices(db), [db]);
   const router = useRouter();
-  const params = useLocalSearchParams<{ restoreTrash?: string; rootChanged?: string; optimizationIncomplete?: string; openFolder?: string }>();
+  const params = useLocalSearchParams<{ restoreTrash?: string; rootChanged?: string; optimizationIncomplete?: string; openFolder?: string; returnTo?: string; highlight?: string }>();
   const restoringTrash = typeof params.restoreTrash === 'string' && /^[a-f0-9,]+$/.test(params.restoreTrash)
     ? params.restoreTrash.split(',') : [];
   const text = useLabels();
@@ -63,6 +65,7 @@ export default function Library() {
   const { colors, dark } = useTheme();
   const { width, height: windowHeight } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
+  const [measuredRow, setMeasuredRow] = useState<{ columns: number; height: number }>();
   const [columns, setColumns] = useState<GridColumns>(3);
   const [sortAnchor, setSortAnchor] = useState<PopoverAnchor | null>(null);
   const [gridAnchor, setGridAnchor] = useState<PopoverAnchor | null>(null);
@@ -96,7 +99,7 @@ export default function Library() {
   const {
     path, listing, loading, indexed, partialAccess, recoveryPending,
     optimization, optimizationCancellable, selectionFailed, load, cancelOptimization, retryDirectory,
-    setListing, setIndexed, setPartialAccess, setRecoveryPending, setLoading, rememberMedia, handleDirectorySwipe, resetNavigationHistory,
+    setListing, setIndexed, setPartialAccess, setRecoveryPending, setLoading, rememberMedia, handleDirectorySwipe, goBack, canReturn, swipeFolder, resetNavigationHistory,
   } = useLibraryNavigation({
     db, router, params, focused, text, inFlightRef: inFlight, setNotice, beginDisplayMeasurement,
     clearScrollPositions, queueScrollPosition, isScrollLocked,
@@ -141,7 +144,7 @@ export default function Library() {
   }, [files.length, currentColumns, loading, focused, partialListing, contextMenuOpen, selected]);
   const { importFiles, requestZip, requestExtract, requestTrash,
     restoreHere, runChange, toggleSelection: toggleSelectionAction, requestFolder, requestRename,
-    trashConfirmationEntries, permanentDelete, deletePreferenceReady, deletePreferenceSaving,
+    trashConfirmationEntries, permanentDelete, networkDelete, deletePreferenceReady, deletePreferenceSaving,
     updatePermanentDelete, cancelTrashConfirmation, confirmTrashConfirmation,
     task, resetTask } = useLibraryFileActions({
       db, text, path, listing, indexed, restoringTrash, clearRestoringTrash: () => router.setParams({ restoreTrash: undefined }),
@@ -201,10 +204,20 @@ export default function Library() {
     return () => { active = false; };
   }, [params.rootChanged, params.optimizationIncomplete, load, router, loading, text.folderPartial, resetNavigationHistory, setNotice]);
 
+  const { highlighted, onScrollToIndexFailed } = useHighlightedEntry({
+    requested: params.highlight, folder: params.openFolder, path, ready: !loading && listing.status === 'complete',
+    files, columns: currentColumns, listRef,
+  });
+
+  const swipe = useSwipeSlide<ScannedEntry | LibraryMatch>({
+    root: listing.status === 'complete' ? listing.rootId : '', path, files,
+    ready: !loading && listing.status === 'complete', width, reduceMotion,
+    targetOf: swipeFolder, commit: handleDirectorySwipe,
+  });
   const directorySwipes = useDirectorySwipes(
     !contextMenuOpen && !loading && listing.status === 'complete' && !moving && !selected && !searchOpen
       && !expanding && !sortAnchor && !gridAnchor && !restoringTrash.length,
-    handleDirectorySwipe,
+    swipe.drag, swipe.release,
   );
 
   function chooseSort() {
@@ -219,6 +232,49 @@ export default function Library() {
     if (expand && !currentTree?.editable.has(parent.join('/'))) return null;
     return { rootId: listing.rootId, path: parent, name: item.name, expectedIdentity: item.stableIdentity, kind: item.kind };
   }
+
+  // Also draws the folder beside this one while it is being swiped to.
+  const renderEntry = (item: ScannedEntry | LibraryMatch, index: number, peeked?: readonly string[]) => <LibraryEntry item={item} ctx={{
+              highlighted: !peeked && item === highlighted,
+              entryActionServices, path: peeked ?? path, expand, moving, selected, selectedPaths, loading, listing, files, currentColumns, colors, dark, reduceMotion,
+              width, windowHeight, listViewportRef, listGeometryRevision, pendingPresses, previewIndex: index, previewVisible: peeked ? true : visibleIndices.has(index), previewActive: !peeked && previewIndex === index, setPreviewLayer, setContextMenuOpen,
+              text, selection, setFilter, setMoving, setNotice,
+              requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, load, rememberMedia,
+              beginMediaReturn: () => beginDisplayMeasurement('mediaReturn', path),
+              thumbnailDisplayed, measurementVersion, closeSearch: () => { setQuery(''); setSearchOpen(false); },
+            }} />;
+
+  const { peek } = swipe;
+  // Only the rows that show on screen: building the whole list made the swipe heavy.
+  // Measured from a drawn row; until then an estimate from the column width.
+  const peekRowHeight = measuredRow?.columns === currentColumns ? measuredRow.height : width / currentColumns * 1.3;
+  const peekTop = peek ? Math.floor(peek.offset / peekRowHeight) : 0;
+  const peekRows = peek ? Array.from({ length: Math.ceil(windowHeight / peekRowHeight) + 1 }, (_, row) => {
+    const index = (peekTop + row) * currentColumns;
+    return { index, items: peek.files.slice(index, index + currentColumns) };
+  }).filter((row) => row.items.length) : [];
+  const peekLayer = peek && <Animated.View pointerEvents="none" accessibilityElementsHidden
+    style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, overflow: 'hidden', backgroundColor: colors.background }, {
+      transform: [{ translateX: peek.direction === 'right'
+        ? swipe.x.interpolate({ inputRange: [0, width], outputRange: [-width * 0.3, 0], extrapolate: 'clamp' })
+        : swipe.x.interpolate({ inputRange: [-width, 0], outputRange: [0, width], extrapolate: 'clamp' }) }],
+    }]}>
+    {/* A scroll view, like the list: inside a bounded box the rows would be squeezed onto each other. */}
+    <ScrollView scrollEnabled={false}>
+    <View style={{ transform: [{ translateY: peek ? peekTop * peekRowHeight - peek.offset : 0 }] }}>
+    {peekRows.map((row, position) => <View key={peek.path.join('/') + row.index} style={{ flexDirection: 'row' }}
+      onLayout={position ? undefined : (event) => {
+        const height = event.nativeEvent.layout.height;
+        if (height > 0 && height !== peekRowHeight) setMeasuredRow({ columns: currentColumns, height });
+      }}>
+      {/* Directly in the row, as in the list: a wrapper here collapses the row height. */}
+      {row.items.map((item, position) => <Fragment key={item.name}>
+        {renderEntry(item, row.index + position, peek.path)}
+      </Fragment>)}
+    </View>)}
+    </View>
+    </ScrollView>
+  </Animated.View>;
 
   const [addOpen, setAddOpen] = useState(false);
   const [hiddenPartial, setHiddenPartial] = useState<typeof listing>();
@@ -287,8 +343,8 @@ export default function Library() {
         <Button title={text.retry} testID="library.retry" onPress={traceLibraryButton('buttonRetry', () => {
           retryDirectory();
         })} />}
-      {!loading && listing.status !== 'complete' && path.length > 0 && <Pressable accessibilityRole="button"
-        accessibilityLabel={text.parentFolder} testID="library.back" onPress={traceLibraryButton('buttonBack', () => { void load(path.slice(0, -1)); })}
+      {!loading && listing.status !== 'complete' && (path.length > 0 || canReturn) && <Pressable accessibilityRole="button"
+        accessibilityLabel={text.parentFolder} testID="library.back" onPress={traceLibraryButton('buttonBack', goBack)}
         style={styles.folderBack}>
         <SymbolView name="chevron.left" size={19} tintColor={colors.primary} />
       </Pressable>}
@@ -296,8 +352,8 @@ export default function Library() {
       {loading ? <ActivityIndicator /> : listing.status === 'complete' ? (
         <>
           <View style={[styles.breadcrumb, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            {path.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel={text.parentFolder}
-              testID="library.back" disabled={loading} onPress={traceLibraryButton('buttonBack', () => { setSearchOpen(false); setQuery(''); void load(path.slice(0, -1)); })}
+            {(path.length > 0 || canReturn) && <Pressable accessibilityRole="button" accessibilityLabel={text.parentFolder}
+              testID="library.back" disabled={loading} onPress={traceLibraryButton('buttonBack', () => { setSearchOpen(false); setQuery(''); if (searchOpen) goBack(); else swipe.back(); })}
               style={styles.folderBack}>
               <SymbolView name="chevron.left" size={19} tintColor={colors.primary} />
             </Pressable>}
@@ -358,23 +414,20 @@ export default function Library() {
           {/* A column change builds a new list; rebuild its gesture wrapper with it, as on first display. */}
           <GestureDetector key={currentColumns} gesture={directorySwipes}>
           <View ref={listViewportRef} collapsable={false} style={{ flex: 1, marginHorizontal: -12 }} onLayout={onListLayout}>
+          {peek?.direction === 'right' && peekLayer}
+          <Animated.View style={[{ flex: 1, backgroundColor: colors.background }, peek && { transform: [{ translateX: peek.direction === 'right'
+            ? swipe.x : swipe.x.interpolate({ inputRange: [-width, 0], outputRange: [-width * 0.3, 0], extrapolate: 'clamp' }) }] }]}>
           <LibraryCellLayer.Provider value={previewIndex === null ? null : Math.floor(previewIndex / currentColumns)}>
           <GestureFlatList ref={listRef} simultaneousWith={directorySwipes} key={currentColumns} testID={`library.layout.${currentColumns}`} numColumns={currentColumns} data={files}
-            CellRendererComponent={LibraryCell} extraData={{ previewIndex, visibleIndices }} scrollEnabled={!contextMenuOpen}
+            CellRendererComponent={LibraryCell} extraData={{ previewIndex, visibleIndices, highlighted }} scrollEnabled={!contextMenuOpen}
+            onScrollToIndexFailed={onScrollToIndexFailed}
             initialNumToRender={8} maxToRenderPerBatch={8} windowSize={5}
             viewabilityConfig={viewabilityConfig} onViewableItemsChanged={onViewableItemsChanged}
             refreshing={loading} onRefresh={() => { void load(path, false, true); }}
             scrollEventThrottle={16} onScrollBeginDrag={onListScrollBeginDrag} onScrollEndDrag={(event) => { settleScrollPosition(path, event); onListScrollEndDrag(); }}
-            onMomentumScrollBegin={onListMomentumScrollBegin} onMomentumScrollEnd={(event) => { settleScrollPosition(path, event); onListMomentumScrollEnd(); }} onScroll={(event) => onListScroll(path, event)}
+            onMomentumScrollBegin={onListMomentumScrollBegin} onMomentumScrollEnd={(event) => { settleScrollPosition(path, event); onListMomentumScrollEnd(); }} onScroll={(event) => { swipe.rememberOffset(path, event.nativeEvent.contentOffset.y); onListScroll(path, event); }}
             keyExtractor={(item) => 'parentPath' in item ? [...item.parentPath, item.name].join('/') : item.name}
-            renderItem={({ item, index }) => <LibraryEntry item={item} ctx={{
-              entryActionServices, path, expand, moving, selected, selectedPaths, loading, listing, files, currentColumns, colors, dark, reduceMotion,
-              width, windowHeight, listViewportRef, listGeometryRevision, pendingPresses, previewIndex: index, previewVisible: visibleIndices.has(index), previewActive: previewIndex === index, setPreviewLayer, setContextMenuOpen,
-              text, selection, setFilter, setMoving, setNotice,
-              requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, load, rememberMedia,
-              beginMediaReturn: () => beginDisplayMeasurement('mediaReturn', path),
-              thumbnailDisplayed, measurementVersion, closeSearch: () => { setQuery(''); setSearchOpen(false); },
-            }} />}
+            renderItem={({ item, index }) => renderEntry(item, index)}
             keyboardShouldPersistTaps="handled"
             // Keep the last row reachable above the floating selection bar.
             contentContainerStyle={!moving && selected ? { paddingBottom: 80 } : undefined}
@@ -385,6 +438,8 @@ export default function Library() {
             { symbol: 'doc.zipper', label: text.compress, testID: 'library.compress', onPress: traceLibraryButton('buttonCompress', () => requestZip()) },
             { symbol: 'trash', label: text.moveToTrash, destructive: true, onPress: traceLibraryButton('buttonTrash', () => requestTrash(selected)) },
           ]} />}
+          </Animated.View>
+          {peek?.direction === 'left' && peekLayer}
           </View>
           </GestureDetector>
           {moving && <Button title={text.moveHere} testID="library.move-here"
@@ -404,12 +459,13 @@ export default function Library() {
     </View>
     <DeleteConfirmationModal
       visible={trashConfirmationEntries !== null}
-      permanent={permanentDelete}
+      permanent={networkDelete || permanentDelete}
+      locked={networkDelete}
       ready={deletePreferenceReady}
       saving={deletePreferenceSaving}
-      title={text.moveToTrash}
+      title={networkDelete ? text.purge : text.moveToTrash}
       trashExplanation={text.moveToTrashExplanation}
-      permanentExplanation={text.confirmPurge}
+      permanentExplanation={networkDelete ? text.networkDeleteExplanation : text.confirmPurge}
       cancelTitle={text.cancel}
       trashTitle={text.moveToTrash}
       permanentTitle={text.purge}

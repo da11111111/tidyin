@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { reportDiagnostic } from './diagnostics.ts';
 import { executeMove, reconcileMove, type FileObservation } from './moveRecovery.ts';
 import { advanceJournalItem, cancelJournalMove, updateMoveOperationState, type ItemState } from './operationJournal.ts';
 import { trashRetentionMs } from './trashPlan.ts';
@@ -35,7 +36,7 @@ export async function runFileMove(
      WHERE operation.id = ? AND task.id = ? AND operation.kind IN ('move', 'archive_retire', 'trash');`,
     ids.operation, ids.item,
   );
-  if (!saved?.fingerprint) return 'blocked';
+  if (!saved?.fingerprint) { reportDiagnostic('trash', 'moveNotRecorded'); return 'blocked'; }
   if (saved.operationKind === 'archive_retire' && saved.kind !== 'archive') return 'blocked';
   if (saved.state === 'committed') return 'committed';
   if (saved.state === 'cancelled') return 'blocked';
@@ -141,6 +142,7 @@ export async function runFileMove(
   };
   if (saved.state !== 'planned') return reconcileMove(ports, address, saved.state);
   const result = await executeMove(ports, address);
+  if (result !== 'committed') reportDiagnostic('trash', result === 'blocked' ? 'moveBlocked' : 'movePending');
   if (result === 'blocked') await cancelJournalMove(db, ids, 'planned');
   return result;
 }

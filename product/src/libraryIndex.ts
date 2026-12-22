@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { adoptRenumberedIdentity } from './fileIdentity.ts';
 import { reportException } from './diagnostics.ts';
 
 import { recordDirectoryListing } from './directoryRegistration';
@@ -145,13 +146,14 @@ export async function moveIndexedFiles(
       blocked++;
       continue;
     }
+    const identity = await adoptRenumberedIdentity(db, rootId, source, expectedIdentity, () => observeFile(rootId, source));
     const before = await observeFile(rootId, source);
     const target = await observeFile(rootId, destination);
-    if (before.state !== 'present' || before.fingerprint !== expectedIdentity || target.state !== 'absent') {
+    if (before.state !== 'present' || before.fingerprint !== identity || target.state !== 'absent') {
       blocked++;
       continue;
     }
-    items.push({ id: await id(db), itemId: indexed.id, source, destination, fingerprint: expectedIdentity });
+    items.push({ id: await id(db), itemId: indexed.id, source, destination, fingerprint: identity });
   }
   if (!items.length) return { committed: 0, blocked, pending: false };
   const operation = await id(db);

@@ -27,6 +27,13 @@ export function directorySwipeTarget(
   if (direction === 'right') {
     return path.length ? { type: 'directory', path: path.slice(0, -1) } : hasLastMedia ? { type: 'lastMedia' } : null;
   }
-  const next = path.length ? forward.at(-1) : undefined;
+  const next = forward.at(-1);
   return next ? { type: 'directory', path: next } : null;
+}
+
+/** Whether a released drag goes through: far enough, or flicked the same way. */
+export function swipeCommits(translationX: number, velocityX: number, width: number) {
+  const distance = Math.abs(translationX);
+  const flicked = Math.abs(velocityX) > 600 && Math.sign(velocityX) === Math.sign(translationX);
+  return distance > width * 0.35 || (flicked && distance > 24);
 }

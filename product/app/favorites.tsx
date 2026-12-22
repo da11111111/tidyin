@@ -3,10 +3,11 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ActionSheetIOS, Button, FlatList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Button, FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { useLabels } from '../src/labels';
-import { MediaCard, useGridColumns } from '../src/MediaGrid';
+import { LibraryCell } from '../src/LibraryCell';
+import { MediaCard, MediaCellLayer, useGridColumns, useMediaMenuList } from '../src/MediaGrid';
 import { getFavorites, setFavorite, type MediaRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
 import { activeRootId } from '../src/rootFiles';
@@ -19,13 +20,13 @@ export default function Favorites() {
   const text = useLabels();
   const { colors } = useTheme();
   const router = useRouter();
-  const { width } = useWindowDimensions();
   const [root, setRoot] = useState<string | null>(null);
   const [rows, setRows] = useState<MediaRow[]>([]);
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const grid = useGridColumns(db, text, () => setError(true));
+  const menu = useMediaMenuList<MediaRow>(grid.columns);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -88,7 +89,7 @@ export default function Favorites() {
   function open(item: MediaRow) {
     if (!root || loading) return;
     if (item.kind === 'folder') {
-      router.navigate({ pathname: '/', params: { openFolder: item.relative_path } });
+      router.navigate({ pathname: '/', params: { openFolder: item.relative_path, returnTo: 'favorites' } });
       return;
     }
     setLoading(true);
@@ -101,12 +102,6 @@ export default function Favorites() {
       .finally(() => setLoading(false));
   }
 
-  function actions(item: MediaRow) {
-    ActionSheetIOS.showActionSheetWithOptions({
-      options: [text.removeFavorite, text.cancel], destructiveButtonIndex: 0, cancelButtonIndex: 1,
-    }, (index) => { if (index === 0) void remove(item); });
-  }
-
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
       <View style={[ui.screenTitle, styles.titleRow]}>
@@ -116,16 +111,30 @@ export default function Favorites() {
         {grid.control}
       </View>
       {error && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.readError}</Text>}
-      <FlatList style={styles.grid} key={grid.columns} numColumns={grid.columns}
-        data={rows}
-        keyExtractor={({ id }) => id}
-        renderItem={({ item }) => <MediaCard rootId={root!} address={item.relative_path}
-          item={{ name: item.name, kind: item.kind, stableIdentity: item.provider_id, displayName: item.display_name }}
-          columns={grid.columns} width={width} text={text} disabled={loading}
-          onPress={() => open(item)} onActions={() => actions(item)} />}
-        ListEmptyComponent={error ? undefined : <Text style={{ color: colors.text }}>{text.favoritesEmpty}</Text>}
-        ListFooterComponent={more ? <Button title={text.more} disabled={loading} onPress={() => { void showMore(); }} /> : undefined}
-      />
+      <View {...menu.frame} style={styles.grid}>
+        <MediaCellLayer.Provider value={menu.activeRow}>
+          <FlatList {...menu.list} key={grid.columns} numColumns={grid.columns} CellRendererComponent={LibraryCell}
+            data={rows}
+            keyExtractor={({ id }) => id}
+            renderItem={({ item, index }) => <MediaCard rootId={root!} address={item.relative_path}
+              item={{ name: item.name, kind: item.kind, stableIdentity: item.provider_id, displayName: item.display_name }}
+              columns={grid.columns} text={text} disabled={loading} menu={menu.card} index={index}
+              onPress={() => open(item)}
+              actions={[
+                ...(item.kind === 'photo' || item.kind === 'video'
+                  ? [{ id: 'openFolder' as const, title: text.openFolder, symbol: 'folder' as const }] : []),
+                { id: 'unfavorite' as const, title: text.removeFavorite, symbol: 'star.slash' as const, destructive: true },
+              ]}
+              onAction={(id) => {
+                if (id === 'openFolder') router.navigate({ pathname: '/', params: {
+                  openFolder: item.relative_path.split('/').slice(0, -1).join('/') || '/', returnTo: 'favorites', highlight: item.name } });
+                else void remove(item);
+              }} />}
+            ListEmptyComponent={error ? undefined : <Text style={{ color: colors.text }}>{text.favoritesEmpty}</Text>}
+            ListFooterComponent={more ? <Button title={text.more} disabled={loading} onPress={() => { void showMore(); }} /> : undefined}
+          />
+        </MediaCellLayer.Provider>
+      </View>
     </View>
   );
 }
@@ -135,5 +144,5 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { flex: 1 },
   // The same narrow edge as the library grid.
-  grid: { marginHorizontal: -12 },
+  grid: { flex: 1, marginHorizontal: -12 },
 });

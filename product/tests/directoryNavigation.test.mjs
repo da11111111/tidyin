@@ -10,7 +10,9 @@ test('the folder header displays only the current directory name', () => {
 test('root has no parent and only returns to the last viewed media on a right swipe', () => {
   assert.equal(directorySwipeTarget([], 'right', [], false), null);
   assert.deepEqual(directorySwipeTarget([], 'right', [], true), { type: 'lastMedia' });
-  assert.equal(directorySwipeTarget([], 'left', [['gallery']], true), null);
+  assert.equal(directorySwipeTarget([], 'left', [], true), null);
+  // From the top list a left swipe reopens the folder just left.
+  assert.deepEqual(directorySwipeTarget([], 'left', [['gallery']], true), { type: 'directory', path: ['gallery'] });
 });
 
 test('back and forward follow the visited directories without retaining abandoned paths', () => {
@@ -26,4 +28,13 @@ test('back and forward follow the visited directories without retaining abandone
   assert.deepEqual(directorySwipeTarget(b, 'right', [], false), { type: 'directory', path: a });
   assert.equal(sameDirectory(['a'], ['a']), true);
   assert.equal(sameDirectory(['a'], ['b']), false);
+});
+
+test('a drag goes through when far enough or flicked the same way', async () => {
+  const { swipeCommits } = await import('../src/directoryNavigation.ts');
+  assert.equal(swipeCommits(200, 0, 400), true);
+  assert.equal(swipeCommits(-200, 0, 400), true);
+  assert.equal(swipeCommits(60, 900, 400), true);
+  assert.equal(swipeCommits(60, 100, 400), false);
+  assert.equal(swipeCommits(60, -900, 400), false);
 });

@@ -5,6 +5,7 @@ import { SymbolView } from 'expo-symbols';
 import { Animated, Pressable, Text, View, type HostInstance } from 'react-native';
 
 import { useLibraryContextMenu } from './useLibraryContextMenu';
+import { useAttentionPulse } from './useAttentionPulse';
 import { createLibraryEntryActions, type LibraryEntryActionsContext, type LibraryEntryItem } from './libraryEntryActions';
 import { LibraryPreviewView, useLibraryPreview } from './LibraryPreview';
 import { contextLongPressDelay } from './contextMenuLayout';
@@ -40,6 +41,8 @@ export type LibraryEntryPresentationContext = {
   thumbnailDisplayed: () => void;
   measurementVersion: number;
   closeSearch: () => void;
+  /** Marked for a moment after "open folder" from another screen. */
+  highlighted?: boolean;
   load: (path: readonly string[], selecting?: boolean) => Promise<void>;
 };
 export type LibraryEntryContext = LibraryEntryPresentationContext & LibraryEntryActionsContext;
@@ -106,6 +109,8 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     ? <View style={[styles.fileRow, styles.caption]}>{animatedPreview}{label}</View>
     : <>{animatedPreview}{label}</>;
   const selecting = !!selected && !moving;
+  // A full-width row has less room to grow than a card.
+  const pulse = useAttentionPulse(!!ctx.highlighted, reduceMotion, currentColumns === 1 ? 1.04 : 1.12);
   const entry = (
     <Pressable accessibilityRole={selecting ? 'checkbox' : 'button'}
       accessibilityState={selecting ? { checked: !!marked, disabled: !canEdit } : { disabled: loading }}
@@ -137,11 +142,11 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     </Pressable>
   );
   return (
-    <View collapsable={false} onTouchStart={selecting ? () => {
+    <Animated.View collapsable={false} testID={ctx.highlighted ? 'library.highlight' : undefined} onTouchStart={selecting ? () => {
       traceLibraryEvent('pressIn', { index: previewIndex, selected: !!marked, active: true, ready: canEdit });
     } : undefined} style={[currentColumns === 1 ? [row, styles.fileRow] : {
       width: (width - 8) / currentColumns, padding: 2, position: 'relative' as const,
-    }, previewActive && styles.previewLayer]}>
+    }, previewActive && styles.previewLayer, pulse]}>
       <View collapsable={false} style={[styles.fileName, previewActive && styles.previewLayer]}>{entry}</View>
       {!moving && <View pointerEvents={selected ? 'none' : currentColumns === 1 ? 'auto' : 'box-none'}
         accessibilityElementsHidden={!!selected} importantForAccessibility={selected ? 'no-hide-descendants' : 'auto'}
@@ -167,6 +172,6 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
         <SymbolView name="ellipsis" size={16} tintColor={colors.text} />
       </Pressable>}
       </View>}
-    </View>
+    </Animated.View>
   );
 }

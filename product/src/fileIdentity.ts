@@ -44,3 +44,17 @@ export async function readWithCurrentIdentity<T>(
   if (result !== null) await memory?.set(current).catch(() => {});
   return result;
 }
+
+/** Before a move or a delete: take over a file number the provider has changed since the
+ * entry was indexed, so the operation itself can still check the identity exactly. */
+export async function adoptRenumberedIdentity(
+  db: { runAsync: (sql: string, ...args: string[]) => Promise<unknown> },
+  rootId: string, path: string, saved: string, observe: () => Promise<Observed>,
+): Promise<string> {
+  const current = await currentIdentity(saved, observe);
+  if (current !== saved) await db.runAsync(
+    "UPDATE items SET provider_id = ? WHERE root_id = ? AND relative_path = ? AND provider_id = ? AND state = 'active';",
+    current, rootId, path, saved,
+  );
+  return current;
+}

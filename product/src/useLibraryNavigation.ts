@@ -26,7 +26,7 @@ import type { useLabels } from './labels';
 type NavigationOptions = {
   db: SQLiteDatabase;
   router: ReturnType<typeof useRouter>;
-  params: { rootChanged?: string; optimizationIncomplete?: string; openFolder?: string };
+  params: { rootChanged?: string; optimizationIncomplete?: string; openFolder?: string; returnTo?: string };
   focused: boolean;
   text: ReturnType<typeof useLabels>;
   inFlightRef: { current: boolean };
@@ -73,6 +73,10 @@ export function useLibraryNavigation({
   useEffect(() => subscribeCoverReplacements((root, replacements) => {
     visits.reconcile((path, result) => reconcileCoverVisit(result, root, path, replacements));
   }), [visits]);
+  // The screen a folder was opened from: going back from that folder returns there.
+  const returnRef = useRef<{ screen: '/favorites' | '/history'; path: readonly string[] } | null>(null);
+  const [canReturn, setCanReturn] = useState(false);
+  const forgetReturn = useCallback(() => { returnRef.current = null; setCanReturn(false); }, []);
   const restorePending = useRef(true);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [listing, setListing] = useState<DirectoryListing>({ status: 'unselected' });
@@ -94,11 +98,15 @@ export function useLibraryNavigation({
     requests.cancel();
     inFlightRef.current = false;
     setOptimization(null);
-  }, [inFlightRef, requests]));
+    forgetReturn();
+  }, [forgetReturn, inFlightRef, requests]));
   const load = useCallback(async (segments: readonly string[], selecting = false, force = false,
     initialListing?: Extract<DirectoryListing, { status: 'complete' }>) => {
     if (inFlightRef.current) return;
     directoryBackgroundRefresh.cancel();
+    // Leaving the opened folder by another route than "back" ends the way back.
+    const opened = returnRef.current;
+    if (opened && (selecting || !opened.path.every((part, index) => segments[index] === part))) forgetReturn();
     if (selecting) refreshedDirectories.current.clear();
     if (!selecting) beginDisplayMeasurement('navigation', segments);
     inFlightRef.current = true;
@@ -262,7 +270,7 @@ export function useLibraryNavigation({
         }
       }
     }
-  }, [beginDisplayMeasurement, db, rememberVisit, text.folderPartial, text.folderUnavailable, text.saveError, params.rootChanged, clearScrollPositions, queueScrollPosition, inFlightRef, setNotice, requests, visits]);
+  }, [beginDisplayMeasurement, db, rememberVisit, text.folderPartial, text.folderUnavailable, text.saveError, params.rootChanged, clearScrollPositions, queueScrollPosition, inFlightRef, setNotice, requests, visits, forgetReturn]);
 
   const cancelOptimization = useCallback(() => {
     cancelFolderSelectionMeasurement();
@@ -307,25 +315,52 @@ export function useLibraryNavigation({
     }).finally(() => { inFlightRef.current = false; });
   }, [beginDisplayMeasurement, db, inFlightRef, setNotice, text.mediaUnavailable]);
 
+  /** True when "back" belonged to the screen this folder was opened from. */
+  const returnToOrigin = useCallback(() => {
+    const opened = returnRef.current;
+    if (!opened || !sameDirectory(opened.path, focusPath.current)) return false;
+    forgetReturn();
+    router.navigate(opened.screen);
+    return true;
+  }, [forgetReturn, router]);
+  const goBack = useCallback(() => {
+    if (!returnToOrigin()) void load(focusPath.current.slice(0, -1));
+  }, [load, returnToOrigin]);
+
+  /** The folder a swipe would open, when it stays on this screen. */
+  const swipeFolder = useCallback((direction: 'left' | 'right') => {
+    const opened = returnRef.current;
+    if (direction === 'right' && opened && sameDirectory(opened.path, focusPath.current)) return null;
+    const target = directorySwipeTarget(focusPath.current, direction, forward.current, !!lastMedia.current);
+    return target?.type === 'directory' && !sameDirectory(target.path, focusPath.current) ? target.path : null;
+  }, []);
+
   const handleDirectorySwipe = useCallback((direction: 'left' | 'right') => {
     if (inFlightRef.current || isScrollLocked()) return;
+    if (direction === 'right' && returnToOrigin()) return;
     const target = directorySwipeTarget(focusPath.current, direction, forward.current, !!lastMedia.current);
     if (target?.type === 'directory' && !sameDirectory(target.path, focusPath.current)) void load(target.path);
     else if (target?.type === 'lastMedia') openLastMedia();
-  }, [inFlightRef, isScrollLocked, load, openLastMedia]);
+  }, [inFlightRef, isScrollLocked, load, openLastMedia, returnToOrigin]);
   useEffect(() => {
     if (typeof params.openFolder !== 'string') return;
-    const segments = params.openFolder.split('/');
+    // '/' is the managed folder itself: an empty value may not survive as a parameter.
+    const segments = params.openFolder === '/' ? [] : params.openFolder.split('/');
     let active = true;
     void Promise.resolve().then(() => {
       if (!active) return;
-      router.setParams({ openFolder: undefined });
+      router.setParams({ openFolder: undefined, returnTo: undefined, highlight: undefined });
       if (segments.every((part) => part && part !== '.' && part !== '..' && !part.includes('\0'))) {
+        forgetReturn();
+        if (params.returnTo === 'favorites' || params.returnTo === 'history') {
+          returnRef.current = { screen: `/${params.returnTo}`, path: segments };
+          setCanReturn(true);
+        }
         void load(segments);
       } else setNotice(text.folderUnavailable);
     });
     return () => { active = false; };
-  }, [params.openFolder, load, router, setNotice, text.folderUnavailable]);
+  }, [params.openFolder, params.returnTo, forgetReturn, load, router, setNotice, text.folderUnavailable]);
 
   useFocusEffect(useCallback(() => {
     if (inFlightRef.current || params.rootChanged === '1' || typeof params.openFolder === 'string') return;
@@ -391,5 +426,6 @@ export function useLibraryNavigation({
     path, listing, loading, indexed, partialAccess, recoveryPending, cachedListing,
     optimization, optimizationCancellable, selectionFailed, load, cancelOptimization, retryDirectory, resetNavigationHistory,
     setListing, setIndexed, setPartialAccess, setRecoveryPending, setLoading, rememberMedia, handleDirectorySwipe,
+    goBack, canReturn, swipeFolder,
   };
 }

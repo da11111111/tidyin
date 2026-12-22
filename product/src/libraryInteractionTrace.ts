@@ -3,7 +3,8 @@ import { traceInterval, createLibraryInteractionTrace, type LibraryTraceEvent, t
 
 export type { LibraryTraceEvent, LibraryTraceFields } from './libraryInteractionTraceCore';
 export const libraryTraceKind = { folder: 1, photo: 2, video: 3, archive: 4, other: 5 } as const;
-export const libraryTraceAction = { select: 1, rename: 2, move: 3, extract: 4, compress: 5, favorite: 6, cover: 7, delete: 8 } as const;
+export const libraryTraceAction = { select: 1, rename: 2, move: 3, extract: 4, compress: 5, favorite: 6, cover: 7, delete: 8,
+  unfavorite: 9, removeHistory: 10, openFolder: 11 } as const;
 
 const trace = createLibraryInteractionTrace({
   now: Date.now,

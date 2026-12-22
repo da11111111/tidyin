@@ -8,6 +8,8 @@ import { useTheme } from 'expo-router/react-navigation';
 import { ActionSheetIOS, Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import { appLinks } from '../src/appInfo';
+import { LinkNoticeModal } from '../src/LinkNoticeModal';
+import { formatBytes } from '../src/storageFormat';
 
 import { useAppearance } from '../src/appearance';
 import { themePreferences } from '../src/database';
@@ -15,7 +17,7 @@ import { useLanguage } from '../src/language';
 import { useMonetization } from '../src/monetization';
 import { useLabels } from '../src/labels';
 import { languages } from '../src/localization';
-import { activeRootId, clearDiagnostics, exportDiagnostics, selectRoot, watchDirectoryProgress } from '../src/rootFiles';
+import { activeRootId, clearDiagnostics, exportDiagnostics, selectRoot, storageStats, watchDirectoryProgress } from '../src/rootFiles';
 import { invalidateDirectorySnapshots } from '../src/directorySnapshot';
 import { optimizeSelectedDirectory, reuseSelectedDirectory } from '../src/optimizeSelectedDirectory';
 import { FolderOptimizationModal, type OptimizationProgress } from '../src/FolderOptimizationModal';
@@ -32,6 +34,7 @@ export default function Screen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const [folderName, setFolderName] = useState('');
+  const [linkNotice, setLinkNotice] = useState<{ title: string; address: string } | null>(null);
   const [logError, setLogError] = useState(false);
   const [logEmpty, setLogEmpty] = useState(false);
   const [logSent, setLogSent] = useState<'sent' | 'partial' | null>(null);
@@ -58,6 +61,12 @@ export default function Screen() {
   const [backupResult, setBackupResult] = useState<BackupCheck | 'failed'>();
   const [checkingBackup, setCheckingBackup] = useState(false);
   const storage = useStorage();
+  const [cacheBytes, setCacheBytes] = useState<number>();
+  const readCacheBytes = useCallback(() => {
+    void storageStats().then((stats) => setCacheBytes(stats?.cache))
+      .catch((error) => { reportException('settings', 'cacheSize', error); });
+  }, []);
+  useFocusEffect(readCacheBytes);
   const monetization = useMonetization();
   const [purchaseNotice, setPurchaseNotice] = useState('');
   async function purchase(restore: boolean) {
@@ -87,7 +96,12 @@ export default function Screen() {
   }
   function openLink(title: string, address: string) {
     if (!address) { Alert.alert(title, text.comingSoon); return; }
-    void Linking.openURL(address).catch((error) => { reportException('settings', 'openLink', error); });
+    setLinkNotice({ title, address });
+  }
+  function followLink() {
+    const address = linkNotice?.address;
+    setLinkNotice(null);
+    if (address) void Linking.openURL(address).catch((error) => { reportException('settings', 'openLink', error); });
   }
   const languageLabel = (choice: typeof languages[number]) => choice === 'ja' ? text.japanese : text.english;
 
@@ -157,6 +171,9 @@ export default function Screen() {
     >
       <FolderOptimizationModal progress={optimization} title={text.optimizingFolder} checking={text.checkingFolder}
         cancelLabel={text.cancel} onCancel={optimizationCancellable ? cancelOptimization : undefined} />
+      <LinkNoticeModal visible={linkNotice !== null} title={linkNotice?.title ?? ''}
+        before={text.linkNoticeBefore.replace('{name}', linkNotice?.title ?? '')} link={text.linkNoticeLink}
+        after={text.linkNoticeAfter} closeLabel={text.close} onOpen={followLink} onClose={() => setLinkNotice(null)} />
       <View style={ui.screenTitle}>
         <Text accessibilityRole="header" testID="screen.settings" style={[ui.heading, { color: colors.text }]}>{text.settings}</Text>
       </View>
@@ -173,13 +190,15 @@ export default function Screen() {
         <SettingsRow symbol="paintbrush" title={text.appearance} detail={text[preference]} testID="settings.appearance"
           onPress={() => { if (!pending) choose(themePreferences, preference, (choice) => text[choice], update); }} />
         <SettingsRow symbol="play.rectangle" title={text.playbackSettings} testID="settings.playback" onPress={() => router.push('/playback')} />
-        <SettingsRow image={require('../assets/broom.png')} title={text.clearCache} testID="settings.clear-cache" onPress={() => {
-          if (!storage.ready || storage.pending) return;
-          Alert.alert(text.clearCache, text.confirmClearCache, [
-            { text: text.cancel, style: 'cancel' },
-            { text: text.clearCache, style: 'destructive', onPress: () => { void storage.clear(); } },
-          ]);
-        }} />
+        <SettingsRow image={require('../assets/broom.png')} title={text.cache} testID="settings.clear-cache"
+          detail={cacheBytes === undefined ? undefined : formatBytes(cacheBytes, language)}
+          onPress={() => {
+            if (!storage.ready || storage.pending) return;
+            Alert.alert(text.confirmClearCacheTitle, text.confirmClearCache, [
+              { text: text.cancel, style: 'cancel' },
+              { text: text.clearCacheConfirm, style: 'destructive', onPress: () => { void storage.clear().then(readCacheBytes); } },
+            ]);
+          }} />
         <SettingsRow symbol="lock" title={text.security} testID="settings.security" onPress={() => router.push('/security')} />
         <SettingsRow symbol="trash" title={text.trash} testID="settings.trash" onPress={() => router.push('/trash')} />
       </SettingsGroup>

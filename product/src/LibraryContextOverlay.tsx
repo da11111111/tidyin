@@ -100,7 +100,7 @@ function TextAction({ action, color, onPress }: { action: ContextOverlayAction; 
     accessibilityState={{ disabled: !!action.disabled }} disabled={action.disabled}
     onPress={onPress} style={[styles.contextAction, action.disabled && { opacity: 0.45 }]}>
     <SymbolView name={action.symbol} size={19} tintColor={action.destructive ? '#FF453A' : color} />
-    <Text numberOfLines={1} style={{ flex: 1, color: action.destructive ? '#FF453A' : color, fontSize: 16 }}>{action.title}</Text>
+    <Text numberOfLines={2} adjustsFontSizeToFit style={{ flex: 1, color: action.destructive ? '#FF453A' : color, fontSize: 16 }}>{action.title}</Text>
   </Pressable>;
 }
 

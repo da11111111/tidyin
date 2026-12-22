@@ -20,6 +20,10 @@
     "version": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"バージョン"}},"en":{"stringUnit":{"state":"translated","value":"Version"}}}},
     "privacyPolicy": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"プライバシーポリシー"}},"en":{"stringUnit":{"state":"translated","value":"Privacy Policy"}}}},
     "termsOfUse": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"利用規約"}},"en":{"stringUnit":{"state":"translated","value":"Terms of Use"}}}},
+    "openFolder": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"フォルダを開く"}},"en":{"stringUnit":{"state":"translated","value":"Open folder"}}}},
+    "linkNoticeBefore": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"{name}に関しては、"}},"en":{"stringUnit":{"state":"translated","value":"For the {name}, please see "}}}},
+    "linkNoticeLink": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"こちら"}},"en":{"stringUnit":{"state":"translated","value":"this page"}}}},
+    "linkNoticeAfter": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"をご参照ください。"}},"en":{"stringUnit":{"state":"translated","value":"."}}}},
     "contactUs": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"お問い合わせ"}},"en":{"stringUnit":{"state":"translated","value":"Contact Us"}}}},
     "comingSoon": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"準備中です"}},"en":{"stringUnit":{"state":"translated","value":"Coming soon"}}}},
     "contactBug": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"不具合"}},"en":{"stringUnit":{"state":"translated","value":"Bug"}}}},
@@ -84,7 +88,9 @@
     "pinCooldown": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "試行回数が多すぎます。しばらく待ってください。" } }, "en": { "stringUnit": { "state": "translated", "value": "Too many attempts. Please wait before trying again." } } } },
     "securityError": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "認証を完了できませんでした。再試行してください。" } }, "en": { "stringUnit": { "state": "translated", "value": "Authentication could not be completed. Try again." } } } },
     "securitySaved": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "認証設定を保存しました。" } }, "en": { "stringUnit": { "state": "translated", "value": "Security settings saved." } } } },
-    "confirmClearCache": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "再生成できるサムネイルを削除しますか？" } }, "en": { "stringUnit": { "state": "translated", "value": "Delete the regenerable thumbnails?" } } } },
+    "confirmClearCache": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "サムネイルの表示に使用しています。\n削除すると次に表示するときに作り直すため\n時間がかかることがあります。" } }, "en": { "stringUnit": { "state": "translated", "value": "Used to show thumbnails.\nAfter deleting, they are made again the next time they are shown, which can take a while." } } } },
+    "confirmClearCacheTitle": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "キャッシュを削除しますか？" } }, "en": { "stringUnit": { "state": "translated", "value": "Delete the cache?" } } } },
+    "clearCacheConfirm": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "削除" } }, "en": { "stringUnit": { "state": "translated", "value": "Delete" } } } },
     "deviceStorage": { "localizations": {
       "ja": { "stringUnit": { "state": "translated", "value": "端末の容量" } },
       "en": { "stringUnit": { "state": "translated", "value": "Device storage" } }
@@ -1811,6 +1817,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete permanently"
+          }
+        }
+      }
+    },
+    "networkDeleteExplanation": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ネットワーク上のファイルは完全に削除され、元に戻せません。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files on the network are deleted permanently and cannot be restored."
           }
         }
       }

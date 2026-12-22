@@ -1,10 +1,11 @@
-import { reportException } from './diagnostics.ts';
+import { reportDiagnostic, reportException } from './diagnostics.ts';
 import type { StageFailure } from './operationFailures';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { archiveLeafName } from './archiveEntries';
 import { finishFileImport, recordCheckedImport, startFileImport } from './importJournal';
-import { publishImport } from './importRecovery';
+import { discardAbandonedImport, publishImport } from './importRecovery';
+import { currentIdentity } from './fileIdentity.ts';
 import {
   discardStagedImport, moveExclusive, observeFile, sameImportedBytes, stageImport, stageRarExtraction, stageZip, stageZipExtraction,
   type PickedFile, type RarInput, type ZipInput,
@@ -13,14 +14,25 @@ import {
 export type ImportedCopy = { path: string; identity: string; bytes: number; token: string; digest: string };
 
 export async function reconcileImports(db: SQLiteDatabase, rootId: string) {
-  const rows = await db.getAllAsync<{ operation: string; item: string; staged: string; destination: string; fingerprint: string }>(
-    `SELECT op.id AS operation, it.id AS item, it.temporary_locator AS staged,
+  const rows = await db.getAllAsync<{ operation: string; item: string; state: string; staged: string; destination: string; fingerprint: string }>(
+    `SELECT op.id AS operation, it.id AS item, it.state, it.temporary_locator AS staged,
             it.destination_locator AS destination, it.expected_fingerprint AS fingerprint
      FROM operations AS op JOIN operation_items AS it ON it.operation_id = op.id
      WHERE op.root_id = ? AND op.kind IN ('import', 'create_zip', 'extract_zip', 'extract_rar') AND it.state IN ('publishing', 'needs_recovery')
        AND it.expected_fingerprint IS NOT NULL;`, rootId,
   );
   for (const row of rows) {
+    // Only an operation that gave up: one still publishing may be running right now.
+    if (row.state === 'needs_recovery') {
+      // SMB may have renumbered the staged copy since it was recorded.
+      const fingerprint = await currentIdentity(row.fingerprint, () => observeFile(rootId, row.staged));
+      if (await discardAbandonedImport({
+        inspect: (path) => observeFile(rootId, path),
+        discard: (address) => discardStagedImport(rootId, address.staged, address.fingerprint),
+        close: () => finishFileImport(db, row.operation, row.item, 'failed', 'unavailable'),
+      }, { ...row, fingerprint })) continue;
+      reportDiagnostic('importRecovery', 'kept');
+    }
     await publishImport({
       inspect: (path) => observeFile(rootId, path),
       markPublishing: async () => false,

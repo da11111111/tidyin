@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { Alert } from 'react-native';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { readSetting, saveSetting } from './database';
-import { reportException } from './diagnostics';
+import { reportDiagnostic, reportException } from './diagnostics';
 import { readAndIndex } from './libraryRefresh';
 import { beginWork, endWork, updateWork } from './backgroundWork';
 import { offerAd } from './monetization';
@@ -13,7 +13,7 @@ import { createIndexedFolder, moveIndexedFiles } from './libraryIndex';
 import type { useLabels } from './labels';
 import { canRetryImport, failureMessageKey } from './operationFailures';
 import { selectionPath, type MoveSelection } from './moveSelection';
-import { pickImportFiles, rarHeaders, releaseImportSources, removeImportedOriginal, cancelArchive, cancelImport,
+import { isNetworkRoot, pickImportFiles, rarHeaders, releaseImportSources, removeImportedOriginal, cancelArchive, cancelImport,
   watchArchiveProgress, watchImportProgress, type DirectoryListing } from './rootFiles';
 import type { ScannedEntry } from './scanPlan';
 import type { LibraryMatch } from './searchLibrary';
@@ -62,6 +62,7 @@ export function useLibraryFileActions(context: FileActionContext) {
   const [permanentDelete, setPermanentDelete] = useState(false);
   const [deletePreferenceReady, setDeletePreferenceReady] = useState(false);
   const [deletePreferenceSaving, setDeletePreferenceSaving] = useState(false);
+  const [networkDelete, setNetworkDelete] = useState(false);
   const [retryImport, setRetryImport] = useState<Awaited<ReturnType<typeof pickImportFiles>>>([]);
   const [keepSource, setKeepSource] = useState<readonly ImportedCopy[]>([]);
 
@@ -277,7 +278,7 @@ export function useLibraryFileActions(context: FileActionContext) {
     extract: () => ReturnType<typeof createZipFile>, sources: readonly ZipSelection[], signal: AbortSignal,
   ) {
     const result = await extract();
-    const retirement = await retireAfterVerifiedExtraction(result, signal, () => trashSelected(db, sources),
+    const retirement = await retireAfterVerifiedExtraction(result, signal, () => retireSources(sources),
       (error) => reportException('archive', 'retireExtractedSources', error));
     if (retirement === 'partial') archiveWarning.current = text.archiveSourcePartial;
     else if (retirement === 'blocked') archiveWarning.current = text.archiveSourceKept;
@@ -285,10 +286,43 @@ export function useLibraryFileActions(context: FileActionContext) {
     return result;
   }
 
+  // Over the network nothing is kept: move into the app's folder, then remove for good.
+  async function retireSources(sources: readonly ZipSelection[]) {
+    const rootId = sources[0]?.rootId;
+    if (!rootId || !await isNetworkRoot(rootId)) return trashSelected(db, sources);
+    const itemIDs: string[] = [];
+    for (const source of sources) {
+      const row = await db.getFirstAsync<{ id: string }>(
+        "SELECT id FROM items WHERE root_id = ? AND relative_path = ? AND state = 'active';",
+        rootId, selectionPath(source),
+      );
+      if (row) itemIDs.push(row.id);
+    }
+    const moved = await trashSelected(db, sources);
+    if (moved !== 'committed') return moved;
+    return await purgeItems(rootId, itemIDs) ? moved : 'partial';
+  }
+
+  async function purgeItems(rootId: string, itemIDs: readonly string[]) {
+    let complete = true;
+    for (const itemID of itemIDs) {
+      const row = await db.getFirstAsync<{ id: string }>(
+        'SELECT id FROM trash WHERE root_id = ? AND item_id = ? AND state IN (\'held\', \'purge_pending\');',
+        rootId, itemID,
+      );
+      if (!row || !await purgeTrashEntry(db, rootId, row.id, true)) complete = false;
+    }
+    return complete;
+  }
+
   function requestTrash(entries: readonly ZipSelection[]) {
     if (!entries.length || inFlight.current) return;
     if (!deletePreferenceReady) { setNotice(text.trashBlocked); return; }
-    setTrashConfirmationEntries(entries);
+    // The dialog opens only once we know whether this folder can keep a copy.
+    void isNetworkRoot(entries[0].rootId).then((network) => {
+      setNetworkDelete(network);
+      setTrashConfirmationEntries(entries);
+    });
   }
 
   function cancelTrashConfirmation() {
@@ -298,7 +332,7 @@ export function useLibraryFileActions(context: FileActionContext) {
   async function confirmTrashConfirmation() {
     const entries = trashConfirmationEntries;
     const plan = entries && planTrashSelection(entries);
-    if (!entries || !plan || inFlight.current) return;
+    if (!entries || !plan || inFlight.current) { reportDiagnostic('trash', !plan ? 'selectionRejected' : 'busy'); return; }
     directoryBackgroundRefresh.cancel();
     setTrashConfirmationEntries(null);
     inFlight.current = true;
@@ -312,29 +346,22 @@ export function useLibraryFileActions(context: FileActionContext) {
            AND provider_id = ? AND kind = ? AND state = 'active';`,
           plan.rootId, item.originalPath, item.expectedIdentity, item.kind,
         );
-        if (!row) { setNotice(text.trashBlocked); return; }
+        if (!row) { reportDiagnostic('trash', 'selectedRowMissing'); setNotice(text.trashBlocked); return; }
         itemIDs.push(row.id);
       }
       const moved = await trashSelected(db, entries);
       if (moved === 'blocked' || moved === 'pending') { setNotice(text.trashBlocked); return; }
 
       let complete = moved === 'committed';
-      if (permanentDelete) {
-        for (const itemID of itemIDs) {
-          const row = await db.getFirstAsync<{ id: string }>(
-            'SELECT id FROM trash WHERE root_id = ? AND item_id = ? AND state IN (\'held\', \'purge_pending\');',
-            plan.rootId, itemID,
-          );
-          if (!row || !await purgeTrashEntry(db, plan.rootId, row.id, true)) complete = false;
-        }
-      }
+      const permanent = networkDelete || permanentDelete;
+      if (permanent && !await purgeItems(plan.rootId, itemIDs)) complete = false;
       const refreshed = await readAndIndex(db, path, plan.rootId);
       setListing(refreshed.listing);
       setIndexed(refreshed.indexed);
       onRefreshed(refreshed);
       setRecoveryPending(refreshed.recoveryPending);
       if (complete) setSelected(null);
-      else setNotice(permanentDelete ? text.purgeFailed : text.trashBlocked);
+      else setNotice(permanent ? text.purgeFailed : text.trashBlocked);
     } catch (error) {
       reportException('index', 'confirmDelete', error);
       setNotice(permanentDelete ? text.purgeFailed : text.trashBlocked);
@@ -567,7 +594,7 @@ export function useLibraryFileActions(context: FileActionContext) {
   };
 
   return { task, resetTask, importFiles, requestZip, requestExtract, requestTrash,
-    trashConfirmationEntries, permanentDelete, deletePreferenceReady, deletePreferenceSaving,
+    trashConfirmationEntries, permanentDelete, networkDelete, deletePreferenceReady, deletePreferenceSaving,
     updatePermanentDelete, cancelTrashConfirmation, confirmTrashConfirmation,
     restoreHere, runChange, toggleSelection, requestFolder, requestRename };
 }
