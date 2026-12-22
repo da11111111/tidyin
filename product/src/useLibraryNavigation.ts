@@ -103,6 +103,61 @@ export function useLibraryNavigation({
     setOptimization(null);
     forgetReturn();
   }, [forgetReturn, inFlightRef, requests]));
+  // Only where to reopen next time. Another write may be holding the database, so it is
+  // queued and tried again, and losing it is not worth a message.
+  const saving = useRef(Promise.resolve());
+  const rememberOpened = useCallback((listing: Parameters<typeof rememberDirectory>[1], segments: readonly string[]) => {
+    saving.current = saving.current.then(async () => {
+      for (let attempt = 1; ; attempt++) {
+        try { return await rememberDirectory(db, listing, segments); }
+        catch (error) {
+          if (attempt === 3) return reportException('index', 'saveDirectory', error);
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        }
+      }
+    });
+    return saving.current;
+  }, [db]);
+  const verifyBehind = useCallback((requestId: string, segments: readonly string[],
+    { root, key, held }: { root: string; key: string; held?: boolean }) => {
+    void directoryBackgroundRefresh.run({
+      root, activeRoot: activeRootId,
+      current: () => requests.isCurrent(requestId) && !inFlightRef.current && focusPath.current === segments,
+      read: (signal) => held ? readAndIndex(db, segments, root, { useCache: true, signal })
+        : refreshCachedDirectory(db, segments, root, signal),
+      publish: (result) => {
+        if (result.listing.status !== 'complete' || result.listing.rootId !== root || result.listing.partial
+            || !result.indexed || result.recoveryPending) {
+          setIndexed(false);
+          setPartialAccess(null);
+          setCachedListing(true);
+          setRecoveryPending(result.recoveryPending);
+          return;
+        }
+        refreshedDirectories.current.add(key);
+        rememberVisit(segments, result);
+        // The same content keeps the same object: the list is not touched at all.
+        setListing((current) => sameListing(current, result.listing) ? current : result.listing);
+        setIndexed(true);
+        setPartialAccess(null);
+        setCachedListing(false);
+        setRecoveryPending(false);
+      },
+      failed: (error) => {
+        reportException('index', 'backgroundDirectoryRefresh', error);
+        setIndexed(false);
+        setPartialAccess(null);
+        setCachedListing(true);
+      },
+      unavailable: () => {
+        setIndexed(false);
+        setPartialAccess(null);
+        setCachedListing(true);
+        setNotice(text.folderUnavailable);
+      },
+    });
+  }, [db, rememberVisit, requests, inFlightRef, setNotice, text.folderUnavailable]);
+
   const load = useCallback(async (segments: readonly string[], selecting = false, force = false,
     initialListing?: Extract<DirectoryListing, { status: 'complete' }>) => {
     if (inFlightRef.current) return;
@@ -112,6 +167,40 @@ export function useLibraryNavigation({
     if (opened && (selecting || !opened.path.every((part, index) => segments[index] === part))) forgetReturn();
     if (selecting) refreshedDirectories.current.clear();
     if (!selecting) beginDisplayMeasurement('navigation', segments);
+    // A folder shown before appears at once, waiting for nothing, so the next tap works
+    // straight away. It is then checked behind the list.
+    const onScreen = listingRef.current;
+    const last = !selecting && !force && params.rootChanged !== '1' && !sameDirectory(segments, focusPath.current)
+      ? shownResults.current.get(JSON.stringify(segments)) : undefined;
+    if (last?.listing.status === 'complete' && onScreen.status === 'complete' && last.listing.rootId === onScreen.rootId) {
+      const listing = last.listing;
+      const request = requests.begin();
+      requests.finish(request.id);
+      // Keep what was left as it is now, including changes made while it was open.
+      const leftKey = JSON.stringify(focusPath.current);
+      const left = shownResults.current.get(leftKey);
+      if (left) shownResults.current.set(leftKey, { ...left, listing: onScreen });
+      restorePending.current = false;
+      callbacks.current.resetImports();
+      forward.current = recordDirectoryVisit(focusPath.current, segments, forward.current);
+      queueScrollPosition(segments);
+      focusPath.current = segments;
+      setPath(segments);
+      callbacks.current.clearResults();
+      setListing(listing);
+      setIndexed(last.indexed);
+      setPartialAccess(partialAccessFor(last));
+      setCachedListing(last.cached);
+      setRecoveryPending(last.recoveryPending);
+      setOptimization(null);
+      setLoading(false);
+      setSelectionFailed(false);
+      setNotice('');
+      // The check behind the list starts after the write, so the two never collide.
+      void rememberOpened(listing, segments).then(() => verifyBehind(request.id, segments,
+        { root: listing.rootId, key: JSON.stringify([listing.rootId, segments]), held: true }));
+      return;
+    }
     inFlightRef.current = true;
     const request = requests.begin();
     const endLoad = beginLibraryInterval('listState', { loading: true });
@@ -163,15 +252,8 @@ export function useLibraryNavigation({
           cachedVisit = undefined;
         }
       }
-      // A folder shown before appears as it was and is checked behind the list.
-      let held: typeof cachedVisit;
-      if (!cachedVisit && !selecting && !force && !sameDirectory(segments, previousPath)) {
-        const last = shownResults.current.get(JSON.stringify(segments));
-        if (last?.listing.status === 'complete' && currentListing.status === 'complete'
-            && last.listing.rootId === currentListing.rootId && await activeRootId() === currentListing.rootId) held = last;
-      }
       if (!isCurrent()) return;
-      if (!cachedVisit && !held) setLoading(true);
+      if (!cachedVisit) setLoading(true);
       setSelectionFailed(false);
       setNotice('');
       if (selecting) callbacks.current.startSelection();
@@ -181,7 +263,7 @@ export function useLibraryNavigation({
       }) : undefined;
       if (selection && !selection.complete && isCurrent()
           && !(selection.root.listing.status === 'complete' && selection.root.listing.partial)) setNotice(text.folderPartial);
-      const next = selection?.root ?? cachedVisit ?? held ?? await readAndIndex(db, segments, undefined, {
+      const next = selection?.root ?? cachedVisit ?? await readAndIndex(db, segments, undefined, {
         useCache: !force, progressId: selecting ? request.id : undefined, signal: request.signal, initialListing,
         onListing: (initial) => {
           if (!isCurrent()) return;
@@ -206,9 +288,7 @@ export function useLibraryNavigation({
           if (refreshRootAfterSelection && shouldRefreshSelectedRoot(next.cached, segments, selecting, params.rootChanged)
               && !refreshedDirectories.current.has(key)) background = { root: next.listing.rootId, key };
         }
-        // A held result is outdated by definition: it must not count as a fresh visit.
-        if (held) background = { root: next.listing.rootId, key, held: true };
-        else rememberVisit(segments, next);
+        rememberVisit(segments, next);
         forward.current = selecting ? [] : recordDirectoryVisit(previousPath, segments, forward.current);
         if (selecting) {
           lastMedia.current = null;
@@ -224,10 +304,7 @@ export function useLibraryNavigation({
       setPartialAccess(partialAccessFor(next));
       setCachedListing(next.cached);
       setRecoveryPending(next.recoveryPending);
-      await rememberDirectory(db, next.listing, segments).catch((error) => {
-        reportException('index', 'saveDirectory', error);
-        setNotice(text.saveError);
-      });
+      await rememberOpened(next.listing, segments);
     } catch (error) { failed = true; if (selecting) cancelFolderSelectionMeasurement(); reportException('index', 'refresh', error);
       if (!isCurrent()) return;
       if (selecting && !selectionCommitted) setSelectionFailed(true);
@@ -246,46 +323,11 @@ export function useLibraryNavigation({
         setLoading(false);
         if (background) {
           const { root, key, held } = background;
-          void directoryBackgroundRefresh.run({
-            root, activeRoot: activeRootId,
-            current: () => requests.isCurrent(request.id) && !inFlightRef.current && focusPath.current === segments,
-            read: (signal) => held ? readAndIndex(db, segments, root, { useCache: true, signal })
-              : refreshCachedDirectory(db, segments, root, signal),
-            publish: (result) => {
-              if (result.listing.status !== 'complete' || result.listing.rootId !== root || result.listing.partial
-                  || !result.indexed || result.recoveryPending) {
-                setIndexed(false);
-                setPartialAccess(null);
-                setCachedListing(true);
-                setRecoveryPending(result.recoveryPending);
-                return;
-              }
-              refreshedDirectories.current.add(key);
-              rememberVisit(segments, result);
-              // The same content keeps the same object: the list is not touched at all.
-              setListing((current) => sameListing(current, result.listing) ? current : result.listing);
-              setIndexed(true);
-              setPartialAccess(null);
-              setCachedListing(false);
-              setRecoveryPending(false);
-            },
-            failed: (error) => {
-              reportException('index', 'backgroundDirectoryRefresh', error);
-              setIndexed(false);
-              setPartialAccess(null);
-              setCachedListing(true);
-            },
-            unavailable: () => {
-              setIndexed(false);
-              setPartialAccess(null);
-              setCachedListing(true);
-              setNotice(text.folderUnavailable);
-            },
-          });
+          verifyBehind(request.id, segments, { root, key, held });
         }
       }
     }
-  }, [beginDisplayMeasurement, db, rememberVisit, text.folderPartial, text.folderUnavailable, text.saveError, params.rootChanged, clearScrollPositions, queueScrollPosition, inFlightRef, setNotice, requests, visits, forgetReturn]);
+  }, [beginDisplayMeasurement, db, rememberVisit, text.folderPartial, params.rootChanged, clearScrollPositions, queueScrollPosition, inFlightRef, setNotice, requests, visits, forgetReturn, verifyBehind, rememberOpened]);
 
   const cancelOptimization = useCallback(() => {
     cancelFolderSelectionMeasurement();
