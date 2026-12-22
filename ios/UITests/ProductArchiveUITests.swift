@@ -12,17 +12,15 @@ final class ProductArchiveUITests: ProductUITestCase {
         ] {
             tapContextAction("extract", for: filename, in: app)
             tap("library.folder.\(folder)", in: app)
-            waitFor("library.item.\(filename)", in: app)
             if filename.hasSuffix(".zip") { waitFor("library.folder.empty", in: app) }
-            if filename.contains(".part2.") { waitFor("library.item.tidyin-split.part1.rar", in: app) }
             tap("library.folder.nested", in: app)
             waitFor("library.item.fixture.txt", in: app)
-            let parent = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Parent folder", "親フォルダへ")).firstMatch
-            XCTAssertTrue(parent.waitForExistence(timeout: 10))
-            parent.tap()
-            XCTAssertTrue(parent.waitForExistence(timeout: 10))
-            parent.tap()
-            waitFor("library.actions.\(filename)", in: app)
+            tap("library.back", in: app)
+            waitFor("library.folder.nested", in: app)
+            tap("library.back", in: app)
+            waitFor("library.folder.\(folder)", in: app)
+            // The extracted archive is moved to the trash.
+            XCTAssertFalse(element("library.item.\(filename)", in: app).exists)
         }
         tapContextAction("extract", for: "tidyin-incomplete.part1.rar", in: app)
         waitFor("library.notice", in: app)
@@ -53,6 +51,9 @@ final class ProductArchiveUITests: ProductUITestCase {
         app.launch()
         tap("library.folder.tidyin-archives", in: app)
         tapContextAction("extract", for: "tidyin-invalid.zip", in: app)
+        // The status card says only that it failed; opening it gives the reason.
+        waitFor("library.notice", in: app)
+        element("library.notice", in: app).tap()
         let notice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@",
                                                           "The archive could not be read", "圧縮ファイルを読み取れません")).firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 20))

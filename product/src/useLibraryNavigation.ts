@@ -10,6 +10,7 @@ import { createDirectoryRequestLifetime } from './directoryRequestLifetime';
 import { createDirectoryVisitCache, matchesDirectoryVisit, sameListing } from './directoryVisitCache';
 import { createDirectoryDisplayRestoration } from './directoryDisplayRestoration';
 import { reportException } from './diagnostics';
+import { takeLibraryChanged } from './libraryChanged';
 import { sameEntryIdentity } from './fileIdentity.ts';
 import { activeRootId, observeFile, selectRoot, watchDirectoryProgress, type DirectoryListing } from './rootFiles';
 import { directorySwipeTarget, recordDirectoryVisit, sameDirectory, type DirectoryHistory } from './directoryNavigation';
@@ -451,7 +452,12 @@ export function useLibraryNavigation({
       && restorePending.current === restoring;
     const refresh = async () => {
       const visible = listingRef.current;
-      if (!restoring && !openingRef.current && visible.status === 'complete' && !recoveryPendingRef.current
+      const changed = takeLibraryChanged();
+      if (changed) {
+        visits.clear();
+        shownResults.current.clear();
+      }
+      if (!restoring && !changed && !openingRef.current && visible.status === 'complete' && !recoveryPendingRef.current
           && await activeRootId() === visible.rootId) return;
       if (restoring) {
         setLoading(true);
@@ -459,7 +465,7 @@ export function useLibraryNavigation({
       }
       const { path: target, next } = restoring
         ? await restoreDirectory(db, await activeRootId(), (segments, root) => readAndIndex(db, segments, root, { useCache: true, signal: controller.signal }))
-        : { path: opened, next: await readAndIndex(db, opened, undefined, { useCache: true, indexOnly: true, signal: controller.signal }) };
+        : { path: opened, next: await readAndIndex(db, opened, undefined, { useCache: true, indexOnly: !changed, signal: controller.signal }) };
       if (!current()) return;
       rememberVisit(target, next);
       if (restoring) {
@@ -486,7 +492,7 @@ export function useLibraryNavigation({
       setLoading(false);
     });
     return () => { active = false; controller.abort(); };
-  }, [db, params.rootChanged, params.openFolder, rememberVisit, restoreAttempt, inFlightRef, settleOpening]));
+  }, [db, params.rootChanged, params.openFolder, rememberVisit, restoreAttempt, inFlightRef, settleOpening, visits]));
 
   const resetNavigationHistory = useCallback(() => {
     directoryBackgroundRefresh.cancel();
