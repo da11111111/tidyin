@@ -294,7 +294,8 @@ export function useLibraryNavigation({
       const next = selection?.root ?? cachedVisit ?? await readAndIndex(db, segments, undefined, {
         useCache: !force, progressId: selecting ? request.id : undefined, signal: request.signal, initialListing,
         onListing: (initial) => {
-          if (!isCurrent()) return;
+          // A refresh keeps the list that is there until the whole answer has arrived.
+          if (!isCurrent() || (force && sameDirectory(segments, previousPath))) return;
           if (!selecting) restoration.queueOnce();
           focusPath.current = segments;
           setPath(segments);

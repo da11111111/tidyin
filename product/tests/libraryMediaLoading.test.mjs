@@ -15,8 +15,8 @@ test('opening media does not replace the library with its loading view', () => {
     assert.ok(handler.includes('openMedia') || handler.includes('openLibraryMedia'));
     assert.doesNotMatch(handler, /setLoading\(/);
   }
-  assert.match(screen, /refreshing=\{loading\}/);
-  assert.match(screen, /onRefresh=\{\(\) => \{ void load\(path, false, true\); \}\}/);
+  assert.match(screen, /refreshing=\{pulled\}/);
+  assert.match(screen, /load\(path, false, true\)\.finally/);
 });
 
 test('photo and video cover actions remain visible independently of index readiness', () => {

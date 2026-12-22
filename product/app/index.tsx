@@ -9,7 +9,7 @@ import { takePartialSelection } from '../src/selectionListing';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
-import { FlatList as GestureFlatList, GestureDetector } from 'react-native-gesture-handler';
+import { FlatList as GestureFlatList, GestureDetector, RefreshControl } from 'react-native-gesture-handler';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { Alert, ActivityIndicator, Button, Pressable, Text, TextInput, useWindowDimensions, View, type HostInstance } from 'react-native';
@@ -246,6 +246,7 @@ export default function Library() {
             }} />;
 
   const [addOpen, setAddOpen] = useState(false);
+  const [pulled, setPulled] = useState(false);
   const [screenMotion, setScreenMotion] = useState<ScreenMotion | null>(null);
   const [swipedFrom, setSwipedFrom] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
@@ -399,7 +400,8 @@ export default function Library() {
             onScrollToIndexFailed={onScrollToIndexFailed}
             initialNumToRender={8} maxToRenderPerBatch={8} windowSize={5}
             viewabilityConfig={viewabilityConfig} onViewableItemsChanged={onViewableItemsChanged}
-            refreshing={loading} onRefresh={() => { void load(path, false, true); }}
+            refreshControl={<RefreshControl refreshing={pulled} tintColor={colors.text}
+              onRefresh={() => { setPulled(true); void load(path, false, true).finally(() => setPulled(false)); }} />}
             scrollEventThrottle={16} onScrollBeginDrag={onListScrollBeginDrag} onScrollEndDrag={(event) => { settleScrollPosition(path, event); onListScrollEndDrag(); }}
             onMomentumScrollBegin={onListMomentumScrollBegin} onMomentumScrollEnd={(event) => { settleScrollPosition(path, event); onListMomentumScrollEnd(); }} onScroll={(event) => onListScroll(path, event)}
             keyExtractor={(item) => 'parentPath' in item ? [...item.parentPath, item.name].join('/') : item.name}
