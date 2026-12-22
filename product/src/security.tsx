@@ -1,6 +1,7 @@
 import { createContext, type ElementRef, type PropsWithChildren, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Button, Image, KeyboardAvoidingView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Button, Image, KeyboardAvoidingView, Pressable, Text, TextInput, View } from 'react-native';
 import { useTheme } from 'expo-router/react-navigation';
+import { SymbolView } from 'expo-symbols';
 
 import { reportException } from './diagnostics';
 import { useLabels } from './labels';
@@ -91,12 +92,13 @@ export function securityMessage(result: SecurityResult, text: ReturnType<typeof 
 
 function LockScreen() {
   const { state, run, busy } = useSecurity();
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
   const text = useLabels();
   const [notice, setNotice] = useState('');
   const [passcode, setPasscode] = useState('');
   const input = useRef<ElementRef<typeof TextInput>>(null);
   const biometric = state.biometric && state.biometricAvailable && !state.recoveryRequired;
+  const faceId = biometric && !passcode;
 
   async function unlockBiometric() {
     const result = await run((native) => native.unlockBiometric(text.biometricReason));
@@ -135,19 +137,23 @@ function LockScreen() {
 
   return <KeyboardAvoidingView behavior="padding"
     style={{ flex: 1, justifyContent: 'center', padding: 28, gap: 18, backgroundColor: colors.background }}>
-    <Image accessible={false} source={require('../assets/icon.png')}
-      style={{ width: 84, height: 84, borderRadius: 19, alignSelf: 'center', marginBottom: 12 }} />
+    <Image accessible={false}
+      source={dark ? require('../assets/lock-mark-dark.png') : require('../assets/lock-mark-light.png')}
+      style={{ width: 132, height: 132, alignSelf: 'center' }} />
     {state.recoveryRequired ? <Button title={text.recoverLock} disabled={busy} onPress={() => {
       void run((native) => native.recoverSecurity(text.recoverReason)).then((result) => setNotice(securityMessage(result, text)));
-    }} /> : <>
+    }} /> : <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 12, backgroundColor: colors.card }}>
       <TextInput ref={input} value={passcode} onChangeText={setPasscode} secureTextEntry autoFocus={!biometric}
         autoCapitalize="none" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => { void unlockPasscode(); }}
         accessibilityLabel={text.pin} placeholder={text.pin} placeholderTextColor="#8E8E93" testID="lock.passcode"
-        style={{ minHeight: 48, borderRadius: 12, paddingHorizontal: 16, fontSize: 17, textAlign: 'center',
-          backgroundColor: colors.card, color: colors.text }} />
-      <Button title={text.unlock} disabled={busy || !passcode} onPress={() => { void unlockPasscode(); }} />
-    </>}
-    {biometric && <Button title={text.biometric} disabled={busy} onPress={() => { void unlockBiometric(); }} />}
+        style={{ flex: 1, minHeight: 50, paddingLeft: 16, fontSize: 17, color: colors.text }} />
+      <Pressable accessibilityRole="button" accessibilityLabel={faceId ? text.biometric : text.unlock}
+        testID="lock.submit" disabled={busy || (!faceId && !passcode)}
+        onPress={() => { void (faceId ? unlockBiometric() : unlockPasscode()); }}
+        style={{ width: 50, height: 50, alignItems: 'center', justifyContent: 'center', opacity: faceId || passcode ? 1 : 0.3 }}>
+        <SymbolView name={faceId ? 'faceid' : 'arrow.right.circle.fill'} size={28} tintColor={colors.text} />
+      </Pressable>
+    </View>}
     {!!notice && <Text accessibilityRole="alert" style={{ color: colors.text, textAlign: 'center' }}>{notice}</Text>}
   </KeyboardAvoidingView>;
 }

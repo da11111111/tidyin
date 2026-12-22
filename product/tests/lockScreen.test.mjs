@@ -18,15 +18,18 @@ test('face authentication starts once each time the app comes to the front', () 
   assert.equal(asked, 2);
 });
 
-test('the lock screen shows the app icon and the field, without a title', async () => {
+test('the lock screen shows the bare folder mark and a field with its button inside', async () => {
   const source = await readFile(new URL('../src/security.tsx', import.meta.url), 'utf8');
   const screen = source.slice(source.indexOf('function LockScreen()'));
-  assert.match(screen, /require\('\.\.\/assets\/icon\.png'\)/);
+  assert.match(screen, /dark \? require\('\.\.\/assets\/lock-mark-dark\.png'\) : require\('\.\.\/assets\/lock-mark-light\.png'\)/);
   assert.match(screen, /<TextInput[\s\S]*secureTextEntry/);
   assert.match(screen, /onSubmitEditing/);
   assert.match(screen, /autoFocus=\{!biometric\}/);
   assert.match(screen, /autoBiometric\(/);
-  assert.doesNotMatch(screen, /text\.security\}|lock\.fill|usePasscodePrompt/);
+  // Empty field: Face ID. Typed: the arrow that sends it.
+  assert.match(screen, /const faceId = biometric && !passcode;/);
+  assert.match(screen, /name=\{faceId \? 'faceid' : 'arrow\.right\.circle\.fill'\}/);
+  assert.doesNotMatch(screen, /title=\{text\.(unlock|biometric)\}|text\.security\}|lock\.fill|usePasscodePrompt/);
 });
 
 test('the system name is used on the iPhone and a neutral word elsewhere', async () => {
