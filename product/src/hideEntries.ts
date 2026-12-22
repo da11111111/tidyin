@@ -4,5 +4,6 @@ export function withoutEntries<T extends { status: string; entries?: readonly { 
 ): T {
   if (listing.status !== 'complete' || !listing.entries) return listing;
   const gone = new Set(paths);
-  return { ...listing, entries: listing.entries.filter(({ name }) => !gone.has([...folder, name].join('/'))) };
+  const entries = listing.entries.filter(({ name }) => !gone.has([...folder, name].join('/')));
+  return entries.length === listing.entries.length ? listing : { ...listing, entries };
 }

@@ -28,3 +28,7 @@ test('moving hides the entries at once and brings them back if nothing moved', a
   assert.match(action, /const leaving = nextName === undefined;/);
   assert.match(action, /finally \{\s+if \(leaving && !moved\) setListing\(before\);/);
 });
+
+test('the same list is kept when nothing in it leaves, so a search is not started again', () => {
+  assert.equal(withoutEntries(listing, [], ['sub/a']), listing);
+});
