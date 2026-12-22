@@ -11,10 +11,11 @@ import type { FolderMatch } from './searchFolders';
 
 type Row = { path: readonly string[]; label: string; location?: string };
 
-/** Picks the destination of a move. It always opens at the top of the selected
- * folder and leaves the library behind it as it was. */
-export function MoveSheet({ items, text, read, search, createFolder, onCancel, onMove }: {
+/** Picks the destination of a move. It opens one folder above the one on screen
+ * and leaves the library behind it as it was. */
+export function MoveSheet({ items, start, text, read, search, createFolder, onCancel, onMove }: {
   items: readonly MoveSelection[];
+  start: readonly string[];
   text: ReturnType<typeof useLabels>;
   read: (path: readonly string[]) => Promise<DirectoryListing>;
   /** Folders anywhere below a place, from the saved index. */
@@ -24,7 +25,7 @@ export function MoveSheet({ items, text, read, search, createFolder, onCancel, o
   onMove: (path: readonly string[]) => void;
 }) {
   const { colors } = useTheme();
-  const [path, setPath] = useState<readonly string[]>([]);
+  const [path, setPath] = useState<readonly string[]>(start);
   const [shown, setShown] = useState<{ key: string; listing: DirectoryListing } | null>(null);
   const [version, setVersion] = useState(0);
   const [query, setQuery] = useState('');
@@ -55,7 +56,7 @@ export function MoveSheet({ items, text, read, search, createFolder, onCancel, o
     if (!term) return;
     let current = true;
     const timer = setTimeout(() => {
-      void search(path, term).catch((error): FolderMatch[] => {
+      void search([], term).catch((error): FolderMatch[] => {
         reportException('moveSheet', 'search', error);
         return [];
       }).then((matches) => { if (current) setFound({ key: searchKey, matches }); });

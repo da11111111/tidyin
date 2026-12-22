@@ -26,6 +26,6 @@ test('every indexed folder below the place is found, whatever lists are saved', 
 
 test('the move sheet searches the index', async () => {
   const sheet = await readFile(new URL('../src/MoveSheet.tsx', import.meta.url), 'utf8');
-  assert.match(sheet, /search\(path, term\)/);
+  assert.match(sheet, /search\(\[\], term\)/);
   assert.doesNotMatch(sheet, /searchLibrary\(/);
 });
