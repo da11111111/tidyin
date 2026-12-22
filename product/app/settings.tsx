@@ -1,4 +1,3 @@
-import { cacheQualities } from '../src/storageSettings';
 import { useStorage } from '../src/storage';
 import { reportException } from '../src/diagnostics.ts';
 import { beginFolderSelectionMeasurement, cancelFolderSelectionMeasurement } from '../src/folderSelectionPerformance';
@@ -6,7 +5,9 @@ import { handoffPartialSelection } from '../src/selectionListing';
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
-import { ActionSheetIOS, Alert, ScrollView, StyleSheet, Text } from 'react-native';
+import { ActionSheetIOS, Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Constants from 'expo-constants';
+import { appLinks } from '../src/appInfo';
 
 import { useAppearance } from '../src/appearance';
 import { themePreferences } from '../src/database';
@@ -30,6 +31,7 @@ export default function Screen() {
   const { preference, pending, failed, update } = useAppearance();
   const db = useSQLiteContext();
   const router = useRouter();
+  const [folderName, setFolderName] = useState('');
   const [logError, setLogError] = useState(false);
   const [logEmpty, setLogEmpty] = useState(false);
   const [logSent, setLogSent] = useState<'sent' | 'partial' | null>(null);
@@ -39,6 +41,15 @@ export default function Screen() {
   const [optimizationCancellable, setOptimizationCancellable] = useState(false);
   const selectingFolder = useRef(false);
   const folderRequest = useRef<AbortController | null>(null);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void (async () => {
+      const root = await activeRootId();
+      const row = root ? await db.getFirstAsync<{ label: string }>('SELECT label FROM roots WHERE id = ?;', root) : null;
+      if (active) setFolderName(row?.label ?? '');
+    })().catch((error) => { reportException('settings', 'folderName', error); });
+    return () => { active = false; };
+  }, [db]));
   useFocusEffect(useCallback(() => () => {
     folderRequest.current?.abort();
     folderRequest.current = null;
@@ -73,6 +84,10 @@ export default function Screen() {
       const choice = choices[index];
       if (choice !== undefined && choice !== current) void select(choice);
     });
+  }
+  function openLink(title: string, address: string) {
+    if (!address) { Alert.alert(title, text.comingSoon); return; }
+    void Linking.openURL(address).catch((error) => { reportException('settings', 'openLink', error); });
   }
   const languageLabel = (choice: typeof languages[number]) => choice === 'ja' ? text.japanese : text.english;
 
@@ -142,44 +157,35 @@ export default function Screen() {
     >
       <FolderOptimizationModal progress={optimization} title={text.optimizingFolder} checking={text.checkingFolder}
         cancelLabel={text.cancel} onCancel={optimizationCancellable ? cancelOptimization : undefined} />
-      <Text accessibilityRole="header" testID="screen.settings" style={[ui.heading, { color: colors.text }]}>
-        {text.settings}
-      </Text>
+      <View style={ui.screenTitle}>
+        <Text accessibilityRole="header" testID="screen.settings" style={[ui.heading, { color: colors.text }]}>{text.settings}</Text>
+      </View>
+      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.managedFolder}</Text>
       <SettingsGroup>
-        <SettingsRow symbol="paintbrush" title={text.appearance} detail={text[preference]} testID="settings.appearance"
-          onPress={() => { if (!pending) choose(themePreferences, preference, (choice) => text[choice], update); }} />
+        <SettingsRow symbol="folder" title={folderName || text.chooseFolder} testID="settings.folder"
+          onPress={() => { void chooseFolder(); }} />
+      </SettingsGroup>
+      {folderError && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.folderUnavailable}</Text>}
+      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.general}</Text>
+      <SettingsGroup>
         <SettingsRow symbol="globe" title={text.language} detail={languageLabel(language)} testID="settings.language"
           onPress={() => { if (!languagePending) choose(languages, language, languageLabel, updateLanguage); }} />
-      </SettingsGroup>
-      {failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
-      {languageFailed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
-      <SettingsGroup>
-        <SettingsRow symbol="folder" title={text.chooseFolder} onPress={() => { void chooseFolder(); }} />
-        <SettingsRow symbol="lock" title={text.security} testID="settings.security" onPress={() => router.push('/security')} />
+        <SettingsRow symbol="paintbrush" title={text.appearance} detail={text[preference]} testID="settings.appearance"
+          onPress={() => { if (!pending) choose(themePreferences, preference, (choice) => text[choice], update); }} />
         <SettingsRow symbol="play.rectangle" title={text.playbackSettings} testID="settings.playback" onPress={() => router.push('/playback')} />
-        <SettingsRow symbol="trash" title={text.trash} testID="settings.trash" onPress={() => router.push('/trash')} />
-        <SettingsRow symbol="trash.slash" title={text.clearCache} onPress={() => {
+        <SettingsRow image={require('../assets/broom.png')} title={text.clearCache} testID="settings.clear-cache" onPress={() => {
           if (!storage.ready || storage.pending) return;
           Alert.alert(text.clearCache, text.confirmClearCache, [
             { text: text.cancel, style: 'cancel' },
             { text: text.clearCache, style: 'destructive', onPress: () => { void storage.clear(); } },
           ]);
         }} />
-        <SettingsRow symbol="photo" title={text.cacheQuality}
-          detail={[text.qualityLow, text.qualityBalanced, text.qualityHigh][cacheQualities.indexOf(storage.preference.quality)]}
-          onPress={() => {
-            if (!storage.ready || storage.pending) return;
-            ActionSheetIOS.showActionSheetWithOptions({
-              options: [text.qualityLow, text.qualityBalanced, text.qualityHigh, text.cancel], cancelButtonIndex: 3,
-            }, (index) => {
-              const quality = cacheQualities[index];
-              if (quality) void storage.update({ ...storage.preference, quality });
-            });
-          }} />
-        <SettingsRow symbol="doc" title={text.largeFiles} onPress={() => router.push('/large-files')} />
+        <SettingsRow symbol="lock" title={text.security} testID="settings.security" onPress={() => router.push('/security')} />
+        <SettingsRow symbol="trash" title={text.trash} testID="settings.trash" onPress={() => router.push('/trash')} />
       </SettingsGroup>
+      {failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
+      {languageFailed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
       {storage.failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.storageError}</Text>}
-      {folderError && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.folderUnavailable}</Text>}
       <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.removeAds}</Text>
       <Text style={{ color: colors.text }}>{language === 'ja'
         ? '1日1回広告が表示されます　ごめんねorz'
@@ -195,54 +201,68 @@ export default function Screen() {
         {monetization.state.canReport && <SettingsRow symbol="exclamationmark.bubble" title={text.reportAd} onPress={reportAd} />}
       </SettingsGroup>
       {!!purchaseNotice && <Text accessibilityRole="alert" style={{ color: colors.text }}>{purchaseNotice}</Text>}
-      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.log}</Text>
-        <Button title={text.exportLog} disabled={logBusy} onPress={() => {
-          setLogError(false); setLogEmpty(false); setLogSent(null); setLogBusy(true);
-          void sendDevelopmentDiagnostics().then(async (sent) => {
-            if (sent === 'sent' || sent === 'partial') { setLogSent(sent); return; }
-            if (sent === 'failed') { setLogError(true); return; }
-            if (sent === 'empty') { setLogEmpty(true); return; }
-            const status = await exportDiagnostics();
-          if (status === 'failed') setLogError(true);
-          if (status === 'empty') setLogEmpty(true);
-          }).catch((error) => { reportException('settings', 'exportLog', error); setLogError(true); })
-            .finally(() => setLogBusy(false));
-      }} />
-        {__DEV__ && <Button title={language === 'ja' ? 'ログファイルを共有' : 'Share log file'} disabled={logBusy} onPress={() => {
-          setLogError(false); setLogEmpty(false); setLogSent(null); setLogBusy(true);
-          void exportDiagnostics().then((status) => {
+      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.appInfo}</Text>
+      <SettingsGroup>
+        <Text testID="settings.version" style={{ padding: 14, color: colors.text }}>
+          {text.version} {Constants.expoConfig?.version ?? ''}
+        </Text>
+        <SettingsRow symbol="hand.raised" title={text.privacyPolicy} testID="settings.privacy"
+          onPress={() => openLink(text.privacyPolicy, appLinks.privacy)} />
+        <SettingsRow symbol="doc.text" title={text.termsOfUse} testID="settings.terms"
+          onPress={() => openLink(text.termsOfUse, appLinks.terms)} />
+        <SettingsRow symbol="envelope" title={text.contactUs} testID="settings.contact"
+          onPress={() => router.push('/contact')} />
+      </SettingsGroup>
+      {__DEV__ && <>
+        <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.log}</Text>
+          <Button title={text.exportLog} disabled={logBusy} onPress={() => {
+            setLogError(false); setLogEmpty(false); setLogSent(null); setLogBusy(true);
+            void sendDevelopmentDiagnostics().then(async (sent) => {
+              if (sent === 'sent' || sent === 'partial') { setLogSent(sent); return; }
+              if (sent === 'failed') { setLogError(true); return; }
+              if (sent === 'empty') { setLogEmpty(true); return; }
+              const status = await exportDiagnostics();
             if (status === 'failed') setLogError(true);
             if (status === 'empty') setLogEmpty(true);
-          }).catch((error) => { reportException('settings', 'shareLog', error); setLogError(true); })
-            .finally(() => setLogBusy(false));
-        }} />}
-        <Button title={text.clearLog} disabled={logBusy} onPress={() => Alert.alert(text.clearLog, text.confirmClearLog, [
-        { text: text.cancel, style: 'cancel' },
-        { text: text.clearLog, style: 'destructive', onPress: () => {
-            setLogError(false); setLogEmpty(false); setLogSent(null);
-          void clearDiagnostics().then((ok) => { if (!ok) setLogError(true); })
-            .catch((error) => { reportException('settings', 'clearLog', error); setLogError(true); });
-        } },
-      ])} />
-      {logError && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.logError}</Text>}
-      {logEmpty && <Text style={{ color: colors.text }}>{text.logEmpty}</Text>}
-        {logSent && <Text accessibilityRole="alert" style={{ color: colors.text }}>{language === 'ja'
-          ? (logSent === 'sent' ? '開発サーバーにログを送信しました。' : '開発サーバーに今回のJavaScriptログを送信しました。')
-          : (logSent === 'sent' ? 'Logs sent to the development server.' : 'JavaScript logs from this session sent to the development server.')}</Text>}
-      <Button title={text.checkBackup} disabled={checkingBackup} onPress={() => {
-        setCheckingBackup(true); setBackupResult(undefined);
-        void checkBackup(db).then(setBackupResult)
-          .catch((error) => { reportException('backup', 'check', error); setBackupResult('failed'); })
-          .finally(() => setCheckingBackup(false));
-      }} />
-      {backupResult && <Text accessibilityRole="alert" style={{ color: colors.text }}>
-        {backupResult === 'passed' ? text.backupPassed : backupResult === 'policyUnknown' ? text.backupPolicyUnknown
-          : backupResult === 'policyExcluded' ? text.backupExcluded : text.backupFailed}
-      </Text>}
+            }).catch((error) => { reportException('settings', 'exportLog', error); setLogError(true); })
+              .finally(() => setLogBusy(false));
+        }} />
+          {__DEV__ && <Button title={language === 'ja' ? 'ログファイルを共有' : 'Share log file'} disabled={logBusy} onPress={() => {
+            setLogError(false); setLogEmpty(false); setLogSent(null); setLogBusy(true);
+            void exportDiagnostics().then((status) => {
+              if (status === 'failed') setLogError(true);
+              if (status === 'empty') setLogEmpty(true);
+            }).catch((error) => { reportException('settings', 'shareLog', error); setLogError(true); })
+              .finally(() => setLogBusy(false));
+          }} />}
+          <Button title={text.clearLog} disabled={logBusy} onPress={() => Alert.alert(text.clearLog, text.confirmClearLog, [
+          { text: text.cancel, style: 'cancel' },
+          { text: text.clearLog, style: 'destructive', onPress: () => {
+              setLogError(false); setLogEmpty(false); setLogSent(null);
+            void clearDiagnostics().then((ok) => { if (!ok) setLogError(true); })
+              .catch((error) => { reportException('settings', 'clearLog', error); setLogError(true); });
+          } },
+        ])} />
+        {logError && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.logError}</Text>}
+        {logEmpty && <Text style={{ color: colors.text }}>{text.logEmpty}</Text>}
+          {logSent && <Text accessibilityRole="alert" style={{ color: colors.text }}>{language === 'ja'
+            ? (logSent === 'sent' ? '開発サーバーにログを送信しました。' : '開発サーバーに今回のJavaScriptログを送信しました。')
+            : (logSent === 'sent' ? 'Logs sent to the development server.' : 'JavaScript logs from this session sent to the development server.')}</Text>}
+        <Button title={text.checkBackup} disabled={checkingBackup} onPress={() => {
+          setCheckingBackup(true); setBackupResult(undefined);
+          void checkBackup(db).then(setBackupResult)
+            .catch((error) => { reportException('backup', 'check', error); setBackupResult('failed'); })
+            .finally(() => setCheckingBackup(false));
+        }} />
+        {backupResult && <Text accessibilityRole="alert" style={{ color: colors.text }}>
+          {backupResult === 'passed' ? text.backupPassed : backupResult === 'policyUnknown' ? text.backupPolicyUnknown
+            : backupResult === 'policyExcluded' ? text.backupExcluded : text.backupFailed}
+        </Text>}
+      </>}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 24, gap: 12 },
+  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 12 },
 });

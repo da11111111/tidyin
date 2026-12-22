@@ -12,6 +12,7 @@ export function listVisible<T extends ScannedEntry>(
   order: ListingOrder,
   filter: FileKind | 'all',
 ): T[] {
+  const size = (item: T) => item.kind === 'folder' ? item.folderSizeBytes : item.sizeBytes;
   return filterVisible(entries, query, filter).sort((a, b) => {
       if (order.foldersFirst) {
         const folders = Number(b.kind === 'folder') - Number(a.kind === 'folder');
@@ -21,8 +22,8 @@ export function listVisible<T extends ScannedEntry>(
         || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
       const direction = order.descending ? -1 : 1;
       if (order.field === 'name') return direction * nameOrder;
-      const left = a[order.field];
-      const right = b[order.field];
+      const left = order.field === 'sizeBytes' ? size(a) : a[order.field];
+      const right = order.field === 'sizeBytes' ? size(b) : b[order.field];
       if (left == null || right == null) {
         return Number(left == null) - Number(right == null) || nameOrder;
       }

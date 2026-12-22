@@ -10,7 +10,7 @@ export type PopoverAnchor = { x: number; y: number; width: number; height: numbe
 
 export function AnchoredPopover({ anchor, title, dismissLabel, closeTestID, onClose, maxWidth = 340,
   estimatedHeight, children }: PropsWithChildren<{
-    anchor: PopoverAnchor; title: string; dismissLabel: string; closeTestID: string; onClose: () => void;
+    anchor: PopoverAnchor; title?: string; dismissLabel: string; closeTestID: string; onClose: () => void;
     maxWidth?: number; estimatedHeight: number;
   }>) {
   const { colors } = useTheme();
@@ -27,12 +27,12 @@ export function AnchoredPopover({ anchor, title, dismissLabel, closeTestID, onCl
         style={[styles.card, { width, left, top, maxHeight: screenHeight - insets.top - insets.bottom - 16,
           backgroundColor: colors.card, borderColor: colors.border }]}>
         <ScrollView bounces={false}>
-          <View style={styles.header}>
+          {title && <View style={styles.header}>
             <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{title}</Text>
             <Pressable testID={closeTestID} accessibilityRole="button" accessibilityLabel={dismissLabel} onPress={onClose} style={styles.close}>
               <SymbolView name="xmark" size={16} tintColor={colors.text} />
             </Pressable>
-          </View>
+          </View>}
           {children}
         </ScrollView>
       </View>

@@ -39,6 +39,7 @@ export type LibraryEntryPresentationContext = {
   text: ReturnType<typeof useLabels>;
   thumbnailDisplayed: () => void;
   measurementVersion: number;
+  closeSearch: () => void;
   load: (path: readonly string[], selecting?: boolean) => Promise<void>;
 };
 export type LibraryEntryContext = LibraryEntryPresentationContext & LibraryEntryActionsContext;
@@ -127,6 +128,9 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
         runPressAction(() => {
           if (mediaKind && !moving) playMedia();
           else if (folder || 'parentPath' in item) void load(folder ? [...parent, item.name] : parent);
+          else return;
+          // Opening something from the search results ends the search.
+          ctx.closeSearch();
         });
       }}>
       {content}

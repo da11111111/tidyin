@@ -1,7 +1,7 @@
 import { useTheme } from 'expo-router/react-navigation';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import type { PropsWithChildren } from 'react';
-import { Pressable, StyleSheet, Text, View, type AccessibilityRole, type ColorValue, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type AccessibilityRole, type ColorValue, type ViewStyle, Image, type ImageSourcePropType } from 'react-native';
 
 type ActionProps = {
   title: string;
@@ -24,9 +24,9 @@ export function ActionButton({ title, onPress, disabled, color, testID, accessib
   </Pressable>;
 }
 
-export function IconButton({ symbol, label, onPress, testID, selected, disabled, style, role = 'button' }: {
+export function IconButton({ symbol, label, onPress, testID, selected, disabled, style, tint, role = 'button' }: {
   symbol: SFSymbol; label: string; onPress: () => void; testID?: string; selected?: boolean;
-  disabled?: boolean; style?: ViewStyle; role?: AccessibilityRole;
+  disabled?: boolean; style?: ViewStyle; tint?: string; role?: AccessibilityRole;
 }) {
   const { colors } = useTheme();
   return <Pressable accessibilityRole={role} accessibilityLabel={label}
@@ -34,7 +34,7 @@ export function IconButton({ symbol, label, onPress, testID, selected, disabled,
     testID={testID} onPress={onPress}
     style={({ pressed }) => [styles.icon, { backgroundColor: colors.card, borderColor: selected ? colors.primary : colors.border,
       opacity: disabled ? 0.45 : pressed ? 0.65 : 1 }, style]}>
-    <SymbolView name={symbol} size={21} tintColor={selected ? colors.primary : colors.text} />
+    <SymbolView name={symbol} size={21} tintColor={tint ?? (selected ? colors.primary : colors.text)} />
   </Pressable>;
 }
 
@@ -43,15 +43,17 @@ export function SettingsGroup({ children }: PropsWithChildren) {
   return <View style={[styles.group, { backgroundColor: colors.card }]}>{children}</View>;
 }
 
-export function SettingsRow({ symbol, title, detail, onPress, testID }: {
-  symbol: SFSymbol; title: string; detail?: string; onPress: () => void; testID?: string;
+/** `image` is a tintable outline used where no system symbol fits. */
+export function SettingsRow({ symbol, image, title, detail, onPress, testID }: {
+  symbol?: SFSymbol; image?: ImageSourcePropType; title: string; detail?: string; onPress: () => void; testID?: string;
 }) {
   const { colors } = useTheme();
   return <Pressable accessibilityRole="button" accessibilityLabel={title} testID={testID} onPress={onPress}
     accessibilityValue={detail ? { text: detail } : undefined}
     style={({ pressed }) => [styles.setting, { borderBottomColor: colors.border, opacity: pressed ? 0.65 : 1 }]}>
-    <SymbolView name={symbol} size={21} tintColor={colors.text} />
-    <Text style={[styles.settingTitle, { color: colors.text }]}>{title}</Text>
+    {image ? <Image source={image} style={{ width: 22, height: 22, tintColor: colors.text }} />
+      : symbol && <SymbolView name={symbol} size={21} tintColor={colors.text} />}
+    <Text numberOfLines={1} style={[styles.settingTitle, { color: colors.text }]}>{title}</Text>
     {detail && <Text numberOfLines={1} style={{ color: colors.text }}>{detail}</Text>}
     <SymbolView name="chevron.right" size={13} tintColor={colors.text} />
   </Pressable>;
@@ -60,6 +62,8 @@ export function SettingsRow({ symbol, title, detail, onPress, testID }: {
 export const ui = StyleSheet.create({
   page: { flex: 1, padding: 16, gap: 12 },
   heading: { fontSize: 18, fontWeight: '600' },
+  // Tab screens put their title at the same place.
+  screenTitle: { minHeight: 44, justifyContent: 'center' },
   muted: { fontSize: 13 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   surface: { borderRadius: 14, padding: 12 },

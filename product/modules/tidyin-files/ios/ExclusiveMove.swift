@@ -145,9 +145,7 @@ enum ExclusiveMove {
                 guard case .absent = observe(directory: to, name: destination.name) else {
                     throw ExclusiveMoveError.unavailable
                 }
-                guard renameatx_np(from, source.name, to, destination.name, UInt32(RENAME_EXCL)) == 0 else {
-                    throw fileSystemError()
-                }
+                try renameExclusive(from, source.name, to, destination.name)
                 coordinator.item(at: coordinatedSource, didMoveTo: coordinatedDestination)
                 moved = true
             } catch {
@@ -157,5 +155,41 @@ enum ExclusiveMove {
         if let moveError { throw moveError }
         if let coordinationError { throw coordinationError }
         guard moved else { throw ExclusiveMoveError.unavailable }
+    }
+
+    // The log tells which step a share refused.
+    private static func claimFailure(_ stage: String) -> POSIXError {
+        let failure = fileSystemError()
+        tidyinDiagnostic("moveExclusive", stage, failure)
+        return failure
+    }
+
+    private static func renameExclusive(_ from: Int32, _ name: String,
+                                        _ to: Int32, _ newName: String) throws {
+        if renameatx_np(from, name, to, newName, UInt32(RENAME_EXCL)) == 0 { return }
+        guard errno == ENOTSUP else { throw fileSystemError() }
+        // SMB has no exclusive rename. Claim the new name first, which fails when
+        // it is already taken, then rename over the empty item made here.
+        var info = stat()
+        guard fstatat(from, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw fileSystemError() }
+        let isFolder = (info.st_mode & S_IFMT) == S_IFDIR
+        if isFolder {
+            guard mkdirat(to, newName, mode_t(0o700)) == 0 else { throw claimFailure("claimFolder") }
+        } else {
+            let claim = openat(to, newName, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
+            guard claim >= 0 else { throw claimFailure("claimFile") }
+            close(claim)
+        }
+        guard renameat(from, name, to, newName) == 0 else {
+            let failure = claimFailure("replaceClaim")
+            // Remove the claim only while it is still empty.
+            var left = stat()
+            if isFolder {
+                _ = unlinkat(to, newName, AT_REMOVEDIR)
+            } else if fstatat(to, newName, &left, AT_SYMLINK_NOFOLLOW) == 0, left.st_size == 0 {
+                _ = unlinkat(to, newName, 0)
+            }
+            throw failure
+        }
     }
 }

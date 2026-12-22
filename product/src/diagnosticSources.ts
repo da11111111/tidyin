@@ -2,6 +2,12 @@
 const knownSources = new Set(`
 app/_layout
 app/large-files
+app/contact
+src/useNotices
+src/statusSummary
+src/StatusCard
+src/appInfo
+src/contactForm
 app/favorites
 app/history
 app/index

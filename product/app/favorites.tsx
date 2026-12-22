@@ -3,11 +3,10 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
-import { SymbolView } from 'expo-symbols';
-import { ActionSheetIOS, Button, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActionSheetIOS, Button, FlatList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useLabels } from '../src/labels';
-import { LibraryPreview } from '../src/LibraryPreview';
+import { MediaCard, useGridColumns } from '../src/MediaGrid';
 import { getFavorites, setFavorite, type MediaRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
 import { activeRootId } from '../src/rootFiles';
@@ -26,6 +25,7 @@ export default function Favorites() {
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const grid = useGridColumns(db, text, () => setError(true));
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -109,28 +109,20 @@ export default function Favorites() {
 
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
-      <Text accessibilityRole="header" testID="screen.favorites" style={[ui.heading, { color: colors.text }]}>
-        {text.favorites}
-      </Text>
+      <View style={[ui.screenTitle, styles.titleRow]}>
+        <Text accessibilityRole="header" testID="screen.favorites" style={[ui.heading, styles.title, { color: colors.text }]}>
+          {text.favorites}
+        </Text>
+        {grid.control}
+      </View>
       {error && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.readError}</Text>}
-      <FlatList
-        data={rows} numColumns={3}
+      <FlatList style={styles.grid} key={grid.columns} numColumns={grid.columns}
+        data={rows}
         keyExtractor={({ id }) => id}
-        renderItem={({ item }) => (
-          <View style={{ width: (width - 32) / 3, padding: 4, position: 'relative' }}>
-            <Pressable accessibilityRole="button" accessibilityLabel={item.display_name || item.name} disabled={loading}
-              onPress={() => open(item)} onLongPress={() => actions(item)}>
-              <LibraryPreview rootId={root!} address={item.relative_path}
-                item={{ name: item.name, kind: item.kind, stableIdentity: item.provider_id }}
-                ratio={1.48} photoLabel={text.photo} videoLabel={text.video} />
-              <Text numberOfLines={1} style={{ color: colors.text, paddingVertical: 6, paddingRight: 26 }}>{item.display_name || item.name}</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={text.itemActions} onPress={() => actions(item)}
-              style={[styles.more, { backgroundColor: colors.background }]}>
-              <SymbolView name="ellipsis" size={16} tintColor={colors.text} />
-            </Pressable>
-          </View>
-        )}
+        renderItem={({ item }) => <MediaCard rootId={root!} address={item.relative_path}
+          item={{ name: item.name, kind: item.kind, stableIdentity: item.provider_id, displayName: item.display_name }}
+          columns={grid.columns} width={width} text={text} disabled={loading}
+          onPress={() => open(item)} onActions={() => actions(item)} />}
         ListEmptyComponent={error ? undefined : <Text style={{ color: colors.text }}>{text.favoritesEmpty}</Text>}
         ListFooterComponent={more ? <Button title={text.more} disabled={loading} onPress={() => { void showMore(); }} /> : undefined}
       />
@@ -139,7 +131,9 @@ export default function Favorites() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, padding: 20, gap: 10 },
-  more: { position: 'absolute', bottom: 3, right: 4, width: 28, height: 28, borderRadius: 8,
-    justifyContent: 'center', alignItems: 'center' },
+  page: { flex: 1, paddingHorizontal: 16, paddingTop: 8, gap: 10 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { flex: 1 },
+  // The same narrow edge as the library grid.
+  grid: { marginHorizontal: -12 },
 });

@@ -18,13 +18,22 @@ export function createLibraryScrollCoordinator() {
       if (next === owners) return null;
       const firstLock = owners.size === 0 && next.size > 0;
       owners = next;
-      if (firstLock) lockedOffset = lastOffset ?? 0;
+      // Without a known position there is nothing to hold; scrolling is disabled while a menu is open anyway.
+      if (firstLock) lockedOffset = lastOffset;
       else if (owners.size === 0) lockedOffset = null;
       return { owners, firstLock, lockedOffset };
     },
     get lockedOffset() { return lockedOffset; },
     get lastOffset() { return lastOffset; },
     get pendingRestore() { return pending; },
+    /** A new native list starts elsewhere; the old position no longer describes it. */
+    resetPosition() { lastOffset = null; },
+    /** Position reported when a drag or momentum ends, in case scroll events did not arrive. */
+    settle(path: readonly string[], offset: number) {
+      if (lockedOffset !== null || pending !== null) return;
+      if (lastOffset !== offset) { lastOffset = offset; ++geometryRevision.current; }
+      offsets.set(JSON.stringify(path), offset);
+    },
     updateLayout(next: string) {
       if (layout !== next) { layout = next; ++geometryRevision.current; }
     },

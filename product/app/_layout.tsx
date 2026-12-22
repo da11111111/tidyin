@@ -50,6 +50,7 @@ function TabLayout() {
           <Tabs.Screen name="trash" options={{ title: text.trash, href: null, tabBarStyle: { display: 'none' } }} />
           <Tabs.Screen name="storage" options={{ title: text.storage, href: null, tabBarStyle: { display: 'none' } }} />
           <Tabs.Screen name="large-files" options={{ title: text.largeFiles, href: null, tabBarStyle: { display: 'none' } }} />
+          <Tabs.Screen name="contact" options={{ title: text.contactUs, href: null, tabBarStyle: { display: 'none' } }} />
           <Tabs.Screen name="security" options={{ title: text.security, href: null, tabBarStyle: { display: 'none' } }} />
           <Tabs.Screen name="playback" options={{ title: text.playbackSettings, href: null, tabBarStyle: { display: 'none' } }} />
         </Tabs>

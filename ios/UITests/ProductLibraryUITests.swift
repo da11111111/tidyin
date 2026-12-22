@@ -128,11 +128,11 @@ final class ProductLibraryUITests: ProductUITestCase {
         XCTAssertTrue(sort.waitForExistence(timeout: 20))
         sort.tap()
         tap("library.sort.option.name", in: app)
-        tap("library.sort.option.false", in: app)
+        // Pressing the selected field again reverses the direction.
+        tap("library.sort.option.name", in: app)
         XCTAssertTrue(element("library.sort.option.name", in: app).isSelected)
-        XCTAssertTrue(element("library.sort.option.false", in: app).isSelected)
-        tap("library.sort.close", in: app)
-        XCTAssertFalse(element("library.sort.close", in: app).exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        XCTAssertFalse(element("library.sort.option.name", in: app).exists)
     }
 
     func testVideoRecordsPlaybackPosition() {
