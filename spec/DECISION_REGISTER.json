@@ -2,6 +2,47 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-SEARCH-BELOW",
+      "decision": "F11。検索は表示中のフォルダと下の階層を対象にし、下の階層の結果はフォルダ名を付け、押すとその場所へ移動して目立たせる。表示中のフォルダ内だけとする以前の決定を置き換える。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者の指定。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "一覧の検索内にも富士山が出る。これはいいとして、フォルダ名を薄くグレーで書いて。風景/富士山",
+          "ファイルに移動して表示してあげたほうが良い"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-MENU-WIDTH",
+      "decision": "項目操作メニューの幅はカードの大きさによらず固定にする。",
+      "decision_date": "2026-12-23",
+      "grounds": "2列で拡大するとメニューまで大きくなり、利用者が固定を指定した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "リストは固定の大きさでいいんじゃない？"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-GRID-CELL",
       "decision": "グリッドは正方形・角丸2pt・横間隔2pt・段間隔8pt・名前中央寄せにし、カードの三点ボタンをなくして長押しで操作する。",
       "decision_date": "2026-12-23",
