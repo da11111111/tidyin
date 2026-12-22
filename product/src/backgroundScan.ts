@@ -1,4 +1,4 @@
-export type BackgroundScanState = 'idle' | 'running' | 'partial';
+export type BackgroundScanState = 'idle' | 'running' | 'done' | 'partial';
 type ScanResult<T> = { root: T; complete: boolean };
 
 /** Owns the one folder scan that continues after the top level is usable.
@@ -10,9 +10,13 @@ export function createBackgroundScan(report: (error: unknown) => void) {
   let percent = 0;
   const listeners = new Set<() => void>();
   const notify = () => { for (const listener of listeners) listener(); };
+  let hideDone: ReturnType<typeof setTimeout> | undefined;
   const publish = (next: BackgroundScanState) => {
+    clearTimeout(hideDone);
     if (state === next) return;
     state = next;
+    // The completion mark is only a short confirmation.
+    if (next === 'done') hideDone = setTimeout(() => publish('idle'), 2000);
     notify();
   };
   return {
@@ -60,7 +64,7 @@ export function createBackgroundScan(report: (error: unknown) => void) {
           const latest = current === controller;
           if (latest) current = null;
           if (!handedOff) { handOff(); resolve(result); }
-          else if (latest) publish(result.complete ? 'idle' : 'partial');
+          else if (latest) publish(result.complete ? 'done' : 'partial');
         }, (error) => {
           const latest = current === controller;
           if (latest) current = null;

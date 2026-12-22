@@ -2,6 +2,7 @@
   "ja": {
     "optimizingFolder": "最適化中",
     "backgroundOrganizing": "整理中…",
+    "backgroundOrganized": "完了 !",
     "checkingFolder": "フォルダを確認しています",
     "cachedFolder": "保存済みの一覧を表示中",
     "importTitle": "インポート",
@@ -209,6 +210,7 @@
   "en": {
     "optimizingFolder": "Optimizing",
     "backgroundOrganizing": "Tidying…",
+    "backgroundOrganized": "Done!",
     "checkingFolder": "Checking folder",
     "cachedFolder": "Showing saved listing",
     "importTitle": "Import",

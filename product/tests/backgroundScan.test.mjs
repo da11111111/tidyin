@@ -53,5 +53,18 @@ test('a newer scan replaces the old one without showing its outcome', async () =
   assert.equal(errors.length, 0);
   next.resolve({ root: 2, complete: true });
   await tick();
+  assert.equal(scan.state(), 'done');
+  scan.cancel();
+  assert.equal(scan.state(), 'idle');
+});
+
+test('the completion mark disappears after two seconds', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const scan = createBackgroundScan(() => {});
+  await scan.start(async (_signal, ready) => { ready(1); return { root: 1, complete: true }; });
+  await tick();
+  t.mock.timers.tick(1999);
+  assert.equal(scan.state(), 'done');
+  t.mock.timers.tick(1);
   assert.equal(scan.state(), 'idle');
 });

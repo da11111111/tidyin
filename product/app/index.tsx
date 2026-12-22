@@ -89,7 +89,7 @@ export default function Library() {
   const selectedPaths = useMemo(() => new Set(selected?.map(selectionPath)), [selected]);
   const inFlight = useRef(false);
   const {
-    path, listing, loading, indexed, partialAccess, recoveryPending, cachedListing,
+    path, listing, loading, indexed, partialAccess, recoveryPending,
     optimization, optimizationCancellable, selectionFailed, load, cancelOptimization, retryDirectory,
     setListing, setIndexed, setPartialAccess, setRecoveryPending, setLoading, rememberMedia, handleDirectorySwipe, resetNavigationHistory,
   } = useLibraryNavigation({
@@ -240,7 +240,7 @@ export default function Library() {
         <Text accessibilityRole="header" testID="screen.library" style={[ui.heading, moving ? styles.movingTitle : styles.brand, { color: colors.text }]}>
           {moving ? text.move : 'tidyin'}
         </Text>
-        {!moving && <BackgroundScanBadge label={text.backgroundOrganizing} />}
+        {!moving && <BackgroundScanBadge label={text.backgroundOrganizing} doneLabel={text.backgroundOrganized} />}
         {!moving && <View style={{ flex: 1 }} />}
         <IconButton symbol="magnifyingglass" label={text.search} selected={searchOpen} onPress={traceLibraryButton('buttonSearch', () => {
           if (searchOpen) { search.current?.abort(); setQuery(''); setGlobalMatches(null); }
@@ -261,9 +261,6 @@ export default function Library() {
       </Pressable>}
       {selectionFailed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.folderAccess}</Text>}
       {!!notice && <Text accessibilityRole="alert" testID="library.notice" style={{ color: colors.text }}>{notice}</Text>}
-      {cachedListing && !loading && listing.status === 'complete' && !listing.partial && <Pressable accessibilityRole="button" onPress={traceLibraryButton('buttonReload', () => { void load(path, false, true); })}>
-        <Text style={{ color: colors.text }}>{text.cachedFolder} · {text.retry}</Text>
-      </Pressable>}
       {missingNames.length > 0 && <View>
         <ScrollView style={styles.missingNames}>
           <Text selectable style={{ color: colors.text }}>{missingNames.join('\n')}</Text>
@@ -389,13 +386,11 @@ export default function Library() {
           </LibraryCellLayer.Provider>
           </View>
           </GestureDetector>
-          {!moving && <View pointerEvents={selected ? 'auto' : 'none'}
-            accessibilityElementsHidden={!selected} importantForAccessibility={selected ? 'auto' : 'no-hide-descendants'}
-            style={[styles.selectionBar, { backgroundColor: colors.card, borderColor: colors.border }, !selected && { opacity: 0 }]}>
-            <Text style={{ color: colors.text }}>{text.itemCount(selected?.length ?? 0)}</Text>
-            <Button title={text.move} disabled={!selected?.length} onPress={traceLibraryButton('buttonMove', () => { setFilter('all'); setMoving(selected ?? []); })} />
-            <Button title={text.compress} testID="library.compress" disabled={!selected?.length} onPress={traceLibraryButton('buttonCompress', () => requestZip())} />
-            <Button title={text.moveToTrash} disabled={!selected?.length} onPress={traceLibraryButton('buttonTrash', () => requestTrash(selected ?? []))} />
+          {!moving && selected && <View style={[styles.selectionBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={{ color: colors.text }}>{text.itemCount(selected.length)}</Text>
+            <Button title={text.move} disabled={!selected.length} onPress={traceLibraryButton('buttonMove', () => { setFilter('all'); setMoving(selected); })} />
+            <Button title={text.compress} testID="library.compress" disabled={!selected.length} onPress={traceLibraryButton('buttonCompress', () => requestZip())} />
+            <Button title={text.moveToTrash} disabled={!selected.length} onPress={traceLibraryButton('buttonTrash', () => requestTrash(selected))} />
           </View>}
           {moving && <Button title={text.moveHere} testID="library.move-here"
             disabled={loading || !!globalMatches || !indexed || listing.rootId !== moving[0]?.rootId || !buildMoveTargets(moving, path)}

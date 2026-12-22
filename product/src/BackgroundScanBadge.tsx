@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, PlatformColor, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from 'expo-router/react-navigation';
 
 import { folderScan } from './optimizeSelectedDirectory';
@@ -25,22 +25,38 @@ function ProgressRing({ percent }: { percent: number }) {
   </View>;
 }
 
-export function BackgroundScanBadge({ label }: { label: string }) {
+export function BackgroundScanBadge({ label, doneLabel }: { label: string; doneLabel: string }) {
   const { colors } = useTheme();
-  const running = useFolderScanState() === 'running';
+  const state = useFolderScanState();
   const percent = useSyncExternalStore(folderScan.subscribe, folderScan.percent);
-  if (!running) return null;
-  return <View accessible accessibilityLabel={`${label} ${percent}%`} style={[styles.badge, { backgroundColor: colors.card, borderColor: colors.border }]}>
-    <ProgressRing percent={percent} />
-    <Text numberOfLines={1} style={[styles.label, { color: colors.text }]}>{label}</Text>
+  if (state !== 'running' && state !== 'done') return null;
+  const done = state === 'done';
+  return <View accessible accessibilityLabel={done ? doneLabel : `${label} ${percent}%`} style={[styles.badge, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    {/* The running contents stay laid out so the card keeps its size when done. */}
+    <View style={[styles.content, done && styles.hidden]}>
+      <ProgressRing percent={percent} />
+      <Text numberOfLines={1} style={[styles.label, { color: colors.text }]}>{label}</Text>
+    </View>
+    {/* The dot sits where the ring was; the label moves left to stay next to it. */}
+    {done && <View style={[styles.content, styles.doneContent]}>
+      <View style={styles.ring}><View style={styles.dot} /></View>
+      <Text numberOfLines={1} style={[styles.label, styles.doneLabel, { color: colors.text }]}>{doneLabel}</Text>
+    </View>}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  badge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 4,
+  content: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // Same padding as the badge, so both states start at the same point.
+  doneContent: { position: 'absolute', left: 8, top: 4 },
+  // The 12pt dot leaves 8pt of the 28pt ring box empty on each side.
+  doneLabel: { marginLeft: -5 },
+  hidden: { opacity: 0 },
+  badge: { paddingHorizontal: 8, paddingVertical: 4,
     borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
   ring: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   arc: { borderRadius: 14, borderWidth: 2 },
+  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: PlatformColor('systemGreen') },
   percent: { fontSize: 8, fontVariant: ['tabular-nums'] },
   label: { fontSize: 12 },
 });
