@@ -68,8 +68,11 @@ export function MoveSheet({ items, start, text, read, search, createFolder, onCa
   const listing = shown?.key === key ? shown.listing : null;
   const complete = listing?.status === 'complete' ? listing : null;
   const matches = found?.key === searchKey ? found.matches : null;
+  // The managed folder goes by its own name, not by a word for "home".
+  const rootName = complete?.label ?? text.home;
   const rows: Row[] = (term
-    ? [...matches ?? []]
+    ? (matches ?? []).map((row) => ({ ...row,
+      location: text.moveLocation([rootName, ...row.location.split(' / ').filter(Boolean)].join(' › ')) }))
     : (complete?.entries ?? []).filter((entry) => entry.kind === 'folder').map((entry) => ({
       path: [...path, entry.name], label: entry.displayName || entry.name,
     })))
@@ -77,7 +80,7 @@ export function MoveSheet({ items, start, text, read, search, createFolder, onCa
     .sort((left, right) => left.label.localeCompare(right.label, undefined, { numeric: true }));
   const busy = term ? !matches : !complete && !listing;
   const allowed = !!complete && complete.rootId === rootId && !!buildMoveTargets(items, path);
-  const name = path.length ? complete?.directoryLabel || path[path.length - 1] : text.home;
+  const name = path.length ? complete?.directoryLabel || path[path.length - 1] : rootName;
 
   function requestFolder() {
     Alert.prompt(text.createFolder, undefined, [

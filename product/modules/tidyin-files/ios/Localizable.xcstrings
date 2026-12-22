@@ -9,6 +9,7 @@
     "searchFolders": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "フォルダを検索" } }, "en": { "stringUnit": { "state": "translated", "value": "Search folders" } } } },
     "noFolders": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "フォルダがありません。" } }, "en": { "stringUnit": { "state": "translated", "value": "No folders." } } } },
     "noFolderFound": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "見つかりません。" } }, "en": { "stringUnit": { "state": "translated", "value": "No matching folder." } } } },
+    "moveLocation": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"場所: %@"}},"en":{"stringUnit":{"state":"translated","value":"In %@"}}}},
     "moveCount": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "%lld件を移動" } }, "en": { "stringUnit": { "state": "translated", "value": "Move %lld" } } } },
     "optimizingFolder": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "最適化中" } }, "en": { "stringUnit": { "state": "translated", "value": "Optimizing" } } } },
     "backgroundOrganizing": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"整理中…"}},"en":{"stringUnit":{"state":"translated","value":"Tidying…"}}}},
