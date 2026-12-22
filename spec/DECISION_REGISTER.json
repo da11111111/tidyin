@@ -2,6 +2,26 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-SAME-SECOND-FOLDERS",
+      "decision": "内部番号のないネットワーク先では、識別値が同じフォルダも整理の対象にし、循環は深さ64階層で打ち切る。",
+      "decision_date": "2026-12-23",
+      "grounds": "作成日時が秒まで同じ176フォルダが飛ばされ、整理が完了せず毎回やり直していた。端末ログの件数とWindows側の件数が一致。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "すでにarchive開いてて、設定ー＞フォルダ選択→archiveを開き直すとまた整理中...になるのはなんで？？"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-REMEMBER-ROOTS",
       "decision": "一度選んだ管理フォルダは接続情報を保持して識別番号を保ち、別のフォルダを挟んで戻っても整理結果を再利用する。戻った直後は一番上の一覧を裏で確認する。フォルダ選択の手順は1か所にまとめる。",
       "decision_date": "2026-12-23",
