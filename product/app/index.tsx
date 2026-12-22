@@ -11,7 +11,7 @@ import { useTheme } from 'expo-router/react-navigation';
 import { FlatList as GestureFlatList, GestureDetector } from 'react-native-gesture-handler';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
-import { ActionSheetIOS, ActivityIndicator, Button, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type HostInstance } from 'react-native';
+import { ActivityIndicator, Button, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type HostInstance } from 'react-native';
 
 import { LibraryEntry } from '../src/LibraryEntry';
 import { createLibraryEntryActionServices } from '../src/libraryEntryActionServices';
@@ -42,6 +42,8 @@ import { currentDirectoryName } from '../src/directoryNavigation';
 import { useDirectorySwipes } from '../src/useDirectorySwipes';
 import { FolderOptimizationModal } from '../src/FolderOptimizationModal';
 import { BackgroundScanBadge } from '../src/BackgroundScanBadge';
+import { SelectionBar } from '../src/SelectionBar';
+import { AddMenuPanel, type AddAction } from '../src/AddMenuPanel';
 import { folderScan } from '../src/optimizeSelectedDirectory';
 import { partialEntryKey } from '../src/partialDirectoryAccess';
 
@@ -215,19 +217,15 @@ export default function Library() {
     return { rootId: listing.rootId, path: parent, name: item.name, expectedIdentity: item.stableIdentity, kind: item.kind };
   }
 
-  function addMenu() {
-    const actions = [
-      { title: text.chooseFolder, run: () => { void load([], true); } },
-      ...(indexed && !moving && !globalMatches && !expanding ? [
-        { title: text.createFolder, run: requestFolder },
-        { title: text.importFiles, run: () => { void importFiles(pickImportFiles, false, true); } },
-        { title: text.importPhotos, run: () => { void importFiles(pickImportPhotos); } },
-      ] : []),
-    ];
-    ActionSheetIOS.showActionSheetWithOptions({
-      options: [...actions.map(({ title }) => title), text.cancel], cancelButtonIndex: actions.length,
-    }, (choice) => actions[choice]?.run());
-  }
+  const [addOpen, setAddOpen] = useState(false);
+  const [headerBottom, setHeaderBottom] = useState(0);
+  if (addOpen && (loading || !focused || !!moving)) setAddOpen(false);
+  const pickAdd = (run: () => void) => () => { setAddOpen(false); run(); };
+  const addActions: AddAction[] = indexed && !moving && !globalMatches && !expanding ? [
+    { symbol: 'folder.badge.plus', label: text.createFolder, onPress: pickAdd(requestFolder) },
+    { symbol: 'photo.badge.plus', label: text.addPhotoShort, onPress: pickAdd(() => { void importFiles(pickImportPhotos); }) },
+    { symbol: 'doc.badge.plus', label: text.addFileShort, onPress: pickAdd(() => { void importFiles(pickImportFiles, false, true); }) },
+  ] : [];
 
   return (
     <>
@@ -238,17 +236,19 @@ export default function Library() {
       }}>
       <FolderOptimizationModal progress={optimization} title={text.optimizingFolder} checking={text.checkingFolder}
         cancelLabel={text.cancel} onCancel={optimizationCancellable ? cancelOptimization : undefined} />
-      <View style={styles.header}>
+      <View style={styles.header} onLayout={({ nativeEvent: { layout } }) => setHeaderBottom(layout.y + layout.height)}>
         <Text accessibilityRole="header" testID="screen.library" style={[ui.heading, moving ? styles.movingTitle : styles.brand, { color: colors.text }]}>
           {moving ? text.move : 'tidyin'}
         </Text>
         {!moving && <BackgroundScanBadge label={text.backgroundOrganizing} doneLabel={text.backgroundOrganized} />}
         {!moving && <View style={{ flex: 1 }} />}
         <IconButton symbol="magnifyingglass" label={text.search} selected={searchOpen} onPress={traceLibraryButton('buttonSearch', () => {
+          setAddOpen(false);
           if (searchOpen) { search.current?.abort(); setQuery(''); setGlobalMatches(null); }
           setSearchOpen(!searchOpen);
         })} />
-        {!moving && <IconButton symbol="plus" label={text.add} onPress={traceLibraryButton('buttonAdd', addMenu)} disabled={loading} />}
+        {!moving && <IconButton symbol={addOpen ? 'xmark' : 'plus'} label={addOpen ? text.cancel : text.add}
+          onPress={traceLibraryButton('buttonAdd', () => setAddOpen((value) => !value))} disabled={loading} />}
         {moving && <Button title={text.cancel} onPress={traceLibraryButton('buttonCancel', () => setMoving(null))} />}
       </View>
       {!moving && listing.status !== 'complete' && <Button title={text.chooseFolder} disabled={loading} onPress={traceLibraryButton('buttonChooseFolder', () => { void load([], true); })} />}
@@ -384,16 +384,17 @@ export default function Library() {
               thumbnailDisplayed, measurementVersion,
             }} />}
             keyboardShouldPersistTaps="handled"
+            // Keep the last row reachable above the floating selection bar.
+            contentContainerStyle={!moving && selected ? { paddingBottom: 80 } : undefined}
             ListEmptyComponent={expanding || listing.partial ? undefined : <Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
           </LibraryCellLayer.Provider>
+          {!moving && selected && <SelectionBar count={selected.length} countLabel={text.itemCount(selected.length)} actions={[
+            { symbol: 'folder', label: text.move, onPress: traceLibraryButton('buttonMove', () => { setFilter('all'); setMoving(selected); }) },
+            { symbol: 'doc.zipper', label: text.compress, testID: 'library.compress', onPress: traceLibraryButton('buttonCompress', () => requestZip()) },
+            { symbol: 'trash', label: text.moveToTrash, destructive: true, onPress: traceLibraryButton('buttonTrash', () => requestTrash(selected)) },
+          ]} />}
           </View>
           </GestureDetector>
-          {!moving && selected && <View style={[styles.selectionBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={{ color: colors.text }}>{text.itemCount(selected.length)}</Text>
-            <Button title={text.move} disabled={!selected.length} onPress={traceLibraryButton('buttonMove', () => { setFilter('all'); setMoving(selected); })} />
-            <Button title={text.compress} testID="library.compress" disabled={!selected.length} onPress={traceLibraryButton('buttonCompress', () => requestZip())} />
-            <Button title={text.moveToTrash} disabled={!selected.length} onPress={traceLibraryButton('buttonTrash', () => requestTrash(selected))} />
-          </View>}
           {moving && <Button title={text.moveHere} testID="library.move-here"
             disabled={loading || !!globalMatches || !indexed || listing.rootId !== moving[0]?.rootId || !buildMoveTargets(moving, path)}
             onPress={traceLibraryButton('buttonMoveHere', () => runChange(moving))} />}
@@ -405,6 +406,8 @@ export default function Library() {
               : listing.status === 'missing' ? text.folderMissing : text.folderUnavailable}
         </Text>
       )}
+      <AddMenuPanel open={addOpen} top={headerBottom} actions={addActions} emptyText={text.addUnavailable}
+        closeLabel={text.cancel} onClose={() => setAddOpen(false)} />
     </View>
     <DeleteConfirmationModal
       visible={trashConfirmationEntries !== null}
