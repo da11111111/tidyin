@@ -45,6 +45,8 @@ type FileActionContext = {
   setListing: (value: DirectoryListing) => void;
   setIndexed: (value: boolean) => void;
   onRefreshed: (result: Awaited<ReturnType<typeof readAndIndex>>) => void;
+  /** A file the app has just made, so the screen can point it out. */
+  onCreated: (folder: readonly string[], name: string) => void;
   setRecoveryPending: (value: boolean) => void;
   setLoading: (value: boolean) => void;
   setNotice: (value: string) => void;
@@ -52,7 +54,7 @@ type FileActionContext = {
 
 export function useLibraryFileActions(context: FileActionContext) {
   const { db, text, path, listing, indexed, restoringTrash, clearRestoringTrash, inFlight, selected, selection,
-    setSelected, setMoving, setListing, setIndexed, onRefreshed, setRecoveryPending, setLoading, setNotice } = context;
+    setSelected, setMoving, setListing, setIndexed, onRefreshed, setRecoveryPending, setLoading, setNotice, onCreated } = context;
   const importJob = useRef<AbortController | null>(null);
   const [importProgress, setImportProgress] = useState<{ file: number; count: number; percent: number }>();
   const [zipProgress, setZipProgress] = useState<{ mode: 'compress' | 'extract'; percent: number }>();
@@ -221,15 +223,24 @@ export function useLibraryFileActions(context: FileActionContext) {
     if (!items || inFlight.current) return;
     const plan = planZipSelection(items, path);
     if (plan.status !== 'ready') { failTask(text.compressFailed, text.archiveFailed); return; }
-    Alert.prompt(text.archiveName, undefined, [
+    Alert.prompt(text.archiveName, text.compressRemovesSources, [
       { text: text.cancel, style: 'cancel' },
       { text: text.compress, onPress: (name) => {
         if (!name?.trim() || inFlight.current) return;
         const entered = name.trim();
         const filename = /\.zip$/i.test(entered) ? entered : entered + '.zip';
-        runArchive('compress', (signal) => createZipFile(db, plan.rootId, path, filename, plan.inputs.map((item) => ({
-          path: item.path, fingerprint: item.expectedIdentity, prefix: item.archivePrefix.join('/'),
-        })), signal));
+        runArchive('compress', async (signal) => {
+          const result = await createZipFile(db, plan.rootId, path, filename, plan.inputs.map((item) => ({
+            path: item.path, fingerprint: item.expectedIdentity, prefix: item.archivePrefix.join('/'),
+          })), signal);
+          const retirement = await retireAfterVerifiedExtraction(result, signal, () => retireSources(items),
+            (error) => reportException('archive', 'retireCompressedSources', error));
+          if (retirement === 'partial') archiveWarning.current = text.compressSourcePartial;
+          else if (retirement === 'blocked') archiveWarning.current = text.compressSourceKept;
+          else if (retirement === 'pending') archiveWarning.current = text.compressSourcePending;
+          if (result === 'committed') onCreated(path, filename);
+          return result;
+        });
       } },
     ], 'plain-text');
   }

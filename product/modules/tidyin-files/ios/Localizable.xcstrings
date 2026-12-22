@@ -1,6 +1,10 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "compressRemovesSources": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The originals are deleted after compression. On a shared folder this cannot be undone."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮後、元のファイルは削除されます。共有フォルダでは元に戻せません。"}}}},
+    "compressSourceKept": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Compression completed. The originals could not be deleted."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮は完了しました。元のファイルを削除できませんでした。"}}}},
+    "compressSourcePartial": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Compression completed. Some originals could not be deleted."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮は完了しました。一部の元ファイルを削除できませんでした。"}}}},
+    "compressSourcePending": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Compression completed. Check whether the originals were deleted."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮は完了しました。元ファイルの削除状態を確認してください。"}}}},
     "home": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "ホーム" } }, "en": { "stringUnit": { "state": "translated", "value": "Home" } } } },
     "searchFolders": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "フォルダを検索" } }, "en": { "stringUnit": { "state": "translated", "value": "Search folders" } } } },
     "noFolders": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "フォルダがありません。" } }, "en": { "stringUnit": { "state": "translated", "value": "No folders." } } } },

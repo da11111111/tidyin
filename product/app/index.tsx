@@ -147,6 +147,7 @@ export default function Library() {
     traceLibraryEvent('listState', { count: files.length, columns: currentColumns, loading,
       visible: focused, partial: partialListing, active: contextMenuOpen, selected: !!selected });
   }, [files.length, currentColumns, loading, focused, partialListing, contextMenuOpen, selected]);
+  const [created, setCreated] = useState<{ folder: string; name: string }>();
   const { importFiles, requestZip, requestExtract, requestTrash,
     restoreHere, runChange, toggleSelection: toggleSelectionAction, requestFolder, requestRename,
     trashConfirmationEntries, permanentDelete, networkDelete, deletePreferenceReady, deletePreferenceSaving,
@@ -155,6 +156,7 @@ export default function Library() {
       db, text, path, listing, indexed, restoringTrash, clearRestoringTrash: () => router.setParams({ restoreTrash: undefined }),
       inFlight, selected, selection, setSelected, setMoving, setListing, setIndexed, setRecoveryPending, setLoading, setNotice,
       onRefreshed: (result) => setPartialAccess(partialAccessFor(result)),
+      onCreated: (folder, name) => setCreated({ folder: folder.join('/') || '/', name }),
     });
 
   const selectionMeasurement = useRef<((ready: boolean) => void) | null>(null);
@@ -210,7 +212,7 @@ export default function Library() {
   }, [params.rootChanged, params.optimizationIncomplete, load, router, loading, text.folderPartial, resetNavigationHistory, setNotice]);
 
   const { highlighted, onScrollToIndexFailed } = useHighlightedEntry({
-    requested: params.highlight, folder: params.openFolder, path, ready: !loading && listing.status === 'complete',
+    requested: params.highlight ?? created?.name, folder: params.openFolder ?? created?.folder, path, ready: !loading && listing.status === 'complete',
     files, columns: currentColumns, listRef,
   });
 

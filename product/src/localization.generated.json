@@ -1,5 +1,9 @@
 {
   "ja": {
+    "compressRemovesSources": "圧縮後、元のファイルは削除されます。共有フォルダでは元に戻せません。",
+    "compressSourceKept": "圧縮は完了しました。元のファイルを削除できませんでした。",
+    "compressSourcePartial": "圧縮は完了しました。一部の元ファイルを削除できませんでした。",
+    "compressSourcePending": "圧縮は完了しました。元ファイルの削除状態を確認してください。",
     "home": "ホーム",
     "searchFolders": "フォルダを検索",
     "noFolders": "フォルダがありません。",
@@ -261,6 +265,10 @@
     "logError": "ログの操作を完了できませんでした。"
   },
   "en": {
+    "compressRemovesSources": "The originals are deleted after compression. On a shared folder this cannot be undone.",
+    "compressSourceKept": "Compression completed. The originals could not be deleted.",
+    "compressSourcePartial": "Compression completed. Some originals could not be deleted.",
+    "compressSourcePending": "Compression completed. Check whether the originals were deleted.",
     "home": "Home",
     "searchFolders": "Search folders",
     "noFolders": "No folders.",
