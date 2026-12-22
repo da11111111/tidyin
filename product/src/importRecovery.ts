@@ -1,4 +1,5 @@
 import { reportDiagnostic, reportException } from './diagnostics.ts';
+import { identityDifference } from './fileIdentity.ts';
 import { classifyMove, type FileObservation } from './moveRecovery.ts';
 
 type ImportAddress = {
@@ -38,10 +39,26 @@ const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolv
 export async function publishImport(
   ports: ImportPorts, address: ImportAddress, attempt: boolean,
 ): Promise<'committed' | 'blocked' | 'pending'> {
-  async function evidence() {
+  // Set only when our own exclusive rename returned without an error.
+  let renamed = false;
+  let difference = 'destinationUnseen';
+  async function evidence(): Promise<ImportEvidence> {
     try {
       const [staged, destination] = await Promise.all([ports.inspect(address.staged), ports.inspect(address.destination)]);
-      return classifyImport(address, staged, destination);
+      const found = classifyImport(address, staged, destination);
+      if (found !== 'pending') return found;
+      if (staged.state !== 'absent') difference = 'stagedRemains';
+      else if (destination.state === 'present' && destination.fingerprint) {
+        difference = identityDifference(address.fingerprint, destination.fingerprint);
+        // A share may report other times once the file has its final name. The rename cannot
+        // overwrite, so the file there is the one just verified when its size is unchanged.
+        const [written, seen] = [address.fingerprint.split(':'), destination.fingerprint.split(':')];
+        if (renamed && written.length === 7 && seen.length === 7 && written[2] === seen[2]) {
+          reportDiagnostic('importRecovery', difference);
+          return 'published';
+        }
+      } else difference = 'destinationUnseen';
+      return 'pending';
     } catch (error) { reportException('importRecovery', 'inspect', error);
       return 'pending';
     }
@@ -51,6 +68,7 @@ export async function publishImport(
     if (before !== 'staged' || !await ports.markPublishing()) return before === 'pending' ? 'pending' : 'blocked';
     try {
       await ports.publish(address);
+      renamed = true;
     } catch (error) { reportException('importRecovery', 'publish', error);
       // Some providers commit the rename before returning an error.
     }
@@ -63,7 +81,10 @@ export async function publishImport(
     after = await evidence();
   }
   if (after !== 'published') {
-    if (attempt) reportDiagnostic('importRecovery', 'unconfirmed', 'error');
+    if (attempt) {
+      reportDiagnostic('importRecovery', 'unconfirmed', 'error');
+      reportDiagnostic('importRecovery', difference, 'error');
+    }
     return 'pending';
   }
   return await ports.commit() ? 'committed' : 'pending';

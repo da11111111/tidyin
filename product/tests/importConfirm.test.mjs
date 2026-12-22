@@ -36,3 +36,28 @@ test('reconciling after a restart does not wait', async () => {
   assert.equal(await publishImport(p, address, false), 'pending');
   assert.deepEqual(waits, []);
 });
+
+// dev:ino:size:birth:birthNs:modified:modifiedNs
+const written = { staged: 'a.partial', destination: 'a.zip', fingerprint: '0:0:100:10:5:9:7' };
+function share(afterRename, publish = async () => {}) {
+  let renamed = false;
+  return {
+    wait: async () => {}, markPublishing: async () => true, commit: async () => true,
+    publish: async () => { renamed = true; await publish(); },
+    inspect: async (path) => (path === written.staged) === !renamed
+      ? { state: 'present', fingerprint: renamed ? afterRename : written.fingerprint }
+      : { state: 'absent' },
+  };
+}
+
+test('a file this app just renamed is confirmed although the share reports new times', async () => {
+  assert.equal(await publishImport(share('0:0:100:11:0:11:0'), written, true), 'committed');
+});
+
+test('another size, a failed rename or a restart is still not taken as done', async () => {
+  assert.equal(await publishImport(share('0:0:99:11:0:11:0'), written, true), 'pending');
+  assert.equal(await publishImport(share('0:0:100:11:0:11:0', async () => { throw new Error('x'); }), written, true), 'pending');
+  const after = share('0:0:100:11:0:11:0');
+  await after.publish();
+  assert.equal(await publishImport(after, written, false), 'pending');
+});
