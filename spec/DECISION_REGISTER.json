@@ -2,6 +2,28 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-MOVE-NUMBERED-NAME",
+      "decision": "移動先に同じ名前がある場合は、確認せずに番号を付けた別名で移動する。名前の変更は従来どおり同じ名前を拒否する。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者が、同名の場合は選択肢を出さず自動で番号を付ければよいと指定した。取り込みの扱いとも揃う。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "勝手に名前に数字出せばいいよ"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-LIBRARY-TAB-HOME",
       "decision": "ライブラリの下位階層で下部の「ライブラリ」タブを押すと最上位に戻る。他のタブから切り替える場合は元の階層を保つ。",
       "decision_date": "2026-12-23",
