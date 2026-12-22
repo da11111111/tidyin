@@ -2,7 +2,7 @@ import { requireOptionalNativeModule } from 'expo';
 import { createContext, type PropsWithChildren, useContext, useEffect, useRef, useState } from 'react';
 
 import { reportException } from './diagnostics';
-import { shouldOfferAd, type AdOperation } from './monetizationPolicy';
+import { shouldOfferAd, type AdPlace } from './monetizationPolicy';
 
 type State = { ready: boolean; paid: boolean; price: string; privacyRequired: boolean; adsConfigured: boolean; canReport: boolean };
 type Result = 'owned' | 'pending' | 'cancelled' | 'unavailable' | 'unverified' | 'none';
@@ -52,8 +52,10 @@ export function useMonetization() {
   if (!value) throw new Error('Monetization context is missing');
   return value;
 }
-export async function offerAd(operation: AdOperation): Promise<void> {
-  if (native && shouldOfferAd(latest, operation)) {
+/** The one way to show an ad. It never throws, and resolves when the ad is closed or was not shown.
+ * A window that must outlive the ad waits for it. */
+export async function adTrigger(place: AdPlace): Promise<void> {
+  if (native && shouldOfferAd(latest, place)) {
     try { await native.offerInterstitial(); }
     catch (error) { reportException('ads', 'offer', error); }
   }

@@ -21,6 +21,7 @@ import { directoryVisitEpoch } from './directoryVisitEpoch';
 import { directoryBackgroundRefresh, shouldRefreshSelectedRoot } from './directoryBackgroundRefresh';
 import { reconcileCoverVisit, subscribeCoverReplacements } from './coverNavigation';
 import { openFolder, pickFolder } from './selectFolder';
+import { adTrigger } from './monetization';
 import { optimizeSelectedDirectory, resumeFolderScan, reuseSelectedDirectory } from './optimizeSelectedDirectory';
 import type { GridColumns } from './LibraryGridPopover';
 import type { useLabels } from './labels';
@@ -286,6 +287,7 @@ export function useLibraryNavigation({
       const selection = selecting && selectedRoot ? await openFolder(previousRoot, selectedRoot, {
         reuse: (next) => reuseSelectedDirectory(db, next, request.signal),
         organize: (next) => optimizeSelectedDirectory(db, next, { signal: request.signal, progressId: request.id }),
+        advertise: () => adTrigger('organize'),
       }) : undefined;
       if (selection && !selection.complete && isCurrent()
           && !(selection.root.listing.status === 'complete' && selection.root.listing.partial)) setNotice(text.folderPartial);

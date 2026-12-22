@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { openFolder } from '../src/selectFolder.ts';
+
+test('organizing offers an ad and stays open until the ad is closed', async () => {
+  const calls = [];
+  let close;
+  const done = openFolder('a', 'b', {
+    reuse: async () => null,
+    organize: async () => { calls.push('organize'); return { root: 1, complete: true }; },
+    advertise: () => { calls.push('ad'); return new Promise((resolve) => { close = resolve; }); },
+  }).then((result) => { calls.push('finished'); return result; });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(calls, ['ad', 'organize']);
+  close();
+  assert.deepEqual(await done, { root: 1, complete: true, returned: false });
+  assert.deepEqual(calls, ['ad', 'organize', 'finished']);
+});
+
+test('saved contents open without an ad', async () => {
+  let offered = 0;
+  await openFolder('a', 'b', { reuse: async () => 1, organize: async () => assert.fail(), advertise: async () => { offered++; } });
+  assert.equal(offered, 0);
+});
+
+test('both places that choose a folder offer the ad', async () => {
+  for (const path of ['../app/settings.tsx', '../src/useLibraryNavigation.ts']) {
+    assert.match(await readFile(new URL(path, import.meta.url), 'utf8'), /advertise: \(\) => adTrigger\('organize'\)/, path);
+  }
+});
+
+test('every ad starts from the one trigger, at a listed place', async () => {
+  const { adPlaces } = await import('../src/monetizationPolicy.ts');
+  assert.deepEqual(Object.keys(adPlaces), ['import', 'compress', 'extract', 'organize']);
+  const files = await readFile(new URL('../src/useLibraryFileActions.ts', import.meta.url), 'utf8');
+  assert.match(files, /adTrigger\('import'\)/);
+  assert.match(files, /adTrigger\(mode\)/);
+  assert.doesNotMatch(files, /offerInterstitial/);
+});

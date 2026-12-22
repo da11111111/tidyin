@@ -15,7 +15,7 @@ import { formatBytes } from '../src/storageFormat';
 import { useAppearance } from '../src/appearance';
 import { themePreferences } from '../src/database';
 import { useLanguage } from '../src/language';
-import { useMonetization } from '../src/monetization';
+import { adTrigger, useMonetization } from '../src/monetization';
 import { useLabels } from '../src/labels';
 import { languages } from '../src/localization';
 import { activeRootId, clearDiagnostics, exportDiagnostics, selectRoot, storageStats, watchDirectoryProgress } from '../src/rootFiles';
@@ -131,6 +131,7 @@ export default function Screen() {
       const { root: result, complete, returned } = await openFolder(previous, root, {
         reuse: (next) => reuseSelectedDirectory(db, next, request.signal),
         organize: (next) => optimizeSelectedDirectory(db, next, { progressId: 'settings', signal: request.signal }),
+        advertise: () => adTrigger('organize'),
       });
       if (request.signal.aborted) return;
       if (result.listing.status !== 'complete' || (!result.indexed && !result.listing.partial)) {

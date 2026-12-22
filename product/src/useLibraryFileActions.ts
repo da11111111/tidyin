@@ -5,7 +5,7 @@ import { readSetting, saveSetting } from './database';
 import { reportDiagnostic, reportException } from './diagnostics';
 import { readAndIndex } from './libraryRefresh';
 import { beginWork, endWork, updateWork } from './backgroundWork';
-import { offerAd } from './monetization';
+import { adTrigger } from './monetization';
 import { createZipFile, extractRarFiles, extractZipFile, importPickedFile, type ImportedCopy } from './importFiles';
 import { extractionFolderName } from './archiveDestination';
 import { retireAfterVerifiedExtraction } from './archiveExtractionCompletion';
@@ -131,7 +131,7 @@ export function useLibraryFileActions(context: FileActionContext) {
       const selectedFiles = await pick();
       if (selectedFiles.length) {
         backgroundId.current = await beginWork('import', text.importTitle, text.backgroundProcessing, controller);
-        ad = offerAd('import');
+        ad = adTrigger('import');
       }
       let saved = 0;
       let issues = 0;
@@ -433,7 +433,7 @@ export function useLibraryFileActions(context: FileActionContext) {
       let failure: { title: string; detail: string } | undefined;
       try {
         backgroundId.current = await beginWork(mode, text[mode], text.backgroundProcessing, controller);
-        ad = offerAd(mode);
+        ad = adTrigger(mode);
         setZipProgress({ mode, percent: 0 });
         progress = watchArchiveProgress(({ completed, total }) => {
           if (total > 0) {
