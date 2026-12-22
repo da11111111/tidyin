@@ -293,3 +293,10 @@ test('a delayed long press from an earlier touch cannot recognize the new touch'
   assert.equal(gate.recognize(newToken, oldEvent), false);
   assert.equal(gate.recognize(newToken, newEvent), true);
 });
+
+test('the menu keeps one width whatever the size of the card', () => {
+  const viewport = { x: 0, y: 0, width: 390, height: 800 };
+  const widths = [60, 120, 180, 358].map((width) => contextMenuLayout({ x: 8, y: 100, width, height: 80 }, viewport, 5).menu.width);
+  assert.deepEqual(widths, [250, 250, 250, 250]);
+  assert.equal(contextMenuLayout({ x: 8, y: 100, width: 100, height: 80 }, { ...viewport, width: 240 }, 5).menu.width, 216);
+});

@@ -6,7 +6,7 @@ import { descendantMedia, type VisibleMedia } from './descendantMedia';
 import { filterVisible, listVisible, type ListingOrder } from './libraryOrder';
 import type { DirectoryListing } from './rootFiles';
 import type { FileKind, ScannedEntry } from './scanPlan';
-import type { LibraryMatch } from './searchLibrary';
+import { collectLibrary, type LibraryMatch } from './searchLibrary';
 
 type ResultsContext = {
   db: SQLiteDatabase;
@@ -34,6 +34,25 @@ export function useLibraryResults({ db, path, listing, indexed }: ResultsContext
   const expand = showDescendants && path.length > 0;
   const currentTree = expand && expanded?.source === listing && expanded.order === order ? expanded : null;
   const expanding = expand && !currentTree?.complete;
+  // A search also looks below the folder. The levels are read once; typing only filters them.
+  const searching = searchOpen && !!query.trim() && !expand && indexed;
+  const [below, setBelow] = useState<{ source: DirectoryListing; entries: LibraryMatch[]; partial: boolean } | null>(null);
+  const found = searching && below?.source === listing ? below : null;
+  const searchingBelow = searching && !found;
+
+  useEffect(() => {
+    if (!searching || listing.status !== 'complete') return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const source = listing;
+    void collectLibrary((inner) => readIndexedDirectory(db, source.rootId, [...path, ...inner]), source.rootId, signal)
+      .then(({ matches, partial }) => {
+        if (signal.aborted) return;
+        setBelow({ source, partial, entries: matches.map((item) => ({ ...item, parentPath: [...path, ...item.parentPath],
+          ...(item.parentDisplayPath ? { parentDisplayPath: [...path, ...item.parentDisplayPath] } : {}) })) });
+      }).catch((error) => { reportException('index', 'searchBelow', error); });
+    return () => { controller.abort(); };
+  }, [db, searching, listing, path]);
 
   useEffect(() => {
     if (!expand || listing.status !== 'complete') return;
@@ -73,11 +92,11 @@ export function useLibraryResults({ db, path, listing, indexed }: ResultsContext
 
   const files = useMemo(() => listing.status === 'complete'
     ? expand ? filterVisible(currentTree?.entries ?? [], query, filter)
-      : listVisible<ScannedEntry | LibraryMatch>(listing.entries, query, order,
+      : listVisible<ScannedEntry | LibraryMatch>(found?.entries ?? listing.entries, query, order,
         filter)
-    : [], [listing, query, order, filter, expand, currentTree]);
+    : [], [listing, query, order, filter, expand, currentTree, found]);
 
   return { query, setQuery, searchOpen, setSearchOpen, 
     filter, setFilter, order, setOrder, showDescendants, setShowDescendants, setExpanded,
-    expand, currentTree, expanding, files };
+    expand, currentTree, expanding, files, searchingBelow, searchPartial: !!found?.partial };
 }

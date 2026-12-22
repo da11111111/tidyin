@@ -39,6 +39,8 @@ export type LibraryEntryPresentationContext = {
   thumbnailDisplayed: () => void;
   measurementVersion: number;
   closeSearch: () => void;
+  /** Set while searching: shows a result in the folder that holds it. */
+  reveal?: (parent: readonly string[], name: string) => void;
   /** Marked for a moment after "open folder" from another screen. */
   highlighted?: boolean;
   load: (path: readonly string[], selecting?: boolean) => Promise<void>;
@@ -46,7 +48,7 @@ export type LibraryEntryPresentationContext = {
 export type LibraryEntryContext = LibraryEntryPresentationContext & LibraryEntryActionsContext;
 
 export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryContext }) {
-  const { path, expand, selected, selectedPaths, loading, listing, currentColumns, colors, dark, reduceMotion,
+  const { path, selected, selectedPaths, loading, listing, currentColumns, colors, dark, reduceMotion,
     width, windowHeight, listViewportRef, listGeometryRevision, previewIndex, previewVisible, previewActive,
     setPreviewLayer, setContextMenuOpen, pendingPresses, text, load, thumbnailDisplayed, measurementVersion } = ctx;
   const { canEdit, actions, executeAction, beginMove, playMedia } = createLibraryEntryActions(item, ctx);
@@ -54,7 +56,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   const parent = 'parentPath' in item ? item.parentPath : path;
   const address = [...parent, item.name].join('/');
   const displayParent = 'parentDisplayPath' in item ? item.parentDisplayPath ?? parent : parent;
-  const prefix = 'parentPath' in item ? (expand ? displayParent.slice(path.length) : displayParent) : [];
+  const prefix = 'parentPath' in item ? displayParent.slice(path.length) : [];
   const mediaKind = item.kind === 'photo' || item.kind === 'video' ? item.kind : null;
   const previewEnabled = listing.status === 'complete';
   const previewData = useLibraryPreview({
@@ -131,7 +133,8 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
           return;
         }
         runPressAction(() => {
-          if (mediaKind) playMedia();
+          if (ctx.reveal && !folder && parent.length > path.length) ctx.reveal(parent, item.name);
+          else if (mediaKind) playMedia();
           else if (folder || 'parentPath' in item) void load(folder ? [...parent, item.name] : parent);
           else return;
           // Opening something from the search results ends the search.

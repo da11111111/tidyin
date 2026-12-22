@@ -136,7 +136,7 @@ export default function Library() {
 
   const { query, setQuery, searchOpen, setSearchOpen, 
     filter, setFilter, order, setOrder, showDescendants, setShowDescendants, setExpanded,
-    expand, currentTree, expanding, files } = useLibraryResults({
+    expand, currentTree, expanding, files, searchingBelow, searchPartial } = useLibraryResults({
       db, path, listing, indexed,
     });
   usePreviewPrefetch(listing.status === 'complete' ? listing.rootId : '', path, files, focused && !loading);
@@ -240,6 +240,9 @@ export default function Library() {
               requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, load, rememberMedia,
               beginMediaReturn: () => beginDisplayMeasurement('mediaReturn', path),
               thumbnailDisplayed, measurementVersion, closeSearch: () => { setQuery(''); setSearchOpen(false); },
+              reveal: searchOpen && query.trim() ? (parent, name) => {
+                router.setParams({ openFolder: parent.join('/') || '/', highlight: name });
+              } : undefined,
             }} />;
 
   const [addOpen, setAddOpen] = useState(false);
@@ -382,9 +385,9 @@ export default function Library() {
             filter={filter} setFilter={setFilter} onClose={() => setSortAnchor(null)} />}
           {gridAnchor && <LibraryGridPopover anchor={gridAnchor} text={text} columns={columns}
             onSelect={saveGrid} onClose={() => setGridAnchor(null)} />}
-          {searchOpen && !!query.trim() && !expanding && <Text style={[ui.muted, { color: colors.text }]}>{text.itemCount(files.length)}</Text>}
-          {expanding && <ActivityIndicator />}
-          {currentTree?.partial && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.searchPartial}</Text>}
+          {searchOpen && !!query.trim() && !expanding && !searchingBelow && <Text style={[ui.muted, { color: colors.text }]}>{text.itemCount(files.length)}</Text>}
+          {(expanding || searchingBelow) && <ActivityIndicator />}
+          {(currentTree?.partial || searchPartial) && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.searchPartial}</Text>}
           {/* A column change builds a new list; rebuild its gesture wrapper with it, as on first display. */}
           <GestureDetector key={currentColumns} gesture={directorySwipes}>
           <View ref={listViewportRef} collapsable={false} style={{ flex: 1, marginHorizontal: -12 }} onLayout={onListLayout}>
