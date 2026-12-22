@@ -2,6 +2,70 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-APP-ICON",
+      "decision": "アプリのアイコンを、黒い余白の中に白いフォルダと「tidyin」を置く図柄に替える。右上以外の角はiOSアイコン風の丸みにする。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者が図柄を指定し、提示した案から選んだ。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "右上の角以外をIOSアイコンの角似合わせるイメージ",
+          "これの１で。",
+          "さげなくていい。"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-IDLE-LOCK",
+      "decision": "自動ロックに「なし」を加え、写真・動画の画面への操作と再生中は無操作と数えない。アプリを離れた場合のロックは変えない。",
+      "decision_date": "2026-12-23",
+      "grounds": "再生中に無操作扱いでロックし得ることを確認し、利用者が修正と「なし」の追加を指定した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "直して＋無操作ロックしない　も追加"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_swift_uncompiled",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-LOCK-SCREEN",
+      "decision": "ロック画面はアプリのアイコンと入力欄を常に表示して見出しを出さず、生体認証は自動で開始する。名称はiPhoneが「Face ID」、他は「生体認証」。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者の指定。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "選択肢を押すのではなく、inputが表示されてる状態にして。",
+          "アプリロックという文言もいらない",
+          "以後androidにもリリースするとなると、生体認証のほうが良い？"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-SEARCH-BELOW",
       "decision": "F11。検索は表示中のフォルダと下の階層を対象にし、下の階層の結果はフォルダ名を付け、押すとその場所へ移動して目立たせる。表示中のフォルダ内だけとする以前の決定を置き換える。",
       "decision_date": "2026-12-23",
