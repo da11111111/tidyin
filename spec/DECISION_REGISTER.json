@@ -2,6 +2,28 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-MOVE-SHEET",
+      "decision": "F21。移動先は下から出るシートで選び、ホーム（管理フォルダの最上位）を最初に表示する。フォルダ検索と新規フォルダを備え、「ここに移動」で実行する。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーが従来の移動画面を不適切とし、ホームを初期表示にすることと検索を指定しました。",
+      "source": {
+        "system": "Claude Code conversation",
+        "excerpts": [
+          "移動を押した時の画面だめだなこれ。",
+          "ホームディレクトがデフォルトでよくね。",
+          "検索おいてあげて。"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_and_device_check_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-22-NETWORK-IDENTITY",
       "decision": "F20。ネットワーク先では内部番号（inode）を識別値に使わず0とし、大きさ・作成日時・更新日時（フォルダは作成日時）とデバイス番号で同じ項目かを確認する。端末内では内部番号を含める。保存済み索引は作り直さず識別値を変換する。反映には新しいIPAが必要。",
       "decision_date": "2026-12-22",
