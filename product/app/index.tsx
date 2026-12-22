@@ -35,6 +35,7 @@ import { IconButton, ui } from '../src/ui';
 import { DeleteConfirmationModal } from '../src/DeleteConfirmationModal';
 import { useLanguage } from '../src/language';
 import { readAndIndex } from '../src/libraryRefresh';
+import { searchIndexedFolders } from '../src/searchFolders';
 import { createIndexedFolder } from '../src/libraryIndex';
 import { MoveSheet } from '../src/MoveSheet';
 import { selectionPath, type MoveSelection } from '../src/moveSelection';
@@ -422,7 +423,8 @@ export default function Library() {
           </View>
           </GestureDetector>
           {!!moving?.length && <MoveSheet items={moving} text={text} onCancel={traceLibraryButton('buttonCancel', () => setMoving(null))}
-            read={async (target, saved) => (await readAndIndex(db, target, moving[0].rootId, { useCache: true, indexOnly: saved })).listing}
+            read={async (target) => (await readAndIndex(db, target, moving[0].rootId, { useCache: true })).listing}
+            search={(under, name) => searchIndexedFolders(db, moving[0].rootId, under, name)}
             createFolder={async (target, name) => {
               const result = await createIndexedFolder(db, moving[0].rootId, target, name)
                 .catch((error) => { reportException('index', 'createFolder', error); return 'blocked' as const; });

@@ -7,17 +7,18 @@ import { reportException } from './diagnostics';
 import type { useLabels } from './labels';
 import { buildMoveTargets, selectionPath, type MoveSelection } from './moveSelection';
 import type { DirectoryListing } from './rootFiles';
-import { searchLibrary, type LibraryMatch } from './searchLibrary';
+import type { FolderMatch } from './searchFolders';
 
 type Row = { path: readonly string[]; label: string; location?: string };
 
 /** Picks the destination of a move. It always opens at the top of the selected
  * folder and leaves the library behind it as it was. */
-export function MoveSheet({ items, text, read, createFolder, onCancel, onMove }: {
+export function MoveSheet({ items, text, read, search, createFolder, onCancel, onMove }: {
   items: readonly MoveSelection[];
   text: ReturnType<typeof useLabels>;
-  /** `saved` answers from the saved index only, which is what a search walks. */
-  read: (path: readonly string[], saved: boolean) => Promise<DirectoryListing>;
+  read: (path: readonly string[]) => Promise<DirectoryListing>;
+  /** Folders anywhere below a place, from the saved index. */
+  search: (under: readonly string[], name: string) => Promise<FolderMatch[]>;
   createFolder: (path: readonly string[], name: string) => Promise<boolean>;
   onCancel: () => void;
   onMove: (path: readonly string[]) => void;
@@ -27,7 +28,7 @@ export function MoveSheet({ items, text, read, createFolder, onCancel, onMove }:
   const [shown, setShown] = useState<{ key: string; listing: DirectoryListing } | null>(null);
   const [version, setVersion] = useState(0);
   const [query, setQuery] = useState('');
-  const [found, setFound] = useState<{ key: string; matches: LibraryMatch[] } | null>(null);
+  const [found, setFound] = useState<{ key: string; matches: FolderMatch[] } | null>(null);
   const rootId = items[0].rootId;
   const term = query.trim();
   const key = `${version}/${path.join('/')}`;
@@ -41,7 +42,7 @@ export function MoveSheet({ items, text, read, createFolder, onCancel, onMove }:
 
   useEffect(() => {
     let current = true;
-    void read(path, false).catch((error): DirectoryListing => {
+    void read(path).catch((error): DirectoryListing => {
       reportException('moveSheet', 'read', error);
       return { status: 'unavailable' };
     }).then((listing) => { if (current) setShown({ key, listing }); });
@@ -52,12 +53,14 @@ export function MoveSheet({ items, text, read, createFolder, onCancel, onMove }:
 
   useEffect(() => {
     if (!term) return;
-    const controller = new AbortController();
+    let current = true;
     const timer = setTimeout(() => {
-      void searchLibrary((inner) => read([...path, ...inner], true), rootId, term, controller.signal)
-        .then(({ matches }) => { if (!controller.signal.aborted) setFound({ key: searchKey, matches }); });
+      void search(path, term).catch((error): FolderMatch[] => {
+        reportException('moveSheet', 'search', error);
+        return [];
+      }).then((matches) => { if (current) setFound({ key: searchKey, matches }); });
     }, 300);
-    return () => { clearTimeout(timer); controller.abort(); };
+    return () => { current = false; clearTimeout(timer); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchKey]);
 
@@ -65,10 +68,7 @@ export function MoveSheet({ items, text, read, createFolder, onCancel, onMove }:
   const complete = listing?.status === 'complete' ? listing : null;
   const matches = found?.key === searchKey ? found.matches : null;
   const rows: Row[] = (term
-    ? (matches ?? []).filter((entry) => entry.kind === 'folder').map((entry) => ({
-      path: [...path, ...entry.parentPath, entry.name], label: entry.displayName || entry.name,
-      location: (entry.parentDisplayPath ?? entry.parentPath).join(' / '),
-    }))
+    ? [...matches ?? []]
     : (complete?.entries ?? []).filter((entry) => entry.kind === 'folder').map((entry) => ({
       path: [...path, entry.name], label: entry.displayName || entry.name,
     })))
