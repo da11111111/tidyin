@@ -30,11 +30,9 @@ test('back and forward follow the visited directories without retaining abandone
   assert.equal(sameDirectory(['a'], ['b']), false);
 });
 
-test('a drag goes through when far enough or flicked the same way', async () => {
-  const { swipeCommits } = await import('../src/directoryNavigation.ts');
-  assert.equal(swipeCommits(200, 0, 400), true);
-  assert.equal(swipeCommits(-200, 0, 400), true);
-  assert.equal(swipeCommits(60, 900, 400), true);
-  assert.equal(swipeCommits(60, 100, 400), false);
-  assert.equal(swipeCommits(60, -900, 400), false);
+test('a re-read with the same content needs no redraw', async () => {
+  const { sameListing } = await import('../src/directoryVisitCache.ts');
+  const listing = (name) => ({ status: 'complete', rootId: 'r', entries: [{ name }], partial: false });
+  assert.equal(sameListing(listing('a'), listing('a')), true);
+  assert.equal(sameListing(listing('a'), listing('b')), false);
 });

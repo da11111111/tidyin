@@ -6,6 +6,10 @@ export type PreviewData = { uri: string | null; counts?: { photos: number; video
 // every actual operation. A generation prevents late work restoring cleared data.
 const values = new Map<string, PreviewData>();
 const listeners = new Set<() => void>();
+// What was last shown for an entry, kept while its replacement is being made.
+const shown = new Map<string, PreviewData>();
+export function lastPreview(key: string) { return shown.get(key); }
+export function forgetPreview(key: string) { shown.delete(key); }
 let generation = 0;
 let epoch = 0;
 export function previewCacheGeneration() { return generation; }
@@ -25,9 +29,13 @@ export function putPreviewCache(key: string, value: PreviewData, expectedGenerat
   values.delete(key);
   values.set(key, value);
   if (values.size > 512) values.delete(values.keys().next().value!);
+  shown.delete(key);
+  shown.set(key, value);
+  if (shown.size > 512) shown.delete(shown.keys().next().value!);
 }
 export function clearPreviewCache() {
   values.clear();
+  shown.clear();
   generation++;
   epoch++;
   invalidateDirectoryVisits();

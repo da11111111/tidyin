@@ -7,7 +7,7 @@ import { beginFolderSelectionMeasurement, cancelFolderSelectionMeasurement, fini
 import { rememberDirectory, restoreDirectory } from './directoryRestore';
 import { readAndIndex, refreshCachedDirectory } from './libraryRefresh';
 import { createDirectoryRequestLifetime } from './directoryRequestLifetime';
-import { createDirectoryVisitCache, matchesDirectoryVisit } from './directoryVisitCache';
+import { createDirectoryVisitCache, matchesDirectoryVisit, sameListing } from './directoryVisitCache';
 import { createDirectoryDisplayRestoration } from './directoryDisplayRestoration';
 import { reportException } from './diagnostics';
 import { sameEntryIdentity } from './fileIdentity.ts';
@@ -62,8 +62,11 @@ export function useLibraryNavigation({
   const lastMedia = useRef<LibraryMediaSession | null>(null);
   const [visits] = useState(createDirectoryVisitCache);
   const refreshedDirectories = useRef(new Set<string>());
+  // What each folder last showed, kept even once outdated: going back shows it at once.
+  const shownResults = useRef(new Map<string, Parameters<typeof visits.remember>[1]>());
   const rememberVisit = useCallback((path: readonly string[], result: Parameters<typeof visits.remember>[1]) => {
     if (result.listing.status !== 'complete' || result.recoveryPending) return;
+    shownResults.current.set(JSON.stringify(path), result);
     const generation = directoryVisitEpoch();
     const root = result.listing.rootId;
     void readDirectorySnapshotIdentity(db, root, path).then((snapshot) => {
@@ -75,8 +78,8 @@ export function useLibraryNavigation({
   }), [visits]);
   // The screen a folder was opened from: going back from that folder returns there.
   const returnRef = useRef<{ screen: '/favorites' | '/history'; path: readonly string[] } | null>(null);
-  const [canReturn, setCanReturn] = useState(false);
-  const forgetReturn = useCallback(() => { returnRef.current = null; setCanReturn(false); }, []);
+  const [returnAt, setReturnAt] = useState<string | null>(null);
+  const forgetReturn = useCallback(() => { returnRef.current = null; setReturnAt(null); }, []);
   const restorePending = useRef(true);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [listing, setListing] = useState<DirectoryListing>({ status: 'unselected' });
@@ -113,7 +116,7 @@ export function useLibraryNavigation({
     const request = requests.begin();
     const endLoad = beginLibraryInterval('listState', { loading: true });
     let failed = false;
-    let background: { root: string; key: string } | undefined;
+    let background: { root: string; key: string; held?: boolean } | undefined;
     const restoration = createDirectoryDisplayRestoration(() => queueScrollPosition(segments));
     setOptimizationCancellable(!selecting);
     const isCurrent = () => requests.isCurrent(request.id);
@@ -145,6 +148,7 @@ export function useLibraryNavigation({
       restorePending.current = false;
       callbacks.current.resetImports();
       if (force) visits.clear();
+      if (force || selecting) shownResults.current.clear();
       const visited = visits.get(segments, directoryVisitEpoch());
       const currentListing = listingRef.current;
       let cachedVisit = !selecting && !force && visited?.generation === directoryVisitEpoch()
@@ -159,8 +163,15 @@ export function useLibraryNavigation({
           cachedVisit = undefined;
         }
       }
+      // A folder shown before appears as it was and is checked behind the list.
+      let held: typeof cachedVisit;
+      if (!cachedVisit && !selecting && !force && !sameDirectory(segments, previousPath)) {
+        const last = shownResults.current.get(JSON.stringify(segments));
+        if (last?.listing.status === 'complete' && currentListing.status === 'complete'
+            && last.listing.rootId === currentListing.rootId && await activeRootId() === currentListing.rootId) held = last;
+      }
       if (!isCurrent()) return;
-      if (!cachedVisit) setLoading(true);
+      if (!cachedVisit && !held) setLoading(true);
       setSelectionFailed(false);
       setNotice('');
       if (selecting) callbacks.current.startSelection();
@@ -170,7 +181,7 @@ export function useLibraryNavigation({
       }) : undefined;
       if (selection && !selection.complete && isCurrent()
           && !(selection.root.listing.status === 'complete' && selection.root.listing.partial)) setNotice(text.folderPartial);
-      const next = selection?.root ?? cachedVisit ?? await readAndIndex(db, segments, undefined, {
+      const next = selection?.root ?? cachedVisit ?? held ?? await readAndIndex(db, segments, undefined, {
         useCache: !force, progressId: selecting ? request.id : undefined, signal: request.signal, initialListing,
         onListing: (initial) => {
           if (!isCurrent()) return;
@@ -195,7 +206,9 @@ export function useLibraryNavigation({
           if (refreshRootAfterSelection && shouldRefreshSelectedRoot(next.cached, segments, selecting, params.rootChanged)
               && !refreshedDirectories.current.has(key)) background = { root: next.listing.rootId, key };
         }
-        rememberVisit(segments, next);
+        // A held result is outdated by definition: it must not count as a fresh visit.
+        if (held) background = { root: next.listing.rootId, key, held: true };
+        else rememberVisit(segments, next);
         forward.current = selecting ? [] : recordDirectoryVisit(previousPath, segments, forward.current);
         if (selecting) {
           lastMedia.current = null;
@@ -232,11 +245,12 @@ export function useLibraryNavigation({
         inFlightRef.current = false;
         setLoading(false);
         if (background) {
-          const { root, key } = background;
+          const { root, key, held } = background;
           void directoryBackgroundRefresh.run({
             root, activeRoot: activeRootId,
             current: () => requests.isCurrent(request.id) && !inFlightRef.current && focusPath.current === segments,
-            read: (signal) => refreshCachedDirectory(db, segments, root, signal),
+            read: (signal) => held ? readAndIndex(db, segments, root, { useCache: true, signal })
+              : refreshCachedDirectory(db, segments, root, signal),
             publish: (result) => {
               if (result.listing.status !== 'complete' || result.listing.rootId !== root || result.listing.partial
                   || !result.indexed || result.recoveryPending) {
@@ -248,7 +262,8 @@ export function useLibraryNavigation({
               }
               refreshedDirectories.current.add(key);
               rememberVisit(segments, result);
-              setListing(result.listing);
+              // The same content keeps the same object: the list is not touched at all.
+              setListing((current) => sameListing(current, result.listing) ? current : result.listing);
               setIndexed(true);
               setPartialAccess(null);
               setCachedListing(false);
@@ -327,14 +342,6 @@ export function useLibraryNavigation({
     if (!returnToOrigin()) void load(focusPath.current.slice(0, -1));
   }, [load, returnToOrigin]);
 
-  /** The folder a swipe would open, when it stays on this screen. */
-  const swipeFolder = useCallback((direction: 'left' | 'right') => {
-    const opened = returnRef.current;
-    if (direction === 'right' && opened && sameDirectory(opened.path, focusPath.current)) return null;
-    const target = directorySwipeTarget(focusPath.current, direction, forward.current, !!lastMedia.current);
-    return target?.type === 'directory' && !sameDirectory(target.path, focusPath.current) ? target.path : null;
-  }, []);
-
   const handleDirectorySwipe = useCallback((direction: 'left' | 'right') => {
     if (inFlightRef.current || isScrollLocked()) return;
     if (direction === 'right' && returnToOrigin()) return;
@@ -354,7 +361,7 @@ export function useLibraryNavigation({
         forgetReturn();
         if (params.returnTo === 'favorites' || params.returnTo === 'history') {
           returnRef.current = { screen: `/${params.returnTo}`, path: segments };
-          setCanReturn(true);
+          setReturnAt(JSON.stringify(segments));
         }
         void load(segments);
       } else setNotice(text.folderUnavailable);
@@ -426,6 +433,6 @@ export function useLibraryNavigation({
     path, listing, loading, indexed, partialAccess, recoveryPending, cachedListing,
     optimization, optimizationCancellable, selectionFailed, load, cancelOptimization, retryDirectory, resetNavigationHistory,
     setListing, setIndexed, setPartialAccess, setRecoveryPending, setLoading, rememberMedia, handleDirectorySwipe,
-    goBack, canReturn, swipeFolder,
+    goBack, canReturn: returnAt !== null, returnsElsewhere: returnAt === JSON.stringify(path),
   };
 }
