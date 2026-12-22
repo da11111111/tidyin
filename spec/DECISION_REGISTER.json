@@ -2,6 +2,26 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-LIBRARY-TAB-HOME",
+      "decision": "ライブラリの下位階層で下部の「ライブラリ」タブを押すと最上位に戻る。他のタブから切り替える場合は元の階層を保つ。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者が、フォルダ内にいる時にフッターのライブラリで移動できるようにしたいと指定した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "ファイルいるとき、フッダーのライブラリ押したら移動するようにして欲しい。"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-LOCK-BLANK-CHECKING",
       "decision": "生体認証の確認中はロック画面を描かず無地にする。取消・失敗時はパスコード入力欄のあるロック画面を表示する。",
       "decision_date": "2026-12-23",
