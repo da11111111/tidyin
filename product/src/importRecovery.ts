@@ -1,4 +1,4 @@
-import { reportException } from './diagnostics.ts';
+import { reportDiagnostic, reportException } from './diagnostics.ts';
 import { classifyMove, type FileObservation } from './moveRecovery.ts';
 
 type ImportAddress = {
@@ -25,7 +25,12 @@ type ImportPorts = {
   publish: (address: ImportAddress) => Promise<void>;
   markPublishing: () => Promise<boolean>;
   commit: () => Promise<boolean>;
+  wait?: (ms: number) => Promise<void>;
 };
+
+/** A share can refuse to read a file for a moment after it was renamed into place. */
+const confirmDelays = [500, 1000, 2000];
+const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
 /** The journal already holds the staging fingerprint from verification. Passing false
  * is the restart path, which reconciles evidence without repeating a file operation.
@@ -50,7 +55,17 @@ export async function publishImport(
       // Some providers commit the rename before returning an error.
     }
   }
-  if (await evidence() !== 'published') return 'pending';
+  let after = await evidence();
+  // Only for the attempt just made: restart reconciliation answers from what is there now.
+  for (const delay of attempt ? confirmDelays : []) {
+    if (after === 'published') break;
+    await (ports.wait ?? pause)(delay);
+    after = await evidence();
+  }
+  if (after !== 'published') {
+    if (attempt) reportDiagnostic('importRecovery', 'unconfirmed', 'error');
+    return 'pending';
+  }
   return await ports.commit() ? 'committed' : 'pending';
 }
 
