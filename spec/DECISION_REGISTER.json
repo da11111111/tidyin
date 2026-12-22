@@ -2,6 +2,26 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-IMPORT-DUPLICATE",
+      "decision": "インポートは重複を省かない。同じ内容や同じ名前のファイルがある場合は、番号を付けた別名で追加する。圧縮・解凍の出力名の扱いは変えない。",
+      "decision_date": "2026-12-23",
+      "grounds": "重複が追加されず、完了とだけ表示されることを利用者が指摘した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "重複も別名で追加して"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-AD-ON-SELECT",
       "decision": "管理フォルダを選んだ時は、整理の有無にかかわらず広告の表示機会にする。出さなかった理由は利用者の情報を含めず診断ログに残す。",
       "decision_date": "2026-12-23",
