@@ -1,6 +1,6 @@
 export const contextTargetScale = 1.7;
-export const contextLongPressDelay = 600;
-export const contextPreviewStartDelay = 600;
+export const contextLongPressDelay = 400;
+export const contextPreviewStartDelay = 400;
 export const contextMenuMinWidth = 160;
 
 export function contextPressStartDelay(start: number, now: number) {

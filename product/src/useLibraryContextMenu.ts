@@ -66,7 +66,12 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
   // While the menu is open the lifted thumbnail shows what the item holds.
   const [expanded, setExpanded] = useState(false);
   // Its own value: a view that comes and goes must not share the one that lifts the thumbnail.
-  const [contentsFade] = useState(() => new Animated.Value(1));
+  const [contentsFade] = useState(() => new Animated.Value(0));
+  // Started after the contents are on screen, so the whole fade is seen.
+  useEffect(() => {
+    if (!expanded) return;
+    Animated.timing(contentsFade, { toValue: 1, duration: reduceMotion ? 0 : 220, useNativeDriver: true }).start();
+  }, [contentsFade, expanded, reduceMotion]);
   const releasePendingPress = useCallback(() => {
     unregisterPendingPress.current?.();
     unregisterPendingPress.current = null;
@@ -74,7 +79,7 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
   const setOwnMenuLock = useCallback((open: boolean) => {
     if (menuLocked.current === open) return;
     menuLocked.current = open;
-    if (open) contentsFade.setValue(1);
+    if (open) contentsFade.setValue(0);
     setExpanded(open);
     traceLibraryEvent('listLock', { locked: open, active: open });
     setContextMenuOpen(menuOwner, open);

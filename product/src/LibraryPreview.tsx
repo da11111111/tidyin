@@ -130,6 +130,7 @@ type PreviewViewProps = {
   selected?: boolean;
   /** Smaller corners for a picture drawn very small. */
   radius?: number;
+  grid?: boolean;
   onDisplayed?: () => void;
   displayVersion?: number;
   traceIndex?: number;
@@ -141,12 +142,13 @@ type PreviewViewProps = {
 
 const displayedPictures = new Set<string>();
 
-export function LibraryPreviewView({ item, data: { uri }, ratio, selected = false, onDisplayed, displayVersion, traceIndex, contents, contentsOpacity, radius }: PreviewViewProps) {
+export function LibraryPreviewView({ item, data: { uri }, ratio, selected = false, onDisplayed, displayVersion, traceIndex, contents, contentsOpacity, radius, grid }: PreviewViewProps) {
   const { colors } = useTheme();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const showImage = !!uri && failedUri !== uri;
   const itemKind = libraryTraceKind[item.kind];
+  const folderShape = grid && item.kind === 'folder' && !showImage;
   useEffect(() => {
     traceLibraryEvent('previewMount', { index: traceIndex, itemKind });
     return () => traceLibraryEvent('previewUnmount', { index: traceIndex, itemKind });
@@ -155,11 +157,13 @@ export function LibraryPreviewView({ item, data: { uri }, ratio, selected = fals
     if (showImage && loadedUri === uri) onDisplayed?.();
   }, [showImage, loadedUri, uri, onDisplayed, displayVersion]);
   return (
-    <View accessible={false} style={[styles.preview, { backgroundColor: colors.card },
+    <View accessible={false} style={[styles.preview, { backgroundColor: folderShape && !contents ? 'transparent' : colors.card },
+      grid && styles.gridPreview,
       ratio ? { aspectRatio: ratio, width: '100%' } : { width: 38, height: 38 },
       radius !== undefined && { borderRadius: radius }]}>
       {/* A picture shown before needs no icon behind it while a rebuilt row decodes it again. */}
-      {(!showImage || (loadedUri !== uri && !displayedPictures.has(uri))) && <SymbolView name={symbols[item.kind]} size={20} tintColor={colors.text} />}
+      {(!showImage || (loadedUri !== uri && !displayedPictures.has(uri))) && <SymbolView name={folderShape ? 'folder.fill' : symbols[item.kind]} size={grid ? 28 : 20}
+          style={folderShape && styles.folderShape} tintColor={folderShape ? colors.primary : colors.text} />}
       {showImage && <Image accessible={false} source={{ uri }} style={StyleSheet.absoluteFill} fadeDuration={0}
         onLoad={() => { traceLibraryEvent('previewImageLoad', { index: traceIndex, itemKind }); setLoadedUri(uri); displayedPictures.add(uri); }}
         onError={() => { traceLibraryEvent('previewImageError', { index: traceIndex, itemKind }); setFailedUri(uri); }} />}
@@ -172,7 +176,7 @@ export function LibraryPreviewView({ item, data: { uri }, ratio, selected = fals
           resizeMode="contain" style={[StyleSheet.absoluteFill, { backgroundColor: colors.card }]} />}
         {contents}
       </Animated.View>}
-      {selected && <View pointerEvents="none" style={[styles.selectionBorder, { borderColor: colors.primary }]} />}
+      {selected && <View pointerEvents="none" style={[styles.selectionBorder, grid && styles.gridPreview, { borderColor: colors.primary }]} />}
     </View>
   );
 }
@@ -190,6 +194,8 @@ export function previewContents(rootId: string, address: string, item: ScannedEn
 
 const styles = StyleSheet.create({
   preview: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 12 },
+  gridPreview: { borderRadius: 2 },
+  folderShape: { width: '56%', height: '56%' },
   folderBadge: { position: 'absolute', left: 4, bottom: 4, borderRadius: 6, padding: 3 },
   selectionBorder: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderWidth: 3, borderRadius: 12 },
 });

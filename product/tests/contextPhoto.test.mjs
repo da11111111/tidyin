@@ -29,3 +29,9 @@ test('the small tiles inside a folder have small corners, the list keeps its own
   assert.match(source, /ratio=\{16 \/ 9\} radius=\{3\}/);
   assert.match(source, /preview: \{[^}]*borderRadius: 12 \}/);
 });
+
+test('the contents fade in over the thumbnail once the menu is confirmed', async () => {
+  const hook = await readFile(new URL('../src/useLibraryContextMenu.ts', import.meta.url), 'utf8');
+  assert.match(hook, /if \(open\) contentsFade\.setValue\(0\);/);
+  assert.match(hook, /if \(!expanded\) return;\s*Animated\.timing\(contentsFade, \{ toValue: 1, duration: reduceMotion \? 0 : 220/);
+});

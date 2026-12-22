@@ -14,7 +14,7 @@ import { libraryStyles as styles } from './libraryStyles';
 import type { PendingLibraryPresses } from './pendingLibraryPress';
 import type { ZipSelection } from './zipSelection';
 
-const aspectRatios = { 1: undefined, 2: 1.82, 3: 1.48, 4: 1 };
+const aspectRatios = { 1: undefined, 2: 1, 3: 1, 4: 1 };
 type Entry = LibraryEntryItem;
 export type LibraryEntryPresentationContext = {
   expand: boolean;
@@ -89,7 +89,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   const preview = previewEnabled ? (
     <LibraryPreviewView item={item} data={displayedPreview}
       onDisplayed={previewVisible ? thumbnailDisplayed : undefined} displayVersion={measurementVersion}
-      ratio={aspectRatios[currentColumns]} photoLabel={text.photo} videoLabel={text.video}
+      ratio={aspectRatios[currentColumns]} grid={currentColumns !== 1} photoLabel={text.photo} videoLabel={text.video}
       selected={!!selected && !!marked} traceIndex={previewIndex}
       contentsOpacity={contentsFade} contents={expanded && listing.status === 'complete' ? previewContents(listing.rootId, address, item) : undefined} />
   ) : null;
@@ -116,6 +116,8 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
       testID={selecting ? undefined : mediaKind ? `library.media.${item.name}` : folder || 'parentPath' in item ? `library.folder.${item.name}` : undefined}
       disabled={selecting ? !canEdit : loading}
       style={styles.fileName} delayLongPress={contextLongPressDelay}
+      accessibilityActions={currentColumns !== 1 && !selecting ? [{ name: 'menu', label: text.itemActions }] : undefined}
+      onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'menu') openContextMenu(entryRef.current); }}
       onPressIn={selecting ? () => {
         const token = ++selectionSequence.current;
         selectionTap.current = { start: performance.now(), expected: !marked, token };
@@ -143,14 +145,13 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     <Animated.View collapsable={false} testID={ctx.highlighted ? 'library.highlight' : undefined} onTouchStart={selecting ? () => {
       traceLibraryEvent('pressIn', { index: previewIndex, selected: !!marked, active: true, ready: canEdit });
     } : undefined} style={[currentColumns === 1 ? [row, styles.fileRow] : {
-      width: (width - 8) / currentColumns, padding: 2, position: 'relative' as const,
-    }, previewActive && styles.previewLayer, pulse]}>
+      width: (width - 8) / currentColumns, position: 'relative' as const,
+    }, currentColumns !== 1 && styles.gridCell, previewActive && styles.previewLayer, pulse]}>
       <View collapsable={false} style={[styles.fileName, previewActive && styles.previewLayer]}>{entry}</View>
-      <View pointerEvents={selected ? 'none' : currentColumns === 1 ? 'auto' : 'box-none'}
+      {/* A card has no button of its own; a long press opens its menu. */}
+      {currentColumns === 1 && <View pointerEvents={selected ? 'none' : 'auto'}
         accessibilityElementsHidden={!!selected} importantForAccessibility={selected ? 'no-hide-descendants' : 'auto'}
-        style={[styles.fileRow, currentColumns !== 1 && { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }, selected && { opacity: 0 }]}>
-        {currentColumns === 1 ? (
-        <>
+        style={[styles.fileRow, selected && { opacity: 0 }]}>
           {canEdit && <><Pressable accessibilityRole="button" testID={`library.rename.${item.name}`} disabled={loading}
             onPress={() => executeAction('rename')} style={styles.rowAction}>
             <Text style={{ color: colors.text }}>{text.rename}</Text>
@@ -163,13 +164,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
             onPress={() => openContextMenu(entryRef.current)} style={styles.rowAction}>
             <SymbolView name="ellipsis" size={20} tintColor={colors.text} />
           </Pressable>
-        </>
-      ) : <Pressable accessibilityRole="button" accessibilityLabel={text.itemActions}
-        testID={`library.actions.${item.name}`} disabled={loading} onPress={() => openContextMenu(entryRef.current)} hitSlop={6}
-        style={[styles.cardAction, { backgroundColor: colors.background }]}>
-        <SymbolView name="ellipsis" size={16} tintColor={colors.text} />
-      </Pressable>}
-      </View>
+      </View>}
     </Animated.View>
   );
 }

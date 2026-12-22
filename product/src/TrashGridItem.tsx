@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { verifiedTrashOwner } from './archiveDisposal';
 import { reportException } from './diagnostics';
 import { LibraryPreviewView } from './LibraryPreview';
+import { libraryStyles } from './libraryStyles';
 import type { useLabels } from './labels';
 import { getThumbnail, observeFile } from './rootFiles';
 import { createThumbnailRequests } from './thumbnailRequests';
@@ -15,7 +16,6 @@ import type { TrashRow } from './trashTypes';
 import type { GridColumns } from './LibraryGridPopover';
 
 const requestThumbnail = createThumbnailRequests(getThumbnail);
-const ratios: Record<GridColumns, number> = { 2: 1.82, 3: 1.48, 4: 1 };
 
 function useTrashThumbnail(rootId: string, item: TrashRow, enabled: boolean) {
   const db = useSQLiteContext();
@@ -57,8 +57,8 @@ export function TrashGridItem({ item, rootId, columns, width, visible, text, onR
   const uri = useTrashThumbnail(rootId, item, visible);
   const preview = { name: item.name, kind: item.kind, stableIdentity: item.fingerprint };
   const originalParent = item.original_locator.split('/').slice(0, -1).join('/');
-  return <View style={{ width: (width - 8) / columns, padding: 2 }}>
-    <LibraryPreviewView item={preview} data={{ uri }} ratio={ratios[columns]} photoLabel={text.photo} videoLabel={text.video} />
+  return <View style={[{ width: (width - 8) / columns }, libraryStyles.gridCell]}>
+    <LibraryPreviewView item={preview} data={{ uri }} ratio={1} grid photoLabel={text.photo} videoLabel={text.video} />
     <Text numberOfLines={1} testID={`trash.item.${item.name}`} style={[styles.name, { color: colors.text }]}>{item.name}</Text>
     <Text numberOfLines={1} style={[styles.detail, { color: colors.text }]}>{text.trashDays(trashDaysRemaining(item.elapsed_ms))}</Text>
     {!!originalParent && <Text numberOfLines={1} style={[styles.detail, { color: colors.text }]}>{originalParent}</Text>}
@@ -77,8 +77,8 @@ export function TrashGridItem({ item, rootId, columns, width, visible, text, onR
 }
 
 const styles = StyleSheet.create({
-  name: { fontSize: 14, minHeight: 24, textAlignVertical: 'center' },
-  detail: { fontSize: 12 },
+  name: { fontSize: 14, minHeight: 24, textAlign: 'center', textAlignVertical: 'center' },
+  detail: { fontSize: 12, textAlign: 'center' },
   actions: { flexDirection: 'row' },
   action: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

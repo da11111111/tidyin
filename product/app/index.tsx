@@ -1,3 +1,4 @@
+import { showsDescendantToggle } from '../src/descendantToggle';
 import { directoryBackgroundRefresh } from '../src/directoryBackgroundRefresh';
 import { useLibraryResults } from '../src/useLibraryResults';
 import { usePreviewPrefetch } from '../src/LibraryPreview';
@@ -358,7 +359,7 @@ export default function Library() {
               label={selected ? text.cancel : text.select} selected={!!selected}
               onPress={traceLibraryButton('buttonSelect', () => { directoryBackgroundRefresh.cancel(); setSelected(selected ? null : []); })} />}
             <View style={styles.toolbarSpacer} />
-            {path.length > (returning ? 1 : 0) && (
+            {showsDescendantToggle(listing, path.length, returning, showDescendants) && (
               <Pressable accessibilityRole="switch" accessibilityLabel={descendantAccessibilityLabel(language) ?? text.showDescendants}
                 accessibilityState={{ checked: showDescendants }}
                 testID="library.descendants-toggle" style={styles.selectBox}
