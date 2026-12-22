@@ -82,3 +82,13 @@ test('settles a previous failed move only when the original is still verified', 
   assert.equal(await reconcileMove(ports, address, 'needs_recovery'), 'blocked');
   assert.deepEqual(calls, ['cancelled']);
 });
+
+test('a file the SMB provider has renumbered is still recognised after the move', async () => {
+  const { classifyMove } = await import('../src/moveRecovery.ts');
+  const gone = { state: 'absent' };
+  const at = (fingerprint) => ({ state: 'present', fingerprint });
+  assert.equal(classifyMove('1:10:5:7:0:9:0', gone, at('1:22:5:7:0:9:0')), 'moved');
+  assert.equal(classifyMove('1:10:5:7:0:9:0', at('1:22:5:7:0:9:0'), gone), 'unchanged');
+  // A different size is a different file.
+  assert.equal(classifyMove('1:10:5:7:0:9:0', gone, at('1:22:6:7:0:9:0')), 'pending');
+});

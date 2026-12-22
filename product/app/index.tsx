@@ -23,6 +23,7 @@ import { useHighlightedEntry } from '../src/useHighlightedEntry';
 import { useReduceMotion } from '../src/useReduceMotion';
 import { FolderStack } from '../src/FolderStack';
 import { DelayedSpinner } from '../src/DelayedSpinner';
+import { DirectoryTitle, type ScreenMotion } from '../src/DirectoryTitle';
 import { LibrarySortPopover } from '../src/LibrarySortPopover';
 import { gridColumns, LibraryGridPopover, type GridColumns } from '../src/LibraryGridPopover';
 import type { PopoverAnchor } from '../src/AnchoredPopover';
@@ -238,6 +239,9 @@ export default function Library() {
             }} />;
 
   const [addOpen, setAddOpen] = useState(false);
+  const [screenMotion, setScreenMotion] = useState<ScreenMotion | null>(null);
+  const [swipedFrom, setSwipedFrom] = useState<string | null>(null);
+  const settleSwipe = useCallback(() => setSwipedFrom(null), []);
   const [hiddenPartial, setHiddenPartial] = useState<typeof listing>();
   const [hiddenRecovery, setHiddenRecovery] = useState(false);
   if (hiddenRecovery && !recoveryPending) setHiddenRecovery(false);
@@ -314,28 +318,30 @@ export default function Library() {
       {loading && listing.status !== 'complete' ? <ActivityIndicator /> : listing.status === 'complete' ? (
         <>
           <View style={[styles.breadcrumb, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            {(path.length > 0 || canReturn) && <Pressable accessibilityRole="button" accessibilityLabel={text.parentFolder}
+            <DirectoryTitle path={path} motion={screenMotion} swiped={swipedFrom} onSettled={settleSwipe} cover={colors.card}
+              counts={!moving && <View style={styles.folderStats}>
+              {(['folder', 'video', 'photo'] as const).map((kind) => {
+                const count = listing.entries.filter((item) => item.kind === kind).length;
+                return count > 0 && <View key={kind} style={styles.folderStat}>
+                  <SymbolView name={kind} size={15} tintColor={colors.text} />
+                  <Text style={{ color: colors.text }}>{count}</Text>
+                </View>;
+              })}
+            </View>}
+              hasBack={path.length > 0 || canReturn} back={<Pressable accessibilityRole="button" accessibilityLabel={text.parentFolder}
               testID="library.back" disabled={loading} onPress={traceLibraryButton('buttonBack', () => { setSearchOpen(false); setQuery(''); goBack(); })}
               style={styles.folderBack}>
               <SymbolView name="chevron.left" size={19} tintColor={colors.primary} />
-            </Pressable>}
+            </Pressable>}>
             {path.length === 0 && !moving ? <Pressable accessibilityRole="button" accessibilityLabel={text.chooseFolder}
               disabled={loading} onPress={traceLibraryButton('buttonRoot', () => { void load([], true); })} style={styles.rootLabel}>
               <SymbolView name="folder" size={20} tintColor={colors.text} />
-              <Text numberOfLines={2} style={[styles.breadcrumbText, { color: colors.text }]}>{listing.label}</Text>
+              <Text numberOfLines={2} style={[styles.breadcrumbText, styles.rootName, { color: colors.text }]}>{listing.label}</Text>
               <SymbolView name="chevron.right" size={13} tintColor={colors.text} />
             </Pressable> : <Text numberOfLines={2} style={[styles.breadcrumbText, { color: colors.text }]}>
               {listing.directoryLabel || currentDirectoryName(listing.label, path)}
             </Text>}
-            {!moving && <><View style={styles.folderStats}>
-              <SymbolView name="folder" size={15} tintColor={colors.text} />
-              <Text style={{ color: colors.text }}>{listing.entries.filter((item) => item.kind === 'folder').length}</Text>
-              <SymbolView name="video" size={15} tintColor={colors.text} />
-              <Text style={{ color: colors.text }}>{listing.entries.filter((item) => item.kind === 'video').length}</Text>
-              <SymbolView name="photo" size={15} tintColor={colors.text} />
-              <Text style={{ color: colors.text }}>{listing.entries.filter((item) => item.kind === 'photo').length}</Text>
-            </View>
-            </>}
+            </DirectoryTitle>
           </View>
           {restoringTrash.length > 0 && <View style={styles.fileRow}>
             <Button title={text.restoreHere} disabled={!indexed || !!moving} onPress={traceLibraryButton('buttonRestore', restoreHere)} />
@@ -377,7 +383,7 @@ export default function Library() {
           <GestureDetector key={currentColumns} gesture={directorySwipes}>
           <View ref={listViewportRef} collapsable={false} style={{ flex: 1, marginHorizontal: -12 }} onLayout={onListLayout}>
           <FolderStack root={listing.status === 'complete' ? listing.rootId : ''} path={path} background={colors.background}
-            nativeBack={nativeBack && swipesAllowed} onBack={goBack} render={() => <>
+            nativeBack={nativeBack && swipesAllowed} onBack={goBack} onMotion={setScreenMotion} onSwiped={setSwipedFrom} render={() => <>
           <LibraryCellLayer.Provider value={previewIndex === null ? null : Math.floor(previewIndex / currentColumns)}>
           <GestureFlatList ref={(list) => { listRef.current = list; }} simultaneousWith={directorySwipes} key={currentColumns} testID={`library.layout.${currentColumns}`} numColumns={currentColumns} data={files}
             CellRendererComponent={LibraryCell} extraData={{ previewIndex, visibleIndices, highlighted }} scrollEnabled={!contextMenuOpen}

@@ -1,4 +1,5 @@
 import { reportDiagnostic, reportException } from './diagnostics.ts';
+import { sameEntryIdentity } from './fileIdentity.ts';
 export type FileObservation =
   | { state: 'present'; fingerprint: string | null }
   | { state: 'absent' }
@@ -12,10 +13,12 @@ export function classifyMove(
   destination: FileObservation,
 ): MoveEvidence {
   if (!expected) return 'pending';
-  if (source.state === 'absent' && destination.state === 'present' && destination.fingerprint === expected) {
+  // SMB renumbers files on later listings: the number alone does not make it another file, and
+  // an operation judged "ambiguous" for that would stay unfinished and block the whole folder.
+  if (source.state === 'absent' && destination.state === 'present' && sameEntryIdentity(expected, destination.fingerprint)) {
     return 'moved';
   }
-  if (destination.state === 'absent' && source.state === 'present' && source.fingerprint === expected) {
+  if (destination.state === 'absent' && source.state === 'present' && sameEntryIdentity(expected, source.fingerprint)) {
     return 'unchanged';
   }
   return 'pending';

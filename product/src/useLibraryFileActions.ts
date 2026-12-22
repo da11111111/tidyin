@@ -21,6 +21,7 @@ import { planZipSelection, type ZipSelection } from './zipSelection';
 import { planRarGroup } from './rarVolumes';
 import type { TaskStatus } from './statusSummary';
 import { listTrash, purgeTrashEntry, restoreTrash, trashSelected } from './trash';
+import { sameEntryIdentity } from './fileIdentity';
 import { planTrashSelection } from './trashPlan';
 import { directoryBackgroundRefresh } from './directoryBackgroundRefresh';
 
@@ -340,16 +341,22 @@ export function useLibraryFileActions(context: FileActionContext) {
     setNotice('');
     try {
       const itemIDs: string[] = [];
+      const selections: ZipSelection[] = [];
       for (const item of plan.items) {
-        const row = await db.getFirstAsync<{ id: string }>(
-          `SELECT id FROM items WHERE root_id = ? AND relative_path = ?
-           AND provider_id = ? AND kind = ? AND state = 'active';`,
-          plan.rootId, item.originalPath, item.expectedIdentity, item.kind,
+        const row = await db.getFirstAsync<{ id: string; identity: string | null }>(
+          `SELECT id, provider_id AS identity FROM items WHERE root_id = ? AND relative_path = ?
+           AND kind = ? AND state = 'active';`,
+          plan.rootId, item.originalPath, item.kind,
         );
         if (!row) { reportDiagnostic('trash', 'selectedRowMissing'); setNotice(text.trashBlocked); return; }
+        // The list may hold the number this file had before SMB gave it a new one.
+        if (!row.identity || !sameEntryIdentity(row.identity, item.expectedIdentity ?? null)) {
+          reportDiagnostic('trash', 'selectedIdentityChanged'); setNotice(text.trashBlocked); return;
+        }
         itemIDs.push(row.id);
+        selections.push({ ...item, kind: item.kind as ZipSelection['kind'], expectedIdentity: row.identity });
       }
-      const moved = await trashSelected(db, entries);
+      const moved = await trashSelected(db, selections);
       if (moved === 'blocked' || moved === 'pending') { setNotice(text.trashBlocked); return; }
 
       let complete = moved === 'committed';

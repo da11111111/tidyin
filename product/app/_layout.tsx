@@ -2,12 +2,13 @@ import { Tabs } from 'expo-router';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useTheme } from 'expo-router/react-navigation';
 import type { ColorValue } from 'react-native';
-import { SQLiteProvider } from 'expo-sqlite';
+import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AppearanceProvider } from '../src/appearance';
 import { migrate } from '../src/database';
+import { waitWhenBusy } from '../src/databaseBusy';
 import { LanguageProvider } from '../src/language';
 import { useLabels } from '../src/labels';
 import { LibraryContextOverlayProvider } from '../src/LibraryContextOverlay';
@@ -19,10 +20,15 @@ import { installRuntimeDiagnostics } from '../src/runtimeDiagnostics';
 
 installRuntimeDiagnostics();
 
+async function openDatabase(db: SQLiteDatabase) {
+  waitWhenBusy(db);
+  await migrate(db);
+}
+
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-    <SQLiteProvider databaseName="tidyin.db" onInit={migrate}>
+    <SQLiteProvider databaseName="tidyin.db" onInit={openDatabase}>
       <LanguageProvider><AppearanceProvider><SecurityProvider><MonetizationProvider><StorageProvider><TabLayout /></StorageProvider></MonetizationProvider></SecurityProvider></AppearanceProvider></LanguageProvider>
     </SQLiteProvider>
     </GestureHandlerRootView>

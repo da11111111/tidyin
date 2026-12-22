@@ -6,16 +6,15 @@ const source = readFileSync(new URL('../app/index.tsx', import.meta.url), 'utf8'
 
 test('library header shows folder, video and photo counts without available space', () => {
   const headerStart = source.indexOf('<View style={styles.folderStats}>');
-  const headerEnd = source.indexOf('</View>', headerStart);
+  const headerEnd = source.indexOf('</View>}', headerStart);
   assert.notEqual(headerStart, -1);
   assert.notEqual(headerEnd, -1);
   const counts = source.slice(headerStart, headerEnd);
-  assert.match(counts, /SymbolView name="folder"/);
-  assert.match(counts, /item\.kind === 'folder'/);
-  assert.match(counts, /SymbolView name="video"/);
-  assert.match(counts, /item\.kind === 'video'/);
-  assert.match(counts, /SymbolView name="photo"/);
-  assert.match(counts, /item\.kind === 'photo'/);
+  // A kind that is absent is left out, and the others close up to the right.
+  assert.match(counts, /\['folder', 'video', 'photo'\] as const/);
+  assert.match(counts, /item\.kind === kind/);
+  assert.match(counts, /style=\{styles\.folderStat\}/);
+  assert.match(counts, /return count > 0 && <View key=\{kind\}/);
   assert.doesNotMatch(source, /listing\.availableBytes/);
 });
 
