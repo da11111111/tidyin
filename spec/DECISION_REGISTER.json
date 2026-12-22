@@ -2,6 +2,53 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-SMB-RENUMBERED-IDENTITY",
+      "decision": "F01・F03。読み込みと索引登録では、番号（inode）だけが変わった項目を同じ項目として扱う。移動・削除等の直前確認は厳密なまま変えない。",
+      "decision_date": "2026-12-22",
+      "grounds": "SMBで281フォルダが番号不一致により除外されたログを受けた、段階1（読み込みの修正）の実施指示。番号が一覧のたびに変わるという原因は推定。比較する属性は実装上の設計判断。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["1から進めて"]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "product/src/fileIdentity.ts",
+        "product/src/scanPlan.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-BACKGROUND-FOLDER-SCAN",
+      "decision": "F01・F03。管理フォルダ選択ではルート直下の処理後に一覧を開き、子フォルダの読み込みは裏で続ける。実行中はtidyinロゴの横に角丸四角でくるくるマークと「整理中…」「Tidying…」を表示する。",
+      "decision_date": "2026-12-22",
+      "grounds": "全下位層の走査に時間がかかるという指摘に対するA案の承認と、表示位置・形・文言の指定。画面移動で継続、再起動後の再開、裏では復旧処理をしない点は実装上の設計判断。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": [
+          "Aで。３で小さく調査中ではなく、tidyinロゴの横あたりに　小さく　くるくるマークといっしょになんか文言出したい。",
+          "整理中… Tidying… これで。角丸四角のなかにくるくると文言で",
+          "整理中... のくるくるの真ん中に進捗%出るようにしたいけど可能？"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "product/src/optimizeDirectories.ts",
+        "product/src/backgroundScan.ts",
+        "product/src/BackgroundScanBadge.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-21-LIBRARY-INTERACTION-AND-SETTINGS",
       "decision": "F03・F08・F09・F10・F15・F16・F17・F20。600ms静止後の長押し、SMB同一ルートの有効キャッシュ再利用、ごみ箱の一覧グリッドと復元・完全削除、処理後の選択終了、複数選択ZIPの全件処理を定める。解凍検証成功後は管理対象アーカイブを既存ごみ箱へ移し、外部取り込み元と失敗・取消時の原本を保持する。設定の独立したストレージ項目と容量表示を除き、ごみ箱の下にキャッシュ削除を置く。履歴は重複なしの最新30件とする。 設定の広告案内は「1日1回広告が表示されます　ごめんねorz」と表示する。",
       "decision_date": "2026-12-21",
