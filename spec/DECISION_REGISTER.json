@@ -2,6 +2,71 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-NETWORK-IDENTITY",
+      "decision": "F20。ネットワーク先では内部番号（inode）を識別値に使わず0とし、大きさ・作成日時・更新日時（フォルダは作成日時）とデバイス番号で同じ項目かを確認する。端末内では内部番号を含める。保存済み索引は作り直さず識別値を変換する。反映には新しいIPAが必要。",
+      "decision_date": "2026-12-22",
+      "grounds": "SMBで内部番号が読み直しのたびに変わり、削除・移動・取り込みの不具合が繰り返し起きたため、ユーザーが再設計を指示し承認しました。",
+      "source": {
+        "system": "Claude Code conversation",
+        "excerpts": [
+          "inodeで管理するのをやめるのは？",
+          "再度設計を",
+          "ok"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_build_and_device_check_pending",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-FOLDER-SWIPE-MOTION",
+      "decision": "F19。フォルダ間の移動は一覧の部分をiOS標準の重ね画面で行い、戻るスワイプは指に追従する。覆われた階層の一覧は作り直さず保持する。左スワイプの進む操作は指に追従しない。最上位の一覧の左スワイプは直近に表示していたフォルダを開く。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーが戻る・進むの両方のアニメーションと、一覧の左スワイプで直近のフォルダを表示することを指定しました。",
+      "source": {
+        "system": "Claude Code conversation",
+        "excerpts": [
+          "スワイプして戻る時なんだけど、アニメーション付けたい",
+          "戻る　じゃなくて　進むバージョンもやってほしい。アニメーション",
+          "一覧で←スワイプされた場合直近表示していたフォルダを表示しよう。"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_device_check_pending",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-NETWORK-DELETE-PERMANENT",
+      "decision": "F09。管理ルートがネットワーク上（SMB）の場合は削除を常に完全削除とし、削除確認の「完全削除」トグルはONで固定して操作不可にする。解凍後の元ファイル整理も完全削除とする。端末内の管理ルートは従来どおりごみ箱と完全削除を選べる。判定できない場合は端末内と同じ扱いにする。内部では所有する一時削除フォルダへ移動してから消去し、移動と消去の照合ではSMBで変わるファイル番号だけの差を同一とみなす（作成日時・サイズ・更新日時は一致が必要）。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーが、別ネットワークのファイルは元データを残さず完全削除とし、トグルを操作できないようにすると指定しました。SMBではファイル番号が変わるため、完全一致の照合では削除が中止されることをログで確認しました。",
+      "source": {
+        "system": "Claude Code conversation",
+        "excerpts": [
+          "いや、ihpone内のものを削除した場合、ごみ箱には行くよ。ただ別ネットワークのものは完全削除（元データを残さない）",
+          "ok 別ネットワークという判定はできるの？トグルを制御できなくさせたい"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_device_check_pending",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-22-SCREEN-TITLES-AND-DETAILS",
       "decision": "画面タイトルは全画面で同じ位置と大きさにする。容量順ではフォルダを配下ファイルの合計で扱う。再生履歴の画像に視聴位置と全体の長さを重ね、削除ボタンは赤にする。三点リーダー操作で一覧が古い位置へ移動しないようにする。",
       "decision_date": "2026-12-22",
