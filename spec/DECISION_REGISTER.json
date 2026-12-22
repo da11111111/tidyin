@@ -2,6 +2,28 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-AD-TEST-BUILD",
+      "decision": "広告の確認はフェーズ25に分け、開発用IPAではGoogleのテスト広告だけを有効にする。本番の広告は有効にしない。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者が広告のテストを別フェーズで行うと指定した。開発用IPAは広告が無効で、そのままでは確認できない。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "広告についてテストしたい",
+          "フェーズはわける",
+          "広告やる"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-LOCK-INLINE-SUBMIT",
       "decision": "ロック画面は背景のないフォルダのマークを使い、解除ボタンとFace IDの文字ボタンをなくして入力欄の右端の1つにまとめる。",
       "decision_date": "2026-12-23",
