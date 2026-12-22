@@ -48,7 +48,7 @@ function TabLayout() {
         <TrashMaintenance />
         <Tabs screenOptions={{ headerShown: false, sceneStyle: { paddingTop: top, backgroundColor: colors.background },
           tabBarActiveTintColor: colors.primary,
-          tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border } }}>
+          tabBarStyle: { backgroundColor: colors.background, borderTopWidth: 0 } }}>
           <Tabs.Screen name="index" options={{ title: text.library, tabBarButtonTestID: 'tab.library', tabBarIcon: icon('photo.on.rectangle') }} />
           <Tabs.Screen name="favorites" options={{ title: text.favorites, tabBarButtonTestID: 'tab.favorites', tabBarIcon: icon('star') }} />
           <Tabs.Screen name="history" options={{ title: text.history, tabBarButtonTestID: 'tab.history', tabBarIcon: icon('clock') }} />
