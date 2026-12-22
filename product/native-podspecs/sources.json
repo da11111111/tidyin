@@ -87,7 +87,7 @@
       "name": "ExpoModulesCore",
       "module": "ExpoModulesCore",
       "package": "expo-modules-core",
-      "version": "58.2.3",
+      "version": "58.2.4",
       "podspec": "ExpoModulesCore.podspec"
     }
   ],
