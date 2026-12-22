@@ -8,6 +8,7 @@ import { Button, FlatList, StyleSheet, Text, View } from 'react-native';
 import { useLabels } from '../src/labels';
 import { LibraryCell } from '../src/LibraryCell';
 import { MediaCard, MediaCellLayer, useGridColumns, useMediaMenuList } from '../src/MediaGrid';
+import { restoreDetachedMarks } from '../src/detachedMarks';
 import { getFavorites, setFavorite, type MediaRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
 import { activeRootId } from '../src/rootFiles';
@@ -33,6 +34,7 @@ export default function Favorites() {
     async function load() {
       try {
         const scope = await activeRootId();
+        if (scope) await restoreDetachedMarks(db, scope).catch((error) => { reportException('favorites', 'restore', error); });
         const page = scope ? await getFavorites(db, scope, pageSize) : [];
         if (!active) return;
         setRoot(scope);

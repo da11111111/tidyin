@@ -15,7 +15,6 @@ import { createContextPreviewTimeline } from './contextPreviewTimeline';
 
 type ContextMenuOptions = {
   loading: boolean;
-  moving: boolean;
   selected: boolean;
   listingStatus: DirectoryListing['status'];
   width: number;
@@ -35,7 +34,7 @@ type ContextMenuOptions = {
 };
 
 export function useLibraryContextMenu(options: ContextMenuOptions) {
-  const { loading, moving, selected, listingStatus, width, windowHeight, reduceMotion, listViewportRef,
+  const { loading, selected, listingStatus, width, windowHeight, reduceMotion, listViewportRef,
     listGeometryRevision, previewIndex, setPreviewLayer, setContextMenuOpen, actions, executeAction,
     dark, colors, cancelLabel, pendingPresses } = options;
   const [measurementGuard] = useState(() => createContextMeasurementGuard<ElementRef<typeof View> | null>());
@@ -64,6 +63,8 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
   const [previewValues] = useState(createContextPreviewAnimation);
   const entryRef = useRef<ElementRef<typeof View>>(null);
   const menuLocked = useRef(false);
+  // While the menu is open the lifted thumbnail shows what the item holds.
+  const [expanded, setExpanded] = useState(false);
   const releasePendingPress = useCallback(() => {
     unregisterPendingPress.current?.();
     unregisterPendingPress.current = null;
@@ -71,6 +72,7 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
   const setOwnMenuLock = useCallback((open: boolean) => {
     if (menuLocked.current === open) return;
     menuLocked.current = open;
+    setExpanded(open);
     traceLibraryEvent('listLock', { locked: open, active: open });
     setContextMenuOpen(menuOwner, open);
   }, [menuOwner, setContextMenuOpen]);
@@ -113,8 +115,8 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
   }, [cancelPreviewTimer, measurementGuard, overlay, overlayId, previewValues, previewIndex, pressGate,
     releasePendingPress, setOwnMenuLock, setPreviewLayer]);
   useEffect(() => {
-    if (overlayPrepared.current && (listingStatus !== 'complete' || moving || selected || loading)) resetOverlay();
-  }, [listingStatus, moving, selected, loading, resetOverlay]);
+    if (overlayPrepared.current && (listingStatus !== 'complete' || selected || loading)) resetOverlay();
+  }, [listingStatus, selected, loading, resetOverlay]);
   const previousWindow = useRef({ width, height: windowHeight });
   useEffect(() => {
     if (previousWindow.current.width === width && previousWindow.current.height === windowHeight) return;
@@ -228,7 +230,7 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
   };
   const openContextMenu = (target: ElementRef<typeof View> | null, reusePress = false) => {
     directoryBackgroundRefresh.cancel();
-    if (!target || loading || moving || selected || listingStatus !== 'complete') {
+    if (!target || loading || selected || listingStatus !== 'complete') {
       if (reusePress) closeContextMenu();
       return;
     }
@@ -311,7 +313,7 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     setOwnMenuLock(true);
     openContextMenu(entryRef.current, true);
   };
-  const onContextLongPress = Platform.OS === 'ios' && !selected && !moving && listingStatus === 'complete'
+  const onContextLongPress = Platform.OS === 'ios' && !selected && listingStatus === 'complete'
     ? handleLongPress : undefined;
   const onPressIn = (event: GestureResponderEvent) => {
     directoryBackgroundRefresh.cancel();
@@ -367,5 +369,5 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     traceLibraryEvent('itemPress', { index: previewIndex, token: activePressToken.current ?? undefined });
     action();
   };
-  return { entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu };
+  return { expanded, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu };
 }

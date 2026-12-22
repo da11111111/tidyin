@@ -4,7 +4,8 @@ import test from 'node:test';
 import { migrate } from '../src/database.ts';
 import { recordDirectoryListing } from '../src/directoryRegistration.ts';
 import { networkIdentity, sameEntryIdentity } from '../src/fileIdentity.ts';
-import { adoptNetworkIdentities } from '../src/networkIdentities.ts';
+import { favoriteIndexedEntry } from '../src/mediaIndex.ts';
+import { adoptNetworkIdentities, adoptNetworkIdentitiesOnce } from '../src/networkIdentities.ts';
 import { recordMovePlan } from '../src/operationJournal.ts';
 import { runFileMove } from '../src/runFileMove.ts';
 
@@ -68,10 +69,12 @@ test('only the network rule survives a share that renumbers on every look', asyn
 });
 
 test('the network form keeps everything but the file number', () => {
-  assert.equal(networkIdentity('1:4521:9:500:0:600:0'), '1:0:9:500:0:600:0');
-  assert.equal(networkIdentity('folder:1:4521:500:0'), 'folder:1:0:500:0');
+  assert.equal(networkIdentity('1:4521:9:500:0:600:0'), '0:0:9:500:0:600:0');
+  assert.equal(networkIdentity('folder:1:4521:500:0'), 'folder:0:0:500:0');
   for (const other of ['folder-A', 'a:b:c:d:e:f:g', '1:2:3']) assert.equal(networkIdentity(other), other);
-  assert.equal(sameEntryIdentity('1:4521:9:500:0:600:0', '1:0:9:500:0:600:0'), true);
+  assert.equal(sameEntryIdentity('1:4521:9:500:0:600:0', '0:0:9:500:0:600:0'), true);
+  // A reconnected share reports another device number.
+  assert.equal(sameEntryIdentity('1:4521:9:500:0:600:0', '7:88:9:500:0:600:0'), true);
 });
 
 test('saved identities are converted once without losing complete-scan markers', async (t) => {
@@ -88,7 +91,21 @@ test('saved identities are converted once without losing complete-scan markers',
   assert.ok(before.length >= 2);
   assert.equal(await adoptNetworkIdentities(db, 'root'), 2);
   assert.deepEqual(sqlite.prepare('SELECT provider_id AS id FROM items ORDER BY relative_path').all().map((row) => row.id),
-    ['folder:1:0:500:0', '1:0:9:500:0:600:0']);
+    ['folder:0:0:500:0', '0:0:9:500:0:600:0']);
   assert.deepEqual(markers(), before);
   assert.equal(await adoptNetworkIdentities(db, 'root'), 0);
+});
+
+test('saved identities follow the form the installed native module reports', async (t) => {
+  const { sqlite, db } = open(t);
+  await migrate(db);
+  await recordDirectoryListing(db, { rootId: 'root', label: 'Root', entries: [
+    { name: 'p.jpg', kind: 'photo', stableIdentity: '0:0:9:500:0:600:0' },
+  ] }, []);
+  // A build without the device rule still reports the share's device number.
+  const observe = async () => ({ state: 'present', fingerprint: '7:0:9:500:0:600:0' });
+  await adoptNetworkIdentitiesOnce(db, 'root', async () => true, observe);
+  assert.equal(sqlite.prepare('SELECT provider_id AS id FROM items').get().id, '7:0:9:500:0:600:0');
+  // Saving a favorite must not depend on the numbers SMB hands out.
+  assert.equal(await favoriteIndexedEntry(db, 'root', 'p.jpg', '8:0:9:500:0:600:0', 1), true);
 });

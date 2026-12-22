@@ -1,0 +1,549 @@
+import AVKit
+import ImageIO
+import UIKit
+
+struct MediaPageDescriptor: Decodable {
+    let path: String
+    let video: Bool
+    let identity: String?
+    let resumeMs: Double?
+    let favorite: Bool?
+    let cover: Bool?
+}
+
+/// Pages sideways, but leaves drags on the playback controls to the player.
+private final class PagingScrollView: UIScrollView {
+    var allowsPaging: ((UIPanGestureRecognizer) -> Bool)?
+
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === panGestureRecognizer {
+            let velocity = panGestureRecognizer.velocity(in: self)
+            if abs(velocity.y) > abs(velocity.x) || allowsPaging?(panGestureRecognizer) == false { return false }
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+}
+
+/// One horizontally paged viewer. Only the current page and its neighbours are kept.
+final class MediaPagerController: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate {
+    var onSwipe: ((UISwipeGestureRecognizer.Direction) -> Void)?
+    var onTap: (() -> Void)?
+    var onAction: ((String) -> Void)?
+
+    private let items: [MediaPageDescriptor]
+    private var index: Int
+    private let initialIndex: Int
+    private var initialLease: MediaLease?
+    private let leaseFor: (String, String?) -> MediaLease?
+    private let options: [String: String]
+    private let pager = PagingScrollView()
+    private var pages: [Int: MediaPageController] = [:]
+    private var playbacks: [Int: [String: Any]] = [:]
+    private var rate: Float = 1
+    private var immersive = false
+    private var started = false
+    private var stopped = false
+    private var relayouting = false
+    private var laidOutSize = CGSize.zero
+    private let gap: CGFloat = 10
+
+    init(items: [MediaPageDescriptor], index: Int, initialLease: MediaLease,
+         leaseFor: @escaping (String, String?) -> MediaLease?, options: [String: String]) {
+        self.items = items
+        self.index = index
+        self.initialIndex = index
+        self.initialLease = initialLease
+        self.leaseFor = leaseFor
+        self.options = options
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        view.clipsToBounds = true
+        pager.isPagingEnabled = true
+        pager.showsHorizontalScrollIndicator = false
+        pager.showsVerticalScrollIndicator = false
+        pager.contentInsetAdjustmentBehavior = .never
+        pager.delegate = self
+        pager.allowsPaging = { [weak self] pan in
+            guard let self else { return true }
+            return !self.touchesControls(pan)
+        }
+        view.addSubview(pager)
+        for direction: UISwipeGestureRecognizer.Direction in [.up, .down] {
+            let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped(_:)))
+            swipe.direction = direction
+            swipe.delegate = self
+            view.addGestureRecognizer(swipe)
+        }
+        updateChrome()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard view.bounds.size != laidOutSize, view.bounds.width > 0 else { return }
+        laidOutSize = view.bounds.size
+        relayouting = true
+        pager.frame = view.bounds.insetBy(dx: -gap, dy: 0)
+        pager.contentSize = CGSize(width: pager.bounds.width * CGFloat(items.count), height: pager.bounds.height)
+        for (page, controller) in pages { controller.view.frame = frame(for: page) }
+        pager.contentOffset = CGPoint(x: pager.bounds.width * CGFloat(index), y: 0)
+        relayouting = false
+    }
+
+    private func frame(for page: Int) -> CGRect {
+        CGRect(x: pager.bounds.width * CGFloat(page) + gap, y: 0, width: view.bounds.width, height: view.bounds.height)
+    }
+
+    func prepareInitialPage() async -> Bool {
+        view.layoutIfNeeded()
+        let page = makePage(index)
+        guard let lease = initialLease, await page.load(lease: lease) else { return false }
+        initialLease = nil
+        loadNeighbours(around: index)
+        return true
+    }
+
+    func start() {
+        guard !stopped else { return }
+        started = true
+        pages[index]?.activate(play: options["autoPlay"] != "false" || options["continuing"] == "true")
+    }
+
+    func pause() { pages[index]?.pause() }
+
+    func setImmersive(_ value: Bool) {
+        immersive = value
+        viewIfLoaded?.backgroundColor = value ? .black : .systemBackground
+    }
+
+    /// Stops playback and reports the current page and every video that was watched.
+    func stop() -> [String: Any] {
+        stopped = true
+        var result: [String: Any] = ["mediaIndex": index]
+        for (page, controller) in pages { record(page, controller) }
+        if let current = playbacks[index], items[index].video {
+            result.merge(current) { old, _ in old }
+        }
+        result["playbacks"] = playbacks.map { page, entry in entry.merging(["index": page]) { old, _ in old } }
+        for controller in pages.values { controller.discard() }
+        return result
+    }
+
+    private func record(_ page: Int, _ controller: MediaPageController) {
+        if let entry = controller.playback() { playbacks[page] = entry }
+    }
+
+    @discardableResult
+    private func makePage(_ page: Int) -> MediaPageController {
+        if let existing = pages[page] { return existing }
+        let descriptor = items[page]
+        var resume = descriptor.resumeMs ?? 0
+        if let seen = playbacks[page] {
+            resume = (seen["completed"] as? Bool) == true ? 0 : seen["positionMs"] as? Double ?? 0
+        }
+        let controller = MediaPageController(video: descriptor.video, resumeMs: resume, rate: rate)
+        controller.onTap = { [weak self] in self?.onTap?() }
+        controller.onEnd = { [weak self] in self?.advance(from: page) }
+        pages[page] = controller
+        addChild(controller)
+        controller.view.frame = frame(for: page)
+        pager.addSubview(controller.view)
+        controller.didMove(toParent: self)
+        return controller
+    }
+
+    private func loadNeighbours(around center: Int) {
+        for (page, controller) in pages where abs(page - center) > 1 && page != index {
+            record(page, controller)
+            controller.discard()
+            controller.willMove(toParent: nil)
+            controller.view.removeFromSuperview()
+            controller.removeFromParent()
+            pages[page] = nil
+        }
+        for page in [center, center - 1, center + 1] where items.indices.contains(page) && pages[page] == nil {
+            let controller = makePage(page)
+            let descriptor = items[page]
+            let leaseFor = leaseFor
+            // Looking the file up on SMB may block, so it stays off the main thread.
+            DispatchQueue.global(qos: .userInitiated).async { [weak controller] in
+                let lease = leaseFor(descriptor.path, descriptor.identity)
+                DispatchQueue.main.async {
+                    guard let controller else { return }
+                    Task { @MainActor in _ = await controller.load(lease: lease) }
+                }
+            }
+        }
+    }
+
+    private func settle(play: Bool) {
+        guard !stopped, pager.bounds.width > 0 else { return }
+        let target = min(items.count - 1, max(0, Int((pager.contentOffset.x / pager.bounds.width).rounded())))
+        guard target != index else { return }
+        if let previous = pages[index] {
+            previous.pause()
+            record(index, previous)
+        }
+        index = target
+        loadNeighbours(around: index)
+        pages[index]?.activate(play: play)
+        updateChrome()
+    }
+
+    private var autoPlay: Bool { options["autoPlay"] != "false" }
+    private var advancing = false
+
+    /// Continuous playback moves to the next video, passing over photos.
+    private func advance(from page: Int) {
+        guard !stopped, page == index, options["continuous"] == "true",
+              let next = items.indices.first(where: { $0 > page && items[$0].video }) else { return }
+        let offset = CGPoint(x: pager.bounds.width * CGFloat(next), y: 0)
+        advancing = true
+        if next == page + 1 {
+            pager.setContentOffset(offset, animated: true)
+        } else {
+            pager.contentOffset = offset
+            settle(play: true)
+            advancing = false
+        }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard !relayouting, !stopped, started, pager.bounds.width > 0 else { return }
+        loadNeighbours(around: min(items.count - 1, max(0, Int((pager.contentOffset.x / pager.bounds.width).rounded()))))
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { settle(play: autoPlay) }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { settle(play: autoPlay) }
+    }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        settle(play: advancing || autoPlay)
+        advancing = false
+    }
+
+    private func updateChrome() {
+        let item = items[index]
+        title = (item.path as NSString).lastPathComponent
+        var menu: [UIMenuElement] = []
+        if item.video {
+            let speeds = [Float(0.5), 1, 1.25, 1.5, 2].map { speed in
+                UIAction(title: "\(speed)×") { [weak self] _ in
+                    guard let self else { return }
+                    self.rate = speed
+                    for controller in self.pages.values { controller.setRate(speed) }
+                }
+            }
+            menu.append(UIMenu(title: options["speedTitle"] ?? "", children: speeds))
+        } else if item.favorite == true, let title = options["favoriteTitle"] {
+            menu.append(UIAction(title: title) { [weak self] _ in self?.onAction?("favorite") })
+        }
+        if item.cover == true, let title = options["coverTitle"] {
+            menu.append(UIAction(title: title) { [weak self] _ in self?.onAction?("cover") })
+        }
+        navigationItem.rightBarButtonItem = menu.isEmpty ? nil : UIBarButtonItem(
+            title: nil, image: UIImage(systemName: "ellipsis.circle"), primaryAction: nil, menu: UIMenu(children: menu)
+        )
+    }
+
+    private func touchesControls(_ pan: UIPanGestureRecognizer) -> Bool {
+        var candidate = view.hitTest(pan.location(in: view), with: nil)
+        while let current = candidate {
+            if current is UIControl { return true }
+            candidate = current.superview
+        }
+        // The seek bar sits at the bottom of the player and is not always a UIControl.
+        return items[index].video && !immersive
+            && pan.location(in: view).y > view.bounds.height - view.safeAreaInsets.bottom - 110
+    }
+
+    @objc private func swiped(_ gesture: UISwipeGestureRecognizer) { onSwipe?(gesture.direction) }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        pages[index]?.zoomed != true
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        var candidate = touch.view
+        while let current = candidate {
+            if current is UIControl { return false }
+            candidate = current.superview
+        }
+        return true
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        true
+    }
+}
+
+/// A single photo (zoomable) or video page.
+final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate {
+    var onTap: (() -> Void)?
+    var onEnd: (() -> Void)?
+
+    private let video: Bool
+    private let resumeMs: Double
+    private var rate: Float
+    private var lease: MediaLease?
+    private var player: AVPlayer?
+    private var didEnd: NSObjectProtocol?
+    private var ended = false
+    private var watched = false
+    private var wantsPlay = false
+    private var released = false
+    private let zoom = UIScrollView()
+    private let imageView = UIImageView()
+    private var fittedSize = CGSize.zero
+
+    init(video: Bool, resumeMs: Double, rate: Float) {
+        self.video = video
+        self.resumeMs = resumeMs
+        self.rate = rate
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    var zoomed: Bool { !video && zoom.zoomScale > zoom.minimumZoomScale + 0.01 }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.clipsToBounds = true
+        guard !video else { return }
+        zoom.frame = view.bounds
+        zoom.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        zoom.delegate = self
+        zoom.maximumZoomScale = 5
+        zoom.showsHorizontalScrollIndicator = false
+        zoom.showsVerticalScrollIndicator = false
+        zoom.contentInsetAdjustmentBehavior = .never
+        imageView.contentMode = .scaleAspectFit
+        imageView.accessibilityIgnoresInvertColors = true
+        zoom.addSubview(imageView)
+        view.addSubview(zoom)
+        let double = UITapGestureRecognizer(target: self, action: #selector(zoomTapped(_:)))
+        double.numberOfTapsRequired = 2
+        let single = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        single.require(toFail: double)
+        zoom.addGestureRecognizer(double)
+        zoom.addGestureRecognizer(single)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if !video && view.bounds.size != fittedSize { fit() }
+    }
+
+    func load(lease: MediaLease?) async -> Bool {
+        loadViewIfNeeded()
+        guard !released, let lease else { showFailure(); return false }
+        self.lease = lease
+        let loaded = video ? await loadVideo(lease.url) : await loadPhoto(lease.url)
+        if !loaded && !released { showFailure() }
+        return loaded
+    }
+
+    private func loadPhoto(_ url: URL) async -> Bool {
+        let image = await Task.detached(priority: .userInitiated) { MediaPageController.decode(url) }.value
+        guard !released, let image else { return false }
+        imageView.image = image
+        fit()
+        return true
+    }
+
+    nonisolated private static func decode(_ url: URL) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let count = CGImageSourceGetCount(source)
+        let animated = (CGImageSourceGetType(source) as String?) == "com.compuserve.gif" && count > 1
+        let settings: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: animated ? 1024 : 4096,
+        ]
+        func frame(_ index: Int) -> UIImage? {
+            CGImageSourceCreateThumbnailAtIndex(source, index, settings as CFDictionary).map { UIImage(cgImage: $0) }
+        }
+        guard animated else { return frame(0) }
+        var frames: [UIImage] = []
+        var duration = 0.0
+        for index in 0..<min(count, 120) {
+            guard let next = frame(index) else { continue }
+            frames.append(next)
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
+            let gif = properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+            duration += max(0.02, gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double ?? 0.1)
+        }
+        return UIImage.animatedImage(with: frames, duration: duration)
+    }
+
+    private func fit() {
+        fittedSize = view.bounds.size
+        zoom.zoomScale = 1
+        guard let size = imageView.image?.size, size.width > 0, size.height > 0, fittedSize.width > 0 else { return }
+        let scale = min(fittedSize.width / size.width, fittedSize.height / size.height)
+        imageView.frame = CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
+        zoom.contentSize = imageView.frame.size
+        center()
+    }
+
+    private func center() {
+        let horizontal = max(0, (zoom.bounds.width - zoom.contentSize.width) / 2)
+        let vertical = max(0, (zoom.bounds.height - zoom.contentSize.height) / 2)
+        zoom.contentInset = UIEdgeInsets(top: vertical, left: horizontal, bottom: vertical, right: horizontal)
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+    func scrollViewDidZoom(_ scrollView: UIScrollView) { center() }
+
+    @objc private func zoomTapped(_ gesture: UITapGestureRecognizer) {
+        if zoomed {
+            zoom.setZoomScale(1, animated: true)
+        } else {
+            let point = gesture.location(in: imageView)
+            let size = CGSize(width: zoom.bounds.width / 2.5, height: zoom.bounds.height / 2.5)
+            zoom.zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2,
+                                 width: size.width, height: size.height), animated: true)
+        }
+    }
+
+    @objc private func tapped() { onTap?() }
+
+    private func loadVideo(_ url: URL) async -> Bool {
+        let asset = AVURLAsset(url: url)
+        do {
+            guard try await asset.load(.isPlayable) else { return false }
+        } catch {
+            tidyinDiagnostic("playback", "isPlayable", error)
+            return false
+        }
+        guard !released else { return false }
+        let item = AVPlayerItem(asset: asset)
+        let player = AVPlayer(playerItem: item)
+        player.defaultRate = rate
+        if resumeMs.isFinite && resumeMs > 0 {
+            let duration: Double
+            do { duration = try await asset.load(.duration).seconds }
+            catch { tidyinDiagnostic("playback", "duration", error); duration = 0 }
+            let seconds = resumeMs / 1000
+            if duration.isFinite && seconds < duration {
+                let _: Bool = await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+            }
+        }
+        guard !released else { return false }
+        let controller = AVPlayerViewController()
+        controller.player = player
+        controller.allowsPictureInPicturePlayback = false
+        controller.entersFullScreenWhenPlaybackBegins = false
+        controller.exitsFullScreenWhenPlaybackEnds = false
+        addChild(controller)
+        controller.view.frame = view.bounds
+        controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(controller.view)
+        controller.didMove(toParent: self)
+        let seek = UITapGestureRecognizer(target: self, action: #selector(skipByTenSeconds(_:)))
+        seek.numberOfTapsRequired = 2
+        seek.cancelsTouchesInView = false
+        seek.delegate = self
+        controller.view.addGestureRecognizer(seek)
+        didEnd = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, !self.released else { return }
+                self.ended = true
+                self.onEnd?()
+            }
+        }
+        self.player = player
+        if wantsPlay { player.play() }
+        return true
+    }
+
+    private func showFailure() {
+        let icon = UIImageView(image: UIImage(systemName: "exclamationmark.triangle"))
+        icon.tintColor = .secondaryLabel
+        icon.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        icon.autoresizingMask = [.flexibleTopMargin, .flexibleBottomMargin, .flexibleLeftMargin, .flexibleRightMargin]
+        view.addSubview(icon)
+    }
+
+    func activate(play: Bool) {
+        watched = true
+        wantsPlay = play
+        guard play, let player else { return }
+        if ended {
+            ended = false
+            player.seek(to: .zero)
+        }
+        player.play()
+    }
+
+    func pause() {
+        wantsPlay = false
+        player?.pause()
+    }
+
+    func setRate(_ value: Float) {
+        rate = value
+        guard let player else { return }
+        player.defaultRate = value
+        if player.rate != 0 { player.rate = value }
+    }
+
+    /// The position to keep, only for a video the user was actually shown.
+    func playback() -> [String: Any]? {
+        guard watched, let player, let item = player.currentItem, item.status == .readyToPlay else { return nil }
+        let position = player.currentTime().seconds
+        let duration = item.duration.seconds
+        guard position.isFinite, position >= 0 else { return nil }
+        var entry: [String: Any] = ["positionMs": position * 1000]
+        if duration.isFinite && duration >= 0 { entry["durationMs"] = duration * 1000 }
+        entry["completed"] = ended && duration.isFinite && position >= max(0, duration - 0.5)
+        return entry
+    }
+
+    func discard() {
+        released = true
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+        player = nil
+        if let didEnd { NotificationCenter.default.removeObserver(didEnd) }
+        didEnd = nil
+        imageView.image = nil
+        lease = nil
+    }
+
+    @objc private func skipByTenSeconds(_ gesture: UITapGestureRecognizer) {
+        guard let view = gesture.view, let player, let item = player.currentItem else { return }
+        let position = player.currentTime().seconds
+        let duration = item.duration.seconds
+        guard position.isFinite, duration.isFinite else { return }
+        let offset: Double = gesture.location(in: view).x < view.bounds.midX ? -10 : 10
+        player.seek(to: CMTime(seconds: max(0, min(duration, position + offset)), preferredTimescale: 600))
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        var candidate = touch.view
+        while let current = candidate {
+            if current is UIControl { return false }
+            candidate = current.superview
+        }
+        return true
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        true
+    }
+}

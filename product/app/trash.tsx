@@ -7,6 +7,7 @@ import { ActionButton, ui } from '../src/ui';
 import { ScreenBackButton } from '../src/ScreenBackButton';
 
 import { useLabels } from '../src/labels';
+import { markLibraryChanged } from '../src/libraryChanged';
 import { useStatusCard } from '../src/StatusCard';
 import { combineStatus } from '../src/statusSummary';
 import { useNotices } from '../src/useNotices';
@@ -66,6 +67,7 @@ export default function Trash() {
     try {
       for (const item of entries) {
         const outcome = await restoreTrash(db, root, item, newParent);
+        if (outcome === 'committed') markLibraryChanged();
         if (outcome === 'choose_destination') choose.push(item);
         else if (outcome !== 'committed') failures++;
       }

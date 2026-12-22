@@ -14,18 +14,12 @@ final class ProductNavigationUITests: ProductUITestCase {
         tap("tab.settings", in: app)
         for (row, back) in [
             ("settings.security", "security.back"), ("settings.playback", "playback.back"),
-            ("settings.storage", "storage.back"), ("settings.trash", "trash.back")
+            ("settings.trash", "trash.back")
         ] {
             tap(row, in: app)
             tap(back, in: app)
             waitForHittable("settings.security", in: app)
         }
-        tap("settings.storage", in: app)
-        tap("storage.large-files", in: app)
-        tap("largeFiles.back", in: app)
-        waitForHittable("storage.back", in: app)
-        tap("storage.back", in: app)
-        waitForHittable("settings.storage", in: app)
     }
 
     private func choose(_ row: String, index: Int, app: XCUIApplication) {

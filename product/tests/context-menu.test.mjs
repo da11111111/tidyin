@@ -25,7 +25,7 @@ const animation = source('../src/contextPreviewAnimation.ts');
 test('keeps item labels at the native default size and reserves space for the menu button', () => {
   assert.match(styles, /itemLabel: \{ fontSize: 14 \}/);
   assert.match(styles, /gridItemLabel: \{[^}]*paddingRight: 32/);
-  assert.match(entry, /styles\.itemLabel, currentColumns !== 1 && !moving && styles\.gridItemLabel/);
+  assert.match(entry, /styles\.itemLabel, currentColumns !== 1 && styles\.gridItemLabel/);
 });
 
 test('raises only the active preview and its list cell above overlapping labels and actions', () => {

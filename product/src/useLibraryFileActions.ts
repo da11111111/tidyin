@@ -519,9 +519,9 @@ export function useLibraryFileActions(context: FileActionContext) {
     })();
   }
 
-  function runChange(entries: readonly MoveSelection[], nextName?: string) {
+  function runChange(entries: readonly MoveSelection[], nextName?: string, target: readonly string[] = path) {
     runOperation(async () => {
-      const destination = nextName !== undefined && entries.length === 1 ? entries[0].path : path;
+      const destination = nextName !== undefined && entries.length === 1 ? entries[0].path : target;
       const result = await moveIndexedFiles(db, entries, destination, nextName);
       if (result.pending) return 'pending';
       if (!result.committed) return 'blocked';

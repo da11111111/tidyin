@@ -1,6 +1,11 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "home": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "ホーム" } }, "en": { "stringUnit": { "state": "translated", "value": "Home" } } } },
+    "searchFolders": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "フォルダを検索" } }, "en": { "stringUnit": { "state": "translated", "value": "Search folders" } } } },
+    "noFolders": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "フォルダがありません。" } }, "en": { "stringUnit": { "state": "translated", "value": "No folders." } } } },
+    "noFolderFound": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "見つかりません。" } }, "en": { "stringUnit": { "state": "translated", "value": "No matching folder." } } } },
+    "moveCount": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "%lld件を移動" } }, "en": { "stringUnit": { "state": "translated", "value": "Move %lld" } } } },
     "optimizingFolder": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "最適化中" } }, "en": { "stringUnit": { "state": "translated", "value": "Optimizing" } } } },
     "backgroundOrganizing": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"整理中…"}},"en":{"stringUnit":{"state":"translated","value":"Tidying…"}}}},
     "backgroundOrganized": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"完了 !"}},"en":{"stringUnit":{"state":"translated","value":"Done!"}}}},
@@ -47,6 +52,7 @@
     "backgroundProcessing": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "処理を実行しています" } }, "en": { "stringUnit": { "state": "translated", "value": "Processing" } } } },
     "removeAds": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "広告を非表示にする" } }, "en": { "stringUnit": { "state": "translated", "value": "Remove ads" } } } },
     "restorePurchases": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "購入を復元" } }, "en": { "stringUnit": { "state": "translated", "value": "Restore purchases" } } } },
+    "ads": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "広告" } }, "en": { "stringUnit": { "state": "translated", "value": "Ads" } } } },
     "adsRemoved": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "広告は非表示です" } }, "en": { "stringUnit": { "state": "translated", "value": "Ads removed" } } } },
     "purchasePending": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "購入の承認を待っています。" } }, "en": { "stringUnit": { "state": "translated", "value": "Purchase is pending approval." } } } },
     "purchaseUnavailable": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "購入情報を確認できませんでした。後でお試しください。" } }, "en": { "stringUnit": { "state": "translated", "value": "Purchase information is unavailable. Try again later." } } } },
@@ -73,18 +79,19 @@
     "recoverReason": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "tidyinのロックを再設定します。" } }, "en": { "stringUnit": { "state": "translated", "value": "Reset the tidyin lock." } } } },
     "faceIdUsage": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "Face IDでtidyinのロックを解除します。" } }, "en": { "stringUnit": { "state": "translated", "value": "Use Face ID to unlock tidyin." } } } },
     "security": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "アプリロック" } }, "en": { "stringUnit": { "state": "translated", "value": "App lock" } } } },
-    "pin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "PIN" } }, "en": { "stringUnit": { "state": "translated", "value": "PIN" } } } },
-    "currentPin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "現在のPIN" } }, "en": { "stringUnit": { "state": "translated", "value": "Current PIN" } } } },
-    "newPin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "新しいPIN" } }, "en": { "stringUnit": { "state": "translated", "value": "New PIN" } } } },
-    "confirmPin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "PINを再入力" } }, "en": { "stringUnit": { "state": "translated", "value": "Confirm PIN" } } } },
-    "pinHint": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "6〜12桁の数字を入力してください。" } }, "en": { "stringUnit": { "state": "translated", "value": "Enter 6 to 12 digits." } } } },
+    "pin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "パスコード" } }, "en": { "stringUnit": { "state": "translated", "value": "Passcode" } } } },
+    "currentPin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "現在のパスコード" } }, "en": { "stringUnit": { "state": "translated", "value": "Current passcode" } } } },
+    "newPin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "新しいパスコード" } }, "en": { "stringUnit": { "state": "translated", "value": "New passcode" } } } },
+    "confirmPin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "パスコードを再入力" } }, "en": { "stringUnit": { "state": "translated", "value": "Confirm passcode" } } } },
+    "pinHint": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "パスコードを入力してください。" } }, "en": { "stringUnit": { "state": "translated", "value": "Enter a passcode." } } } },
     "enableLock": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "ロックを有効にする" } }, "en": { "stringUnit": { "state": "translated", "value": "Enable lock" } } } },
     "disableLock": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "ロックを無効にする" } }, "en": { "stringUnit": { "state": "translated", "value": "Disable lock" } } } },
-    "changePin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "PINを変更" } }, "en": { "stringUnit": { "state": "translated", "value": "Change PIN" } } } },
+    "changePin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "パスコードを変更" } }, "en": { "stringUnit": { "state": "translated", "value": "Change passcode" } } } },
     "unlock": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "ロック解除" } }, "en": { "stringUnit": { "state": "translated", "value": "Unlock" } } } },
-    "biometric": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "生体認証" } }, "en": { "stringUnit": { "state": "translated", "value": "Biometrics" } } } },
+    "allowBiometric": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "顔認証を許可" } }, "en": { "stringUnit": { "state": "translated", "value": "Allow Face ID" } } } },
+    "biometric": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "顔認証" } }, "en": { "stringUnit": { "state": "translated", "value": "Face ID" } } } },
     "biometricReason": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "tidyinのロックを解除します。" } }, "en": { "stringUnit": { "state": "translated", "value": "Unlock tidyin." } } } },
-    "invalidPin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "PINが正しくないか、確認入力が一致しません。" } }, "en": { "stringUnit": { "state": "translated", "value": "The PIN is incorrect or the confirmation does not match." } } } },
+    "invalidPin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "パスコードが正しくないか、確認入力が一致しません。" } }, "en": { "stringUnit": { "state": "translated", "value": "The passcode is incorrect or the confirmation does not match." } } } },
     "pinCooldown": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "試行回数が多すぎます。しばらく待ってください。" } }, "en": { "stringUnit": { "state": "translated", "value": "Too many attempts. Please wait before trying again." } } } },
     "securityError": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "認証を完了できませんでした。再試行してください。" } }, "en": { "stringUnit": { "state": "translated", "value": "Authentication could not be completed. Try again." } } } },
     "securitySaved": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "認証設定を保存しました。" } }, "en": { "stringUnit": { "state": "translated", "value": "Security settings saved." } } } },
@@ -496,13 +503,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このフォルダへ移動"
+            "value": "ここに移動"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Move to this folder"
+            "value": "Move here"
           }
         }
       }

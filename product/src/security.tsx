@@ -1,12 +1,12 @@
 import { SymbolView } from 'expo-symbols';
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Button, Text, View } from 'react-native';
 import { useTheme } from 'expo-router/react-navigation';
 
 import { reportException } from './diagnostics';
 import { useLabels } from './labels';
 import { securityNative, type SecurityResult, type SecurityState } from './securityNative';
-import { validPin } from './pinPolicy';
+import { unlockStep, type AskPasscode } from './lockFlows';
 import { ui } from './ui';
 
 type Action = (native: NonNullable<typeof securityNative>) => Promise<SecurityResult>;
@@ -76,11 +76,15 @@ function ActivityBoundary({ children }: PropsWithChildren) {
   }}>{children}</View>;
 }
 
-export function PinInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  const { colors } = useTheme();
-  return <TextInput accessibilityLabel={label} placeholder={label} value={value} onChangeText={(input) => onChange(input.replace(/[^0-9]/g, ''))}
-    secureTextEntry keyboardType="number-pad" maxLength={12} autoCapitalize="none" autoCorrect={false}
-    style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 16, minHeight: 54, color: colors.text, backgroundColor: colors.card, fontSize: 18 }} />;
+/** The system's own secure entry dialog: any characters, any length. */
+export function usePasscodePrompt(): AskPasscode {
+  const text = useLabels();
+  return useCallback((title) => new Promise((resolve) => {
+    Alert.prompt(title, undefined, [
+      { text: text.cancel, style: 'cancel', onPress: () => resolve(null) },
+      { text: 'OK', onPress: (value?: string) => resolve(value ?? '') },
+    ], 'secure-text');
+  }), [text]);
 }
 export function securityMessage(result: SecurityResult, text: ReturnType<typeof useLabels>) {
   return result === 'invalid' ? text.invalidPin : result === 'cooldown' ? text.pinCooldown
@@ -91,7 +95,7 @@ function LockScreen() {
   const { state, run, busy } = useSecurity();
   const { colors } = useTheme();
   const text = useLabels();
-  const [pin, setPin] = useState('');
+  const ask = usePasscodePrompt();
   const [notice, setNotice] = useState('');
   useEffect(() => {
     let active = true;
@@ -108,10 +112,10 @@ function LockScreen() {
     return () => { active = false; if (timer) clearTimeout(timer); };
   }, []);
   async function unlock(biometric: boolean) {
-    if (!biometric && !validPin(pin)) { setNotice(text.pinHint); return; }
-    const result = await run((native) => biometric ? native.unlockBiometric(text.biometricReason) : native.unlockPin(pin));
-    setPin('');
-    setNotice(securityMessage(result, text));
+    const step = biometric ? (native: NonNullable<typeof securityNative>) => native.unlockBiometric(text.biometricReason)
+      : await unlockStep(ask, text.pin);
+    if (typeof step !== 'function') return;
+    setNotice(securityMessage(await run(step), text));
   }
   return <View style={{ flex: 1, justifyContent: 'center', padding: 28, gap: 18, backgroundColor: colors.background }}>
     <View style={{ alignItems: 'center', gap: 14, marginBottom: 12 }}>
@@ -124,7 +128,6 @@ function LockScreen() {
     {state.recoveryRequired ? <Button title={text.recoverLock} disabled={busy} onPress={() => {
       void run((native) => native.recoverSecurity(text.recoverReason)).then((result) => setNotice(securityMessage(result, text)));
     }} /> : <>
-      <PinInput label={text.pin} value={pin} onChange={setPin} />
       <Button title={text.unlock} disabled={busy} onPress={() => { void unlock(false); }} />
     </>}
     {state.biometric && state.biometricAvailable && <Button title={text.biometric} disabled={busy}

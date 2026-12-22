@@ -119,3 +119,15 @@ test('a menu never scrolls a rebuilt list back to the old list position', () => 
   scroll.settle(['a'], 1190);
   assert.equal(scroll.setMenuOwner(owner, true).lockedOffset, 1190);
 });
+
+test('a drag drops a restoration still waiting, and the new position is kept', () => {
+  const scroll = createLibraryScrollCoordinator();
+  scroll.scroll(['album'], 200);
+  scroll.queuePosition(['album']);
+  const waiting = scroll.pendingRestore;
+  scroll.cancelRestore();
+  assert.equal(scroll.isPendingRestore(waiting), false);
+  scroll.scroll(['album'], 420);
+  scroll.queuePosition(['album']);
+  assert.equal(scroll.pendingRestore.offset, 420);
+});

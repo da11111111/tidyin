@@ -12,7 +12,7 @@ test('the consent SDK uses its Swift framework name', () => {
 
 test('native media failures record diagnostics before returning unavailable', () => {
   const module = readFileSync(new URL('../modules/tidyin-files/ios/TidyinFilesModule.swift', import.meta.url), 'utf8');
-  const playback = readFileSync(new URL('../modules/tidyin-files/ios/VideoPresentation.swift', import.meta.url), 'utf8');
+  const playback = readFileSync(new URL('../modules/tidyin-files/ios/MediaPager.swift', import.meta.url), 'utf8');
   assert.match(module, /catch\s*\{\s*tidyinDiagnostic\(operation, "access", error\); return nil/);
   for (const operation of ['openMedia', 'thumbnail', 'coverImage']) {
     assert.match(module, new RegExp('mediaLease\\([^\\n]+operation: "' + operation + '"'));
@@ -21,15 +21,17 @@ test('native media failures record diagnostics before returning unavailable', ()
   assert.match(playback, /tidyinDiagnostic\("playback", "duration", error\)/);
 });
 
-test('iOS photo previews use Quick Look with app actions retained', () => {
-  const photo = readFileSync(new URL('../modules/tidyin-files/ios/PhotoPresentation.swift', import.meta.url), 'utf8');
+test('photos and videos page through one viewer without reopening it', () => {
+  const pager = readFileSync(new URL('../modules/tidyin-files/ios/MediaPager.swift', import.meta.url), 'utf8');
   const presentation = readFileSync(new URL('../modules/tidyin-files/ios/MediaPresentation.swift', import.meta.url), 'utf8');
-  assert.match(photo, /import QuickLook/);
-  assert.match(photo, /QLPreviewController, QLPreviewControllerDataSource, QLPreviewControllerDelegate/);
-  assert.match(photo, /favoriteTitle/);
-  assert.match(photo, /coverTitle/);
-  assert.match(presentation, /PhotoPresentation\(lease: lease/);
-  assert.match(presentation, /chevron\.down/);
+  const open = readFileSync(new URL('../src/openLibraryMedia.ts', import.meta.url), 'utf8');
+  assert.match(pager, /isPagingEnabled = true/);
+  assert.match(pager, /favoriteTitle/);
+  assert.match(pager, /coverTitle/);
+  assert.match(presentation, /MediaPagerController\(items: items/);
+  assert.equal(presentation.match(/host\.present\(/g).length, 1);
+  assert.doesNotMatch(presentation + pager, /finish\(action: "(next|previous|advance)"\)/);
+  assert.match(open, /mediaItems: JSON\.stringify/);
 });
 
 test('mediation privacy settings are applied before SDK initialization', () => {

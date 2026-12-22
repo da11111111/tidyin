@@ -6,12 +6,9 @@ import { validPin } from '../src/pinPolicy.ts';
 import { formatBytes } from '../src/storageFormat.ts';
 import { storagePreferences } from '../src/storageSettings.ts';
 
-test('PIN validation accepts only the provisional numeric range', () => {
-  assert.equal(validPin('123456'), true);
-  assert.equal(validPin('123456789012'), true);
-  for (const pin of ['', '12345', '1234567890123', '１２３４５６', '12345a']) {
-    assert.equal(validPin(pin), false);
-  }
+test('a passcode may use any characters and any length, but not be empty', () => {
+  for (const passcode of ['1', '123456', 'a'.repeat(200), '１２３ abc!?']) assert.equal(validPin(passcode), true);
+  assert.equal(validPin(''), false);
 });
 
 test('invalid stored cache preferences return safe defaults', () => {

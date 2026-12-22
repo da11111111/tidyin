@@ -11,7 +11,7 @@ const columns = [
 
 /** Rewrite identities saved with a provider file number into the form the native
  * module now returns for network folders (F20). Running it again changes nothing. */
-export async function adoptNetworkIdentities(db: SQLiteDatabase, rootId: string): Promise<number> {
+export async function adoptNetworkIdentities(db: SQLiteDatabase, rootId: string, device = '0'): Promise<number> {
   let changed = 0;
   await db.withExclusiveTransactionAsync(async (tx) => {
     changed = 0;
@@ -25,7 +25,7 @@ export async function adoptNetworkIdentities(db: SQLiteDatabase, rootId: string)
         `SELECT id, ${column} AS value FROM ${table} WHERE ${scope} AND ${column} IS NOT NULL;`, rootId,
       );
       for (const row of rows) {
-        const next = networkIdentity(row.value);
+        const next = networkIdentity(row.value, device);
         if (next === row.value) continue;
         await tx.runAsync(`UPDATE ${table} SET ${column} = ? WHERE id = ?;`, next, row.id);
         changed++;
@@ -43,15 +43,34 @@ export async function adoptNetworkIdentities(db: SQLiteDatabase, rootId: string)
   return changed;
 }
 
+type Observe = (rootId: string, path: string) => Promise<{ state: string; fingerprint?: string | null }>;
+
+/** The device number the installed native module reports for this folder, read from
+ * any saved entry that is still there. */
+async function reportedDevice(db: SQLiteDatabase, rootId: string, observe: Observe) {
+  const rows = await db.getAllAsync<{ path: string }>(
+    "SELECT relative_path AS path FROM items WHERE root_id = ? AND state = 'active' ORDER BY added_at DESC LIMIT 5;", rootId,
+  );
+  for (const { path } of rows) {
+    const seen = await observe(rootId, path);
+    if (seen.state !== 'present' || !seen.fingerprint) continue;
+    const parts = seen.fingerprint.split(':');
+    return parts[parts[0] === 'folder' ? 1 : 0];
+  }
+  return null;
+}
+
 const adopted = new WeakMap<SQLiteDatabase, Set<string>>();
 
 /** Once per launch and folder. A failure is tried again at the next read. */
 export async function adoptNetworkIdentitiesOnce(
-  db: SQLiteDatabase, rootId: string, isNetwork: (rootId: string) => Promise<boolean>,
+  db: SQLiteDatabase, rootId: string, isNetwork: (rootId: string) => Promise<boolean>, observe: Observe,
 ) {
   const done = adopted.get(db) ?? new Set<string>();
   adopted.set(db, done);
   if (done.has(rootId) || !await isNetwork(rootId)) return;
-  await adoptNetworkIdentities(db, rootId);
+  const device = await reportedDevice(db, rootId, observe);
+  if (device === null) return;
+  await adoptNetworkIdentities(db, rootId, device);
   done.add(rootId);
 }

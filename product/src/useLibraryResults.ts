@@ -7,14 +7,12 @@ import { filterVisible, listVisible, type ListingOrder } from './libraryOrder';
 import type { DirectoryListing } from './rootFiles';
 import type { FileKind, ScannedEntry } from './scanPlan';
 import type { LibraryMatch } from './searchLibrary';
-import { selectionPath, type MoveSelection } from './moveSelection';
 
 type ResultsContext = {
   db: SQLiteDatabase;
   path: readonly string[];
   listing: DirectoryListing;
   indexed: boolean;
-  moving: readonly MoveSelection[] | null;
 };
 
 type ExpandedListing = {
@@ -26,14 +24,14 @@ type ExpandedListing = {
   complete: boolean;
 };
 
-export function useLibraryResults({ db, path, listing, indexed, moving }: ResultsContext) {
+export function useLibraryResults({ db, path, listing, indexed }: ResultsContext) {
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [filter, setFilter] = useState<FileKind | 'all'>('all');
   const [order, setOrder] = useState<ListingOrder>({ field: 'addedAt', descending: true, foldersFirst: true });
   const [showDescendants, setShowDescendants] = useState(false);
   const [expanded, setExpanded] = useState<ExpandedListing | null>(null);
-  const expand = showDescendants && path.length > 0 && !moving;
+  const expand = showDescendants && path.length > 0;
   const currentTree = expand && expanded?.source === listing && expanded.order === order ? expanded : null;
   const expanding = expand && !currentTree?.complete;
 
@@ -76,13 +74,8 @@ export function useLibraryResults({ db, path, listing, indexed, moving }: Result
   const files = useMemo(() => listing.status === 'complete'
     ? expand ? filterVisible(currentTree?.entries ?? [], query, filter)
       : listVisible<ScannedEntry | LibraryMatch>(listing.entries, query, order,
-        moving ? 'folder' : filter).filter((item) => {
-          if (!moving) return true;
-          const parent = 'parentPath' in item ? item.parentPath : path;
-          const address = [...parent, item.name].join('/');
-          return !moving.some((source) => address === selectionPath(source) || address.startsWith(selectionPath(source) + '/'));
-        })
-    : [], [listing, query, order, filter, moving, expand, currentTree, path]);
+        filter)
+    : [], [listing, query, order, filter, expand, currentTree]);
 
   return { query, setQuery, searchOpen, setSearchOpen, 
     filter, setFilter, order, setOrder, showDescendants, setShowDescendants, setExpanded,

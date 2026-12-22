@@ -14,7 +14,7 @@ import { LibraryCellLayer } from './LibraryCell';
 import { useLibraryContextOverlay } from './LibraryContextOverlay';
 import type { LibraryMenuAction } from './libraryEntryActions';
 import { gridColumns, LibraryGridPopover, type GridColumns } from './LibraryGridPopover';
-import { LibraryPreview } from './LibraryPreview';
+import { LibraryPreview, previewContents } from './LibraryPreview';
 import { libraryStyles } from './libraryStyles';
 import type { ScannedEntry } from './scanPlan';
 import { IconButton } from './ui';
@@ -97,9 +97,9 @@ export function MediaCard({ rootId, address, item, columns, text, disabled, onPr
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const name = item.displayName || item.name;
-  const { entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } =
+  const { expanded, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } =
     useLibraryContextMenu({
-      loading: !!disabled, moving: false, selected: false, listingStatus: 'complete', width, windowHeight: height, reduceMotion,
+      loading: !!disabled, selected: false, listingStatus: 'complete', width, windowHeight: height, reduceMotion,
       listViewportRef: menu.listViewportRef, listGeometryRevision: menu.listGeometryRevision, pendingPresses: menu.pendingPresses,
       previewIndex: index, setPreviewLayer: menu.setPreviewLayer, setContextMenuOpen: menu.setContextMenuOpen,
       actions, executeAction: onAction, dark, colors, cancelLabel: text.cancel,
@@ -117,7 +117,8 @@ export function MediaCard({ rootId, address, item, columns, text, disabled, onPr
             { translateX: previewValues.x }, { translateY: previewValues.y }, { scale: previewValues.scale },
           ] }}>
             <LibraryPreview rootId={rootId} address={address} item={item}
-              ratio={columns === 2 ? 1.82 : columns === 3 ? 1.48 : 1} photoLabel={text.photo} videoLabel={text.video} />
+              ratio={columns === 2 ? 1.82 : columns === 3 ? 1.48 : 1} photoLabel={text.photo} videoLabel={text.video}
+              contents={expanded ? previewContents(rootId, address, item as ScannedEntry) : undefined} />
             {children}
           </Animated.View>
         </View>

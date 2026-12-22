@@ -1,0 +1,114 @@
+import AVFoundation
+import ExpoModulesCore
+import ImageIO
+import UIKit
+
+/// The original photo, or the video playing without sound, inside the lifted thumbnail.
+final class LivePreviewView: ExpoView {
+    static var leaseFor: ((String, String, String?) -> MediaLease?)?
+
+    private let imageView = UIImageView()
+    private var playerLayer: AVPlayerLayer?
+    private var player: AVPlayer?
+    private var didEnd: NSObjectProtocol?
+    private var lease: MediaLease?
+    private var shown = ""
+    private var request = 0
+
+    required init(appContext: AppContext? = nil) {
+        super.init(appContext: appContext)
+        clipsToBounds = true
+        layer.cornerRadius = 12
+        isUserInteractionEnabled = false
+        imageView.contentMode = .scaleAspectFit
+        imageView.accessibilityIgnoresInvertColors = true
+        addSubview(imageView)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        imageView.frame = bounds
+        playerLayer?.frame = bounds
+    }
+
+    override func willMove(toWindow window: UIWindow?) {
+        super.willMove(toWindow: window)
+        if window == nil { stop() }
+    }
+
+    func show(_ source: [String: String]) {
+        guard let root = source["rootId"], let path = source["path"], let kind = source["kind"] else { return }
+        let identity = source["identity"]
+        let key = [root, path, identity ?? ""].joined(separator: "\n")
+        guard key != shown else { return }
+        stop()
+        shown = key
+        let token = request
+        let leaseFor = Self.leaseFor
+        // Looking the file up on SMB may block, so it stays off the main thread.
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let lease = leaseFor?(root, path, identity) else { return }
+            let image = kind == "photo" ? Self.decode(lease.url) : nil
+            DispatchQueue.main.async {
+                guard let self, self.request == token else { return }
+                self.lease = lease
+                if kind == "video" { self.play(lease.url) } else if let image { self.reveal(image) }
+            }
+        }
+    }
+
+    private static func decode(_ url: URL) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let settings: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 1536,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, settings as CFDictionary).map { UIImage(cgImage: $0) }
+    }
+
+    private func reveal(_ image: UIImage) {
+        // Cover the thumbnail only once there is something to put in its place.
+        backgroundColor = .secondarySystemBackground
+        imageView.image = image
+    }
+
+    private func play(_ url: URL) {
+        let item = AVPlayerItem(url: url)
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        player.preventsDisplaySleepDuringVideoPlayback = false
+        let layer = AVPlayerLayer(player: player)
+        layer.videoGravity = .resizeAspect
+        layer.frame = bounds
+        self.layer.addSublayer(layer)
+        didEnd = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
+        ) { [weak player] _ in
+            player?.seek(to: .zero)
+            player?.play()
+        }
+        self.player = player
+        playerLayer = layer
+        player.play()
+    }
+
+    private func stop() {
+        request += 1
+        shown = ""
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+        player = nil
+        playerLayer?.removeFromSuperlayer()
+        playerLayer = nil
+        if let didEnd { NotificationCenter.default.removeObserver(didEnd) }
+        didEnd = nil
+        imageView.image = nil
+        backgroundColor = .clear
+        lease = nil
+    }
+
+    deinit {
+        if let didEnd { NotificationCenter.default.removeObserver(didEnd) }
+    }
+}

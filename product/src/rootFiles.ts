@@ -1,10 +1,10 @@
 import { requireOptionalNativeModule } from 'expo';
-import { clearDevelopmentDiagnostics, performanceNow, reportException, reportPerformance, setDiagnosticSink, setPerformanceSink } from './diagnostics.ts';
+import { clearDevelopmentDiagnostics, performanceNow, reportDiagnostic, reportException, reportPerformance, setDiagnosticSink, setPerformanceSink } from './diagnostics.ts';
 import { createRootProbe, type ProbeCheck, type ProbeRow } from './rootProbe.ts';
 
 import type { ScannedEntry } from './scanPlan';
 import type { FileObservation } from './moveRecovery';
-import { readWithCurrentIdentity } from './fileIdentity.ts';
+import { identityDifference, readWithCurrentIdentity } from './fileIdentity.ts';
 import { traceLibraryEvent } from './libraryInteractionTrace';
 import { forgetThumbnailIdentities, thumbnailIdentityMemory } from './thumbnailIdentities';
 import { clearPreviewCache } from './previewCache';
@@ -73,7 +73,10 @@ type RootFilesModule = {
 type MediaResult =
   | { status: 'unavailable' }
   | { status: 'closed'; positionMs?: number; durationMs?: number; completed?: boolean; fullscreen?: boolean;
-        photoIndex?: number; action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover' };
+        photoIndex?: number; action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover';
+        /** Set by the viewer that pages through photos and videos by itself. */
+        mediaIndex?: number;
+        playbacks?: { index: number; positionMs: number; durationMs?: number; completed?: boolean }[] };
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
 if (__DEV__) {
@@ -209,10 +212,23 @@ export function getThumbnail(rootId: string, path: string, identity: string, vid
     return result;
   };
   let requests = 0;
+  let seen: FileObservation | undefined;
   return readWithCurrentIdentity(identity,
     (current) => timed(requests++ ? 10 : 9, () => readThumbnail(rootId, path, current, video, timeMs, modifiedAt, sizeBytes)),
-    () => timed(11, () => observeFile(rootId, path)),
-    thumbnailIdentityMemory(JSON.stringify([rootId, path, identity, video, timeMs, modifiedAt ?? null, sizeBytes ?? null])));
+    () => timed(11, async () => (seen = await observeFile(rootId, path))),
+    thumbnailIdentityMemory(JSON.stringify([rootId, path, identity, video, timeMs, modifiedAt ?? null, sizeBytes ?? null])))
+    .then((result) => { if (result === null) reportThumbnailRefusal(identity, seen); return result; });
+}
+
+const reportedRefusals = new Set<string>();
+
+/** Says which part of the identity differs, never its values. Once each per launch. */
+function reportThumbnailRefusal(saved: string, seen: FileObservation | undefined) {
+  const stage = seen?.state !== 'present' ? 'identityUnobserved' : !seen.fingerprint ? 'identityMissing'
+    : identityDifference(saved, seen.fingerprint);
+  if (reportedRefusals.has(stage)) return;
+  reportedRefusals.add(stage);
+  reportDiagnostic('thumbnail', stage);
 }
 
 function readThumbnail(rootId: string, path: string, identity: string, video: boolean, timeMs: number,
