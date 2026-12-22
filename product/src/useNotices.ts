@@ -18,6 +18,8 @@ export function useNotices(text: ReturnType<typeof useLabels>) {
     else if (value !== searchPartial) setMessages((current) => current.includes(value) ? current : [...current, value]);
   }, [coverSaved, favoriteAdded, searchPartial]);
 
+  const succeed = useCallback(() => setSucceeded((count) => count + 1), []);
+
   useEffect(() => {
     if (!succeeded) return;
     const timer = setTimeout(() => setSucceeded(0), 2000);
@@ -29,5 +31,5 @@ export function useNotices(text: ReturnType<typeof useLabels>) {
     dismiss: () => setMessages((current) => current.filter((other) => other !== message)),
   }));
 
-  return { setNotice, failures, succeeded: succeeded > 0 };
+  return { setNotice, succeed, failures, succeeded: succeeded > 0 };
 }

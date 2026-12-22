@@ -2,7 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { readPublicDirectory } from './archiveDisposal';
 import { measurePerformance, reportException } from './diagnostics';
-import { readDirectorySnapshot, readFreshDirectory } from './directorySnapshot';
+import { readDirectorySnapshot, readFreshDirectory, withFolderSizes } from './directorySnapshot';
 import { sameEntryIdentity } from './fileIdentity';
 import { reconcileImports } from './importFiles';
 import { clearPartialDirectories, readPartialDirectory, rememberPartialDirectory } from './partialDirectoryCache';
@@ -30,11 +30,21 @@ export function readAndIndex(
   db: SQLiteDatabase, path: readonly string[], expectedRoot?: string, options: RefreshOptions = {},
 ) {
   const previous = refreshes.get(db) ?? Promise.resolve();
-  const result = measurePerformance('refreshTotal', () => previous.then(() => performReadAndIndex(db, path, expectedRoot, options)));
+  const result = measurePerformance('refreshTotal', () => previous.then(async () => {
+    const read = await performReadAndIndex(db, path, expectedRoot, options);
+    // After indexing, so a first visit carries the sizes it has just recorded.
+    return read.listing.status === 'complete' ? { ...read, listing: await sized(db, read.listing, path) } : read;
+  }));
   const settled = result.then(() => {}, () => {});
   refreshes.set(db, settled);
   void settled.then(() => { if (refreshes.get(db) === settled) refreshes.delete(db); });
   return result;
+}
+
+async function sized<T extends Extract<DirectoryListing, { status: 'complete' }>>(
+  db: SQLiteDatabase, listing: T, path: readonly string[],
+) {
+  return withFolderSizes(db, listing, path).catch((error) => { reportException('index', 'folderSizes', error); return listing; });
 }
 
 function requireActive(signal?: AbortSignal) {
@@ -131,7 +141,9 @@ async function performReadAndIndex(
     return { listing: { status: 'needs_access' as const }, indexed: false, recoveryPending: false, cached: false };
   }
   // A partial provider response cannot establish that missing indexed items were deleted.
-  if (listing.status === 'complete') options.onListing?.(listing);
+  // The first frame already needs the sizes, or a size order would jump once they arrive.
+  if (listing.status === 'complete' && options.onListing) options.onListing(await sized(db, listing, path));
+  requireActive(signal);
   if (listing.status === 'complete' && listing.partial) {
     if (options.background) return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: false, cached: false };
     rememberPartialDirectory(listing.rootId, path, listing);

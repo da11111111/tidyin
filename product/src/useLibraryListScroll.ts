@@ -99,6 +99,10 @@ export function useLibraryListScroll<Item>() {
       dragging: false, active: false, revision: scroll.geometryRevision.current });
   }, [scroll]);
 
+  const resetScrollPosition = useCallback(() => { scroll.resetPosition(); }, [scroll]);
+  const settleScrollPosition = useCallback((path: readonly string[], event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scroll.settle(path, event.nativeEvent.contentOffset.y);
+  }, [scroll]);
   const clearScrollPositions = useCallback(() => { scroll.clearPositions(); }, [scroll]);
   const queueScrollPosition = useCallback((path: readonly string[]) => {
     scroll.queuePosition(path);
@@ -125,6 +129,6 @@ export function useLibraryListScroll<Item>() {
     contextMenuOpen, setContextMenuOpen, isScrollLocked,
     previewIndex, visibleIndices, viewabilityConfig, onViewableItemsChanged, setPreviewLayer,
     onListLayout, onListScroll, onListScrollBeginDrag, onListScrollEndDrag, onListMomentumScrollBegin, onListMomentumScrollEnd,
-    pendingPresses, clearScrollPositions, queueScrollPosition, restoreScrollPosition, restoreVersion,
+    pendingPresses, resetScrollPosition, settleScrollPosition, clearScrollPositions, queueScrollPosition, restoreScrollPosition, restoreVersion,
   };
 }

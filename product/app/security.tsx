@@ -28,9 +28,11 @@ export default function SecuritySettings() {
     reset();
     setNotice(result === 'ok' ? text.securitySaved : securityMessage(result, text));
   }
-  return <ScrollView contentContainerStyle={{ padding: 24, gap: 12 }} style={{ backgroundColor: colors.background }}>
+  return <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 12 }} style={{ backgroundColor: colors.background }}>
     <ScreenBackButton destination="/settings" label={text.settings} testID="security.back" />
-    <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.security}</Text>
+    <View style={ui.screenTitle}>
+      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.security}</Text>
+    </View>
     <Text style={{ color: colors.text }}>{text.pinHint}</Text>
     {state.enabled && <PinInput label={text.currentPin} value={current} onChange={setCurrent} />}
     <PinInput label={text.newPin} value={next} onChange={setNext} />

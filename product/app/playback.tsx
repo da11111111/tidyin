@@ -24,9 +24,11 @@ export default function PlaybackSettings() {
     return () => { active = false; };
   }, [db]);
 
-  return <ScrollView contentContainerStyle={{ padding: 24, gap: 12 }} style={{ backgroundColor: colors.background }}>
+  return <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 12 }} style={{ backgroundColor: colors.background }}>
     <ScreenBackButton destination="/settings" label={text.settings} testID="playback.back" />
-    <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.playbackSettings}</Text>
+    <View style={ui.screenTitle}>
+      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.playbackSettings}</Text>
+    </View>
     {settings && <SettingsGroup>
       {playbackSwitches.map((key) => <View key={key} style={{ minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Text style={{ color: colors.text, flexShrink: 1 }}>{text[key]}</Text>

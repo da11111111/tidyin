@@ -107,3 +107,15 @@ test('a cached read without early listing still queues restoration on completion
   assert.equal(restoration.queueOnce(), true);
   assert.equal(scroll.pendingRestore.offset, 90);
 });
+test('a menu never scrolls a rebuilt list back to the old list position', () => {
+  const scroll = createLibraryScrollCoordinator();
+  scroll.scroll(['a'], 6000);
+  scroll.resetPosition();
+  const owner = Symbol('menu');
+  assert.equal(scroll.setMenuOwner(owner, true).lockedOffset, null);
+  assert.equal(scroll.scroll(['a'], 1190), null);
+  scroll.setMenuOwner(owner, false);
+  // A drag end reports the position even when no scroll event arrived.
+  scroll.settle(['a'], 1190);
+  assert.equal(scroll.setMenuOwner(owner, true).lockedOffset, 1190);
+});

@@ -11,6 +11,8 @@ export type ScannedEntry = {
   stableIdentity: string | null;
   modifiedAt?: number | null;
   sizeBytes?: number | null;
+  /** Folders only: the files below them, from the index. `sizeBytes` stays the entry's own size. */
+  folderSizeBytes?: number;
   addedAt?: number | null;
 };
 

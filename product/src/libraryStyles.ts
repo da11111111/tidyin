@@ -2,8 +2,8 @@ import { StyleSheet } from 'react-native';
 
 export const libraryStyles = StyleSheet.create({
   page: { flex: 1, gap: 10, paddingHorizontal: 16, paddingTop: 8 },
-  noticeHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  noticeHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  header: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
   brand: { fontSize: 30, fontWeight: '700', letterSpacing: -0.7 },
   movingTitle: { flex: 1 },
   breadcrumb: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, minHeight: 48,
@@ -11,7 +11,9 @@ export const libraryStyles = StyleSheet.create({
   breadcrumbText: { flex: 1, fontSize: 15, fontWeight: '600' },
   folderBack: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   rootLabel: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  search: { borderWidth: 1, borderRadius: 8, minHeight: 44, paddingHorizontal: 12 },
+  searchBar: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, borderRadius: 11, paddingHorizontal: 10 },
+  searchInput: { flex: 1, fontSize: 16, paddingVertical: 8 },
+  searchCancel: { height: 44, justifyContent: 'center' },
   row: { minHeight: 48, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   fileRow: { flexDirection: 'row', alignItems: 'center' },
   toolbar: { flexWrap: 'wrap', gap: 8 },

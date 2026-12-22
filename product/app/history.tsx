@@ -3,8 +3,8 @@ import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { ActionButton as Button, ui } from '../src/ui';
+import { ActionSheetIOS, Alert, FlatList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActionButton as Button, IconButton, ui } from '../src/ui';
 
 import { useLabels } from '../src/labels';
 import { useStatusCard } from '../src/StatusCard';
@@ -14,17 +14,15 @@ import { libraryStyles } from '../src/libraryStyles';
 import { clearPlayback, getPlaybackHistory, type HistoryRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
 import { limitHistory, readPlaybackSettings } from '../src/playbackSettings';
-import { LibraryPreview } from '../src/LibraryPreview';
+import { MediaCard, useGridColumns } from '../src/MediaGrid';
 import { activeRootId } from '../src/rootFiles';
-import { readSetting } from '../src/database';
-import { gridColumns, type GridColumns } from '../src/LibraryGridPopover';
+import { playbackTime } from '../src/historyText';
 
 const pageSize = 30;
 
 export default function History() {
   const db = useSQLiteContext();
   const { width } = useWindowDimensions();
-  const [columns, setColumns] = useState<GridColumns>(3);
   const text = useLabels();
   const { colors } = useTheme();
   const [root, setRoot] = useState<string | null>(null);
@@ -33,6 +31,7 @@ export default function History() {
   const notices = useNotices(text);
   const { setNotice } = notices;
   const status = useStatusCard(combineStatus(undefined, notices.failures, notices.succeeded, text.backgroundOrganized), text);
+  const grid = useGridColumns(db, text, () => setNotice(text.saveError));
   const [recording, setRecording] = useState(true);
   const inFlight = useRef(false);
 
@@ -45,13 +44,11 @@ export default function History() {
   useFocusEffect(useCallback(() => {
     let active = true;
     void (async () => {
-      const savedColumns = await readSetting(db, 'libraryColumns');
       const scope = await activeRootId();
       const { recordHistory } = await readPlaybackSettings(db);
       await limitHistory(db, 30);
       const page = scope ? await getPlaybackHistory(db, scope, pageSize) : [];
       if (active) {
-        setColumns(gridColumns.find((column) => column === savedColumns) ?? 3);
         setRoot(scope);
         setRecording(recordHistory);
         setRows(page);
@@ -76,49 +73,68 @@ export default function History() {
     void action(root).catch((error) => { reportException('history', 'action', error); return setNotice(text.saveError); }).finally(() => { inFlight.current = false; });
   }
 
+  function open(item: HistoryRow) {
+    perform(async (scope) => {
+      const opened = await openLibraryMedia(db, {
+        rootId: scope, path: item.relative_path, identity: item.provider_id,
+        kind: 'video', dismissTitle: text.closeViewer, speedTitle: text.speed, cancelTitle: text.cancel,
+      });
+      if (!opened) setNotice(text.mediaUnavailable);
+      else await reload(scope);
+    });
+  }
+
+  function remove(item: HistoryRow) {
+    perform(async (scope) => {
+      await clearPlayback(db, scope, item.id);
+      await reload(scope);
+    });
+  }
+
+  function actions(item: HistoryRow) {
+    ActionSheetIOS.showActionSheetWithOptions({
+      title: item.display_name || item.name,
+      options: [text.removeHistory, text.cancel], destructiveButtonIndex: 0, cancelButtonIndex: 1,
+    }, (index) => { if (index === 0) remove(item); });
+  }
+
+  function confirmClear() {
+    Alert.alert(text.clearHistory, undefined, [
+      { text: text.cancel, style: 'cancel' },
+      { text: text.clearHistory, style: 'destructive', onPress: () => perform(async (scope) => {
+        await clearPlayback(db, scope);
+        await reload(scope);
+      }) },
+    ]);
+  }
+
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
       <View style={libraryStyles.noticeHeader} {...status.header}>
         <Text accessibilityRole="header" testID="screen.history" style={[ui.heading, { color: colors.text }]}>
-        {text.history}
-      </Text>
+          {text.history}
+        </Text>
         {status.card}
+        <View style={{ flex: 1 }} />
+        {rows.length > 0 && <IconButton symbol="trash" tint="#FF3B30" label={text.clearHistory} testID="history.clear" onPress={confirmClear} />}
+        {grid.control}
       </View>
       {!recording && <Text style={{ color: colors.text }}>{text.historyOff}</Text>}
-      {rows.length > 0 && <Button title={text.clearHistory} onPress={() => {
-        Alert.alert(text.clearHistory, undefined, [
-          { text: text.cancel, style: 'cancel' },
-          { text: text.clearHistory, style: 'destructive', onPress: () => perform(async (scope) => {
-            await clearPlayback(db, scope);
-            await reload(scope);
-          }) },
-        ]);
-      }} />}
-      <FlatList key={columns} numColumns={columns} data={rows} keyExtractor={({ id }) => id} renderItem={({ item }) => {
-        const seconds = Math.floor(item.position_ms / 1000);
-        const time = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-        return (
-          <View style={[styles.row, { width: (width - 8) / columns }]}>
-            <Pressable accessibilityRole="button" style={styles.name} onPress={() => perform(async (scope) => {
-              const opened = await openLibraryMedia(db, {
-                rootId: scope, path: item.relative_path, identity: item.provider_id,
-                kind: 'video', dismissTitle: text.closeViewer, speedTitle: text.speed, cancelTitle: text.cancel,
-              });
-              if (!opened) setNotice(text.mediaUnavailable);
-              else await reload(scope);
-            })}>
-              {root && <LibraryPreview rootId={root} address={item.relative_path} item={{
-                name: item.name, kind: 'video', stableIdentity: item.provider_id,
-              }} ratio={columns === 2 ? 1.82 : columns === 3 ? 1.48 : 1} photoLabel={text.photo} videoLabel={text.video} />}
-              <Text numberOfLines={1} style={{ color: colors.text }}>{item.display_name || item.name}</Text>
-              <Text testID={`history.position.${item.name}`} style={{ color: colors.text }}>{time}</Text>
-            </Pressable>
-            <Button title={text.removeHistory} onPress={() => perform(async (scope) => {
-              await clearPlayback(db, scope, item.id);
-              await reload(scope);
-            })} />
+      <FlatList style={styles.grid} key={grid.columns} numColumns={grid.columns} data={rows} keyExtractor={({ id }) => id} renderItem={({ item }) => {
+        const watched = item.completed === 1;
+        const length = item.duration_ms;
+        const progress = watched ? 1 : length ? Math.min(1, item.position_ms / length) : 0;
+        // A finished video counts as fully watched, wherever the player last stopped.
+        const time = length ? playbackTime(watched ? length : item.position_ms) + ' / ' + playbackTime(length)
+          : playbackTime(item.position_ms);
+        return root ? <MediaCard rootId={root} address={item.relative_path}
+          item={{ name: item.name, kind: 'video', stableIdentity: item.provider_id, displayName: item.display_name }}
+          columns={grid.columns} width={width} text={text} onPress={() => open(item)} onActions={() => actions(item)}>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={styles.time}>{time}</Text>
+          <View accessible accessibilityLabel={playbackTime(item.position_ms)} testID={`history.position.${item.name}`} style={styles.track}>
+            <View style={{ width: `${progress * 100}%`, height: '100%', backgroundColor: colors.primary }} />
           </View>
-        );
+        </MediaCard> : null;
       }}
       ListEmptyComponent={<Text style={{ color: colors.text }}>{text.historyEmpty}</Text>}
       ListFooterComponent={more ? <Button title={text.more} onPress={() => perform(async (scope) => {
@@ -133,7 +149,11 @@ export default function History() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, paddingHorizontal: 4, paddingTop: 8, gap: 10 },
-  row: { padding: 2 },
-  name: { minHeight: 48 },
+  page: { flex: 1, paddingHorizontal: 16, paddingTop: 8, gap: 10 },
+  // The same narrow edge as the library grid.
+  grid: { marginHorizontal: -12 },
+  time: { position: 'absolute', right: 4, bottom: 10, maxWidth: '92%', paddingHorizontal: 4, borderRadius: 4, overflow: 'hidden',
+    fontSize: 11, color: '#FFFFFF', backgroundColor: 'rgba(0,0,0,0.6)' },
+  track: { position: 'absolute', left: 8, right: 8, bottom: 4, height: 3, borderRadius: 2, overflow: 'hidden',
+    backgroundColor: 'rgba(0,0,0,0.35)' },
 });

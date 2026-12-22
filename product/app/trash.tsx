@@ -103,7 +103,7 @@ export default function Trash() {
   }
 
   return (
-    <View style={[libraryStyles.page, { backgroundColor: colors.background, paddingHorizontal: 4 }]}>
+    <View style={[libraryStyles.page, { backgroundColor: colors.background }]}>
       <ScreenBackButton destination="/settings" label={text.settings} testID="trash.back" />
       <View style={libraryStyles.noticeHeader} {...status.header}>
         <Text accessibilityRole="header" testID="screen.trash" style={[ui.heading, { color: colors.text }]}>{text.trash}</Text>
@@ -111,6 +111,8 @@ export default function Trash() {
       </View>
       {rows.length > 0 && <ActionButton title={text.restoreAll} onPress={() => { void restore(rows); }} />}
       <FlatList
+        // The grid keeps its own narrow edge.
+        style={{ marginHorizontal: -12 }}
         key={columns}
         testID={`trash.layout.${columns}`}
         numColumns={columns}

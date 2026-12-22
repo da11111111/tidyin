@@ -42,6 +42,29 @@ export async function readIndexedDirectory(db: SnapshotDB, rootId: string, path:
   return (await readDirectorySnapshot(db, rootId, path))?.listing ?? { status: 'incomplete' };
 }
 
+/** Give each folder in a listing the total size of the indexed files below it. */
+export async function withFolderSizes<T extends Extract<DirectoryListing, { status: 'complete' }>>(
+  db: Pick<SQLiteDatabase, 'getAllAsync'>, listing: T, path: readonly string[],
+): Promise<T> {
+  if (!listing.entries.some((entry) => entry.kind === 'folder')) return listing;
+  const rows = await db.getAllAsync<{ name: string; size: number }>(
+    `WITH RECURSIVE tree(name, id, size) AS (
+       SELECT folder.name, folder.id, 0 FROM directory_snapshots AS snapshot
+       CROSS JOIN items AS folder ON folder.root_id = snapshot.root_id AND folder.parent_id IS snapshot.parent_id
+       WHERE snapshot.root_id = ? AND snapshot.path = ? AND folder.kind = 'folder' AND folder.state = 'active'
+       UNION ALL
+       SELECT tree.name, child.id, COALESCE(child.size_bytes, 0) FROM tree
+       CROSS JOIN items AS child ON child.parent_id = tree.id
+       WHERE child.root_id = ? AND child.state = 'active'
+     )
+     SELECT name, SUM(size) AS size FROM tree GROUP BY name;`,
+    listing.rootId, path.join('/'), listing.rootId,
+  );
+  const sizes = new Map(rows.map((row) => [row.name, row.size]));
+  return { ...listing, entries: listing.entries.map((entry) => entry.kind === 'folder' && sizes.has(entry.name)
+    ? { ...entry, folderSizeBytes: sizes.get(entry.name) } : entry) };
+}
+
 /** All indexed active folders must have their own complete, matching marker. */
 export async function hasCompleteDirectorySnapshots(db: Pick<SQLiteDatabase, 'getFirstAsync'>, rootId: string) {
   const result = await db.getFirstAsync<{ complete: number }>(
