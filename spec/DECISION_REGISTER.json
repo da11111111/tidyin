@@ -2,6 +2,50 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-LOCK-PASSCODE",
+      "decision": "ロックはアプリ専用のパスコードのままとし、数字のみと桁数の制限を廃止する。入力はiOS標準のダイアログを使い、顔認証を許可できる。",
+      "decision_date": "2026-12-22",
+      "grounds": "利用者の依頼と選択。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "また、パスコードの場合画面用意する必要なくios純正で打てるように。数字のみは廃止。文字数制限も廃止。",
+          "アプリ専用のまま自由入力"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_not_built",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-PREVIEW-CONTENTS",
+      "decision": "長押しプレビューは今の拡大サイズのまま中身を表示する。フォルダは中身、写真は元画像、動画は再生。",
+      "decision_date": "2026-12-22",
+      "grounds": "利用者の依頼と選択。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "選択したものがファイルだった場合中身を見れるような感じ。",
+          "写真だった場合サムネを拡大するのではなく、元の写真をプレビューの枠内で表示",
+          "今の拡大サイズのまま"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_not_built",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-22-CARRY-MARKS",
       "decision": "管理フォルダの選び直しや読み直しで項目の登録が替わっても、同じ相対パスで同じファイルと確認できる項目には、お気に入り・再生履歴・表紙を引き継ぐ。",
       "decision_date": "2026-12-22",
@@ -95,7 +139,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "local_checks_passed_device_check_pending",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated",
       "last_updated": "2026-12-22"
     },
@@ -116,7 +160,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "local_checks_passed_device_check_pending",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated",
       "last_updated": "2026-12-22"
     },
@@ -562,7 +606,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -586,7 +630,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -610,7 +654,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -1402,7 +1446,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -1451,7 +1495,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_local_and_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -1473,7 +1517,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_local_and_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -1496,7 +1540,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_local_and_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -1546,7 +1590,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_local_and_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -1570,7 +1614,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_local_and_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -1597,7 +1641,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_implementation_and_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     }
