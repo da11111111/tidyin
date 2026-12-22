@@ -38,13 +38,13 @@ export default function SecuritySettings() {
           disabled={busy || (!state.biometric && !state.biometricAvailable)}
           onValueChange={(enabled) => { void execute(biometricStep(ask, titles, enabled)); }} />
       </View>
-      <Button title={`${text.autoLock} · ${state.idleSeconds === 60 ? text.oneMinute : state.idleSeconds === 900 ? text.fifteenMinutes : text.fiveMinutes}`} disabled={busy} onPress={() => {
-        const seconds = [60, 300, 900];
+      <Button title={`${text.autoLock} · ${state.idleSeconds === 0 ? text.autoLockNever : state.idleSeconds === 60 ? text.oneMinute : state.idleSeconds === 900 ? text.fifteenMinutes : text.fiveMinutes}`} disabled={busy} onPress={() => {
+        const seconds = [60, 300, 900, 0];
         ActionSheetIOS.showActionSheetWithOptions({
-          options: [text.oneMinute, text.fiveMinutes, text.fifteenMinutes, text.cancel],
-          cancelButtonIndex: 3,
+          options: [text.oneMinute, text.fiveMinutes, text.fifteenMinutes, text.autoLockNever, text.cancel],
+          cancelButtonIndex: 4,
         }, (index) => {
-          if (seconds[index]) void execute(idleStep(ask, titles, seconds[index]));
+          if (seconds[index] !== undefined) void execute(idleStep(ask, titles, seconds[index]));
         });
       }} />
     </>}

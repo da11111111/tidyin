@@ -117,6 +117,8 @@ final class MediaPagerController: UIViewController, UIScrollViewDelegate, UIGest
 
     func pause() { pages[index]?.pause() }
 
+    var isPlaying: Bool { pages[index]?.isPlaying ?? false }
+
     func setImmersive(_ value: Bool) {
         immersive = value
         viewIfLoaded?.backgroundColor = value ? .black : .systemBackground
@@ -488,6 +490,8 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
         }
         player.play()
     }
+
+    var isPlaying: Bool { player.map { $0.timeControlStatus != .paused } ?? false }
 
     func pause() {
         wantsPlay = false

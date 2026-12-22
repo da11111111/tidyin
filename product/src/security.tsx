@@ -1,13 +1,11 @@
-import { SymbolView } from 'expo-symbols';
-import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Button, Text, View } from 'react-native';
+import { createContext, type ElementRef, type PropsWithChildren, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, AppState, Button, Image, KeyboardAvoidingView, Text, TextInput, View } from 'react-native';
 import { useTheme } from 'expo-router/react-navigation';
 
 import { reportException } from './diagnostics';
 import { useLabels } from './labels';
 import { securityNative, type SecurityResult, type SecurityState } from './securityNative';
-import { unlockStep, type AskPasscode } from './lockFlows';
-import { ui } from './ui';
+import { autoBiometric, type AskPasscode } from './lockFlows';
 
 type Action = (native: NonNullable<typeof securityNative>) => Promise<SecurityResult>;
 type SecurityContextValue = { state: SecurityState; run: (action: Action) => Promise<SecurityResult>; busy: boolean };
@@ -95,43 +93,61 @@ function LockScreen() {
   const { state, run, busy } = useSecurity();
   const { colors } = useTheme();
   const text = useLabels();
-  const ask = usePasscodePrompt();
   const [notice, setNotice] = useState('');
+  const [passcode, setPasscode] = useState('');
+  const input = useRef<ElementRef<typeof TextInput>>(null);
+  const biometric = state.biometric && state.biometricAvailable && !state.recoveryRequired;
+
+  async function unlockBiometric() {
+    const result = await run((native) => native.unlockBiometric(text.biometricReason));
+    setNotice(securityMessage(result, text));
+    // Cancelled or refused: the passcode can be typed straight away.
+    if (result !== 'ok') input.current?.focus();
+  }
+  async function unlockPasscode() {
+    if (!passcode) return;
+    setPasscode('');
+    setNotice(securityMessage(await run((native) => native.unlockPin(passcode)), text));
+  }
+  const prompt = useRef(unlockBiometric);
+  useEffect(() => { prompt.current = unlockBiometric; });
+
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let subscription: { remove: () => void } | undefined;
     async function ready() {
       try {
         if (!securityNative || !await securityNative.securityScreenReady()) throw new Error('Lock screen not ready');
       } catch (error) {
         reportException('security', 'screenReady', error);
         if (active) timer = setTimeout(() => { void ready(); }, 1000);
+        return;
       }
+      if (!active || !biometric) return;
+      const onState = autoBiometric(() => { void prompt.current(); });
+      subscription = AppState.addEventListener('change', onState);
+      onState(AppState.currentState ?? 'unknown');
     }
     void ready();
-    return () => { active = false; if (timer) clearTimeout(timer); };
-  }, []);
-  async function unlock(biometric: boolean) {
-    const step = biometric ? (native: NonNullable<typeof securityNative>) => native.unlockBiometric(text.biometricReason)
-      : await unlockStep(ask, text.pin);
-    if (typeof step !== 'function') return;
-    setNotice(securityMessage(await run(step), text));
-  }
-  return <View style={{ flex: 1, justifyContent: 'center', padding: 28, gap: 18, backgroundColor: colors.background }}>
-    <View style={{ alignItems: 'center', gap: 14, marginBottom: 12 }}>
-      <View style={{ width: 76, height: 76, borderRadius: 24, backgroundColor: colors.card,
-        alignItems: 'center', justifyContent: 'center' }}>
-        <SymbolView name="lock.fill" size={30} tintColor={colors.primary} />
-      </View>
-      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text, textAlign: 'center' }]}>{text.security}</Text>
-    </View>
+    return () => { active = false; subscription?.remove(); if (timer) clearTimeout(timer); };
+  }, [biometric]);
+
+  return <KeyboardAvoidingView behavior="padding"
+    style={{ flex: 1, justifyContent: 'center', padding: 28, gap: 18, backgroundColor: colors.background }}>
+    <Image accessible={false} source={require('../assets/icon.png')}
+      style={{ width: 84, height: 84, borderRadius: 19, alignSelf: 'center', marginBottom: 12 }} />
     {state.recoveryRequired ? <Button title={text.recoverLock} disabled={busy} onPress={() => {
       void run((native) => native.recoverSecurity(text.recoverReason)).then((result) => setNotice(securityMessage(result, text)));
     }} /> : <>
-      <Button title={text.unlock} disabled={busy} onPress={() => { void unlock(false); }} />
+      <TextInput ref={input} value={passcode} onChangeText={setPasscode} secureTextEntry autoFocus={!biometric}
+        autoCapitalize="none" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => { void unlockPasscode(); }}
+        accessibilityLabel={text.pin} placeholder={text.pin} placeholderTextColor="#8E8E93" testID="lock.passcode"
+        style={{ minHeight: 48, borderRadius: 12, paddingHorizontal: 16, fontSize: 17, textAlign: 'center',
+          backgroundColor: colors.card, color: colors.text }} />
+      <Button title={text.unlock} disabled={busy || !passcode} onPress={() => { void unlockPasscode(); }} />
     </>}
-    {state.biometric && state.biometricAvailable && <Button title={text.biometric} disabled={busy}
-      onPress={() => { void unlock(true); }} />}
-    {!!notice && <Text accessibilityRole="alert" style={{ color: colors.text }}>{notice}</Text>}
-  </View>;
+    {biometric && <Button title={text.biometric} disabled={busy} onPress={() => { void unlockBiometric(); }} />}
+    {!!notice && <Text accessibilityRole="alert" style={{ color: colors.text, textAlign: 'center' }}>{notice}</Text>}
+  </KeyboardAvoidingView>;
 }

@@ -100,7 +100,7 @@ final class PinVault {
     func state() throws -> (enabled: Bool, biometric: Bool, idleSeconds: Double) {
         let record = try read()
         let stored = record?.idleSeconds ?? 300
-        return (record != nil, record?.biometric ?? false, [60.0, 300.0, 900.0].contains(stored) ? stored : 300)
+        return (record != nil, record?.biometric ?? false, [0.0, 60.0, 300.0, 900.0].contains(stored) ? stored : 300)
     }
     func create(_ pin: String) throws -> Check {
         guard valid(pin), try read() == nil else { return .invalid }
@@ -168,7 +168,7 @@ final class PinVault {
         try save(record)
     }
     func setIdleSeconds(_ seconds: Double) throws {
-        guard [60.0, 300.0, 900.0].contains(seconds), var record = try read() else { throw Failure.invalidRecord }
+        guard [0.0, 60.0, 300.0, 900.0].contains(seconds), var record = try read() else { throw Failure.invalidRecord }
         record.idleSeconds = seconds
         try save(record)
     }

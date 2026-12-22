@@ -18,6 +18,8 @@ final class AppSecurity {
     private let screenCover = SecurityScreenCover()
     private let idleMonitor = SecurityIdleTimer()
     var onLock: (() -> Void)?
+    /// Set by the open viewer: watching a video is using the app.
+    var viewerPlaying: (() -> Bool)?
 
     private func observe() {
         guard observers.isEmpty else { return }
@@ -61,7 +63,8 @@ final class AppSecurity {
         onLock?()
     }
     private func checkIdle() {
-        guard enabled, !locked, UIApplication.shared.applicationState == .active else { return }
+        guard enabled, !locked, idleSeconds > 0, UIApplication.shared.applicationState == .active else { return }
+        if viewerPlaying?() == true { lastActivity = TrashPurge.continuousClockMs(); return }
         guard let now = TrashPurge.continuousClockMs(), let lastActivity, now >= lastActivity else {
             lockNow(); return
         }
