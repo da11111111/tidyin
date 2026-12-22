@@ -103,10 +103,9 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
     <Pressable testID={small.kind === 'failed' ? 'library.notice' : undefined} accessibilityRole={opens ? 'button' : 'text'} disabled={!opens} onPress={() => setOpen(true)}
       accessibilityLabel={small.kind === 'running' ? `${label} ${small.percent}%` : label}
       style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      {small.kind === 'running' ? <ProgressRing percent={small.percent} /> : <View style={styles.ring}>
-        <View style={[styles.dot, small.kind === 'failed' && styles.failedDot]} />
-      </View>}
-      <Text numberOfLines={1} style={[styles.label, small.kind !== 'running' && styles.besideDot, { color: colors.text }]}>{label}</Text>
+      {small.kind === 'running' ? <ProgressRing percent={small.percent} />
+        : <View style={[styles.dot, small.kind === 'failed' && styles.failedDot]} />}
+      <Text numberOfLines={1} style={[styles.label, { color: colors.text }]}>{label}</Text>
     </Pressable>
   </View> : null;
 
@@ -146,13 +145,11 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
 const styles = StyleSheet.create({
   slot: { width: CARD_WIDTH, height: CARD_HEIGHT },
   hidden: { opacity: 0 },
-  card: { width: CARD_WIDTH, height: CARD_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 6,
+  card: { width: CARD_WIDTH, height: CARD_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingHorizontal: 8, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
   ring: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   arc: { borderRadius: 14, borderWidth: 2 },
-  // The 12pt dot leaves 8pt of the 28pt ring box empty on each side.
   dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: PlatformColor('systemGreen') },
-  besideDot: { marginLeft: -5 },
   failedDot: { backgroundColor: PlatformColor('systemRed') },
   percent: { fontSize: 8, fontVariant: ['tabular-nums'] },
   label: { flexShrink: 1, fontSize: 12 },
