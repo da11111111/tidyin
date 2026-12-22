@@ -2,6 +2,262 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-PICKER-SWIPE-CANCEL",
+      "decision": "F05。選択画面を下スワイプで閉じた場合も取り消しとして返し、読込表示を残さない。",
+      "decision_date": "2026-12-22",
+      "grounds": "写真の選択画面を下スワイプで閉じると一覧が読込中のままになる不具合。開始の記録後に返事がないことを確認し、ユーザーが根本対応を選択。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["したスワイプ", "Aで直す", "ファイルも同様"]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "product/modules/tidyin-files/ios/FilePickers.swift",
+        "product/modules/tidyin-files/ios/TidyinFilesModule.swift"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_ipa_build_and_device_validation",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-ADD-PANEL",
+      "decision": "F09・U02。右上の追加メニューを、＋ボタンから生える3ボタンのパネルにし、文言を短くする。管理フォルダの選択は外す。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーが案Bを＋ボタンから上に出す形で指定し、提示したイメージ（管理フォルダ選択を外す説明を含む）の作成を指示。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["案bかつ＋ボタンから映えるように上にだしたい。", "この形で作って", "文言もっとシンプルでいい"]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md",
+        "product/src/AddMenuPanel.tsx",
+        "product/app/index.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_device_validation",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-SELECTION-CAPSULE",
+      "decision": "F09・U07。選択中の操作バーを、浮いたカプセル型のアイコンバー（案B）にする。",
+      "decision_date": "2026-12-22",
+      "grounds": "従来の文字ボタンの帯が安っぽいというユーザーの指摘に対し2案を提示し、ユーザーが案Bを選択。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["Bで。", "okでした"]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md",
+        "product/src/SelectionBar.tsx",
+        "product/app/index.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-THUMBNAIL-IDENTITY-MEMORY",
+      "decision": "F10。サムネイルを取得できた番号を専用DBに覚え、番号ずれによる読み直しを避ける。",
+      "decision_date": "2026-12-22",
+      "grounds": "計測で要求の約9割が保存番号で失敗し、読み直しに約0.3秒（保存番号で出た場合は約0.01秒）。ユーザーが実施を指示。別DBとするのは本体DBの移行を避ける設計判断。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["入れて"]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/TEST_SPEC.md",
+        "product/src/thumbnailIdentities.ts",
+        "product/src/fileIdentity.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-COVER-READ-AHEAD",
+      "decision": "F09・F10。一覧の直下フォルダの表紙を先読みし、サムネイル表示の内訳を計測する（案CとA）。",
+      "decision_date": "2026-12-22",
+      "grounds": "スクロール中に表紙が順次表示され、中央値約0.45秒・遅い側約2秒を計測。ユーザーがCとAの実施を指示。写真・動画一覧の先読みは含めない。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["C+Aが妥当？", "入れて"]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/TEST_SPEC.md",
+        "product/src/LibraryPreview.tsx",
+        "product/src/rootFiles.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-NO-AUTO-ROOT-REFRESH",
+      "decision": "F09・F16。管理フォルダを選び直した直後の、ルート一覧の自動読み直しをやめる。外部の変更は下に引く操作で反映する。",
+      "decision_date": "2026-12-22",
+      "grounds": "読み直しの約15秒間、作成済みサムネイルの表示が待たされた。ユーザーが案Aを選択。根本対応（読み込み中のロック解消、IPA再ビルド）は行っていない。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["Aで直す"]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/TEST_SPEC.md",
+        "product/src/useLibraryNavigation.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-FOLDER-COVER-PHOTO",
+      "decision": "F12。自動表紙はフォルダ内の名前順で先頭の写真とし、最適化中に作る。写真がないフォルダに表紙は要らない。cover/folder名の優先と動画の代用はやめる。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーの仕様指示。直下に写真がなく子孫にある場合に子孫の写真を使うのは、既存の扱いを維持する設計判断。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["最適化中、ファイル内に写真が存在する場合それを採用。ない場合サムネはいらない。", "写真がある場合、ファイル内の先頭の写真でいいよ。"]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/PHASE19_PERFORMANCE.md",
+        "product/src/albumCover.ts",
+        "product/src/optimizeSelectedDirectory.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-SMB-MEDIA-READ",
+      "decision": "F03・F10。番号(inode)が変わった写真・動画も、サムネイル取得と表示ができるようにする。写真の左右送りの前後の項目は番号を照合しない。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーの不具合報告（写真を押すと開けない）への対応。原因が番号ずれであることはログのエラーからの推定。前後の項目を照合しないのは、開くまでの遅延を避ける実装上の設計判断で、読み取り専用の表示に限る。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["写真等を押すと「ファイルを開けません。形式や～」とでる"]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "product/src/fileIdentity.ts",
+        "product/src/rootFiles.ts",
+        "product/src/openLibraryMedia.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-SCAN-DONE-BADGE",
+      "decision": "F09。裏のフォルダ調査が完了したら、ロゴ横の表示を緑の丸と「完了 !」（半角の感嘆符）に変え、2秒後に消す。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーの画面表示の指示。2秒で消す指定は、実機で完了表示を確認した後の指示。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["完了したらくるくるではなく緑●にして、完了！にして", "完了後２秒後に見えなくして。"]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "product/src/BackgroundScanBadge.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_device_validation",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-LIBRARY-CHROME",
+      "decision": "F09。ロゴ下の「保存済みの一覧を表示中」と再読み込みを表示しない。一覧下部の選択操作バーは選択モード中だけ表示する。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーの画面表示の指示。手動更新は一覧を下に引く操作で維持する。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": [
+          "保存済みの一覧を表示中と　再読み込み　をけして。",
+          "選択モードが出てる時だけにして"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/UI_DESIGN.md",
+        "product/app/index.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-SMB-RENUMBERED-IDENTITY",
+      "decision": "F01・F03。読み込みと索引登録では、番号（inode）だけが変わった項目を同じ項目として扱う。移動・削除等の直前確認は厳密なまま変えない。",
+      "decision_date": "2026-12-22",
+      "grounds": "SMBで281フォルダが番号不一致により除外されたログを受けた、段階1（読み込みの修正）の実施指示。番号が一覧のたびに変わるという原因は推定。比較する属性は実装上の設計判断。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["1から進めて"]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "product/src/fileIdentity.ts",
+        "product/src/scanPlan.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-BACKGROUND-FOLDER-SCAN",
+      "decision": "F01・F03。管理フォルダ選択ではルート直下の処理後に一覧を開き、子フォルダの読み込みは裏で続ける。実行中はtidyinロゴの横に角丸四角でくるくるマークと「整理中…」「Tidying…」を表示する。",
+      "decision_date": "2026-12-22",
+      "grounds": "全下位層の走査に時間がかかるという指摘に対するA案の承認と、表示位置・形・文言の指定。画面移動で継続、再起動後の再開、裏では復旧処理をしない点は実装上の設計判断。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": [
+          "Aで。３で小さく調査中ではなく、tidyinロゴの横あたりに　小さく　くるくるマークといっしょになんか文言出したい。",
+          "整理中… Tidying… これで。角丸四角のなかにくるくると文言で",
+          "整理中... のくるくるの真ん中に進捗%出るようにしたいけど可能？"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "product/src/optimizeDirectories.ts",
+        "product/src/backgroundScan.ts",
+        "product/src/BackgroundScanBadge.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-21-LIBRARY-INTERACTION-AND-SETTINGS",
       "decision": "F03・F08・F09・F10・F15・F16・F17・F20。600ms静止後の長押し、SMB同一ルートの有効キャッシュ再利用、ごみ箱の一覧グリッドと復元・完全削除、処理後の選択終了、複数選択ZIPの全件処理を定める。解凍検証成功後は管理対象アーカイブを既存ごみ箱へ移し、外部取り込み元と失敗・取消時の原本を保持する。設定の独立したストレージ項目と容量表示を除き、ごみ箱の下にキャッシュ削除を置く。履歴は重複なしの最新30件とする。 設定の広告案内は「1日1回広告が表示されます　ごめんねorz」と表示する。",
       "decision_date": "2026-12-21",
@@ -984,7 +1240,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_implementation_and_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-22"
     },
