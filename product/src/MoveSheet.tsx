@@ -80,7 +80,9 @@ export function MoveSheet({ items, start, text, read, search, createFolder, onCa
     .sort((left, right) => left.label.localeCompare(right.label, undefined, { numeric: true }));
   const busy = term ? !matches : !complete && !listing;
   const allowed = !!complete && complete.rootId === rootId && !!buildMoveTargets(items, path);
-  const name = path.length ? complete?.directoryLabel || path[path.length - 1] : rootName;
+  // The whole way from the managed folder, so it is clear where the shown folder is.
+  const name = [rootName, ...path.slice(0, -1),
+    ...(path.length ? [complete?.directoryLabel || path[path.length - 1]] : [])].join(' › ');
 
   function requestFolder() {
     Alert.prompt(text.createFolder, undefined, [
@@ -115,7 +117,8 @@ export function MoveSheet({ items, start, text, read, search, createFolder, onCa
           testID="move.back" disabled={!path.length} onPress={() => { setQuery(''); setPath(path.slice(0, -1)); }}
           style={[styles.location, { borderColor: colors.border }]}>
           <SymbolView name={path.length ? 'chevron.left' : 'house'} size={18} tintColor={path.length ? colors.primary : colors.text} />
-          <Text numberOfLines={1} style={[styles.locationName, { color: colors.text }]}>{name}</Text>
+          {/* A long way is cut at the front: the folder itself stays readable. */}
+          <Text numberOfLines={1} ellipsizeMode="head" style={[styles.locationName, { color: colors.text }]}>{name}</Text>
         </Pressable>
         <FlatList data={rows} keyboardShouldPersistTaps="handled" keyExtractor={(row) => row.path.join('/')}
           ListEmptyComponent={busy ? <ActivityIndicator style={styles.empty} /> : <Text style={[styles.empty, { color: colors.text }]}>
