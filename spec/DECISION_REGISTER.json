@@ -18,7 +18,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-22"
     },
@@ -41,7 +41,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "user_reported_device_ok",
-      "git_status": "uncommitted",
+      "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-22"
     },
@@ -61,7 +61,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "user_reported_device_ok",
-      "git_status": "uncommitted",
+      "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-22"
     },
@@ -88,7 +88,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "user_reported_device_ok",
-      "git_status": "uncommitted",
+      "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-22"
     },
@@ -1075,7 +1075,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_implementation_and_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed_in_work_branch",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-22"
     },
