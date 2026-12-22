@@ -2,6 +2,54 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-STATUS-CARD-ALL",
+      "decision": "F05。画面上部の結果や失敗の文章をステータスカードに集約し、注意の状態は設けず、中身のない成功は押せないようにする。",
+      "decision_date": "2026-12-22",
+      "grounds": "ステータスカードを他のメッセージにも使う設計をユーザーと確認した。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["いや設計必要でしょ。ステータスカード", "注意なんていらなくね。", "成功したときは？押せない？", "押せなくていい"]
+      },
+      "formal_targets": ["spec/UI_DESIGN.md", "product/src/StatusCard.tsx", "product/src/statusSummary.ts", "product/src/useNotices.ts"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_device_validation",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-STATUS-CARD",
+      "decision": "F05。追加・圧縮・解凍の状態はロゴ横のステータスカードに示し、押すとその場で広がる。",
+      "decision_date": "2026-12-22",
+      "grounds": "取り込み結果の文章が画面上部に出て内容が伝わらないとのユーザー指摘。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["トップに文言を出したくない。ステータスカードに失敗と表示させる。", "押したらカードが大きくなるイメージ。", "この形で作って", "フェーズ２１で"]
+      },
+      "formal_targets": ["spec/UI_DESIGN.md", "spec/TEST_SPEC.md", "product/src/StatusCard.tsx", "product/src/useLibraryFileActions.ts", "product/app/index.tsx"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-SMB-EXCLUSIVE-RENAME",
+      "decision": "F04・F05。排他の名前変更に対応しない共有では、移動先の名前を排他作成で確保してから置き換える。",
+      "decision_date": "2026-12-22",
+      "grounds": "実機の診断ログで、SMBへの取り込みの確定がrenameatx_npの非対応（POSIX 45）により失敗したことを確認し、ユーザーが原因の修正を指示。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["1"]
+      },
+      "formal_targets": ["spec/TEST_SPEC.md", "product/modules/tidyin-files/ios/ExclusiveMove.swift"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_ipa_build_and_device_validation",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-22-PICKER-SWIPE-CANCEL",
       "decision": "F05。選択画面を下スワイプで閉じた場合も取り消しとして返し、読込表示を残さない。",
       "decision_date": "2026-12-22",
