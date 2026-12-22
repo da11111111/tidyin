@@ -2,6 +2,28 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-COMPRESS-REMOVE-SOURCES",
+      "decision": "ZIPの作成を確認した後、圧縮した元の項目を削除する。共有フォルダでは完全削除となり、開始前にその旨を表示する。作成したZIPは一覧で強調する。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者の指示。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "圧縮時、対象になったものは消して。",
+          "作成された圧縮ファイルは、お気に入りのフォルダを開くを押したときのアニメーションみたいなの欲しい。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-PULL-REFRESH",
       "decision": "一覧を下に引く手動更新を画面仕様に明記する。読み直しが終わるまで今の一覧を表示し、完了してから入れ替える。",
       "decision_date": "2026-12-23",
