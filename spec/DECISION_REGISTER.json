@@ -2,6 +2,28 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-NETWORK-IDENTITY",
+      "decision": "F20。ネットワーク先では内部番号（inode）を識別値に使わず0とし、大きさ・作成日時・更新日時（フォルダは作成日時）とデバイス番号で同じ項目かを確認する。端末内では内部番号を含める。保存済み索引は作り直さず識別値を変換する。反映には新しいIPAが必要。",
+      "decision_date": "2026-12-22",
+      "grounds": "SMBで内部番号が読み直しのたびに変わり、削除・移動・取り込みの不具合が繰り返し起きたため、ユーザーが再設計を指示し承認しました。",
+      "source": {
+        "system": "Claude Code conversation",
+        "excerpts": [
+          "inodeで管理するのをやめるのは？",
+          "再度設計を",
+          "ok"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_build_and_device_check_pending",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-22-FOLDER-SWIPE-MOTION",
       "decision": "F19。フォルダ間の移動は一覧の部分をiOS標準の重ね画面で行い、戻るスワイプは指に追従する。覆われた階層の一覧は作り直さず保持する。左スワイプの進む操作は指に追従しない。最上位の一覧の左スワイプは直近に表示していたフォルダを開く。",
       "decision_date": "2026-12-22",
