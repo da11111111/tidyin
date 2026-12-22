@@ -2,6 +2,166 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-SCREEN-TITLES-AND-DETAILS",
+      "decision": "画面タイトルは全画面で同じ位置と大きさにする。容量順ではフォルダを配下ファイルの合計で扱う。再生履歴の画像に視聴位置と全体の長さを重ね、削除ボタンは赤にする。三点リーダー操作で一覧が古い位置へ移動しないようにする。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーが各項目を指摘・指定し、実機で確認した。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["全ての位置を同じにしないと気持ち悪い", "Bで直して", "削除ボタン赤くして", "ok おかしくない。"]
+      },
+      "formal_targets": ["spec/REQUIREMENTS.md", "spec/UI_DESIGN.md", "product/app/history.tsx", "product/src/directorySnapshot.ts", "product/src/libraryScrollCoordinator.ts"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-SHARED-GRID",
+      "decision": "U04。お気に入りと再生履歴はライブラリと同じカードのグリッドにそろえ、どちらにもグリッド選択ボタンを置く。列数は3画面共通。再生履歴の全消去はごみ箱ボタンにする。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーが3画面の見た目がばらばらなのは統一感がないと指摘し、お気に入りと再生履歴にもグリッド選択を求めた。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["３つの画面バラバラにするのは統一感がなさすぎる", "お気に入りと再生履歴にもグリッド選択出来るようにするべきだと思う。", "全て削除ではなく、削除ボタンにしよう。"]
+      },
+      "formal_targets": ["spec/UI_DESIGN.md", "product/src/MediaGrid.tsx", "product/app/favorites.tsx", "product/app/history.tsx"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-SORT-GRID-MENU",
+      "decision": "U02。並び替えメニューは種類の絞り込み（ALL、アイコン4種、etc）を最上段に置き、並び順4項目は再押下で昇降順を切り替え、フォルダ優先はスイッチにする。グリッドの選択肢はアイコンだけにする。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーがグリッド選択の文字を不要とし、並び替えメニューがごちゃついていると指摘して、モックで形を指定した。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["一覧のグリッド選択モードだけど、文字いらない。アイコンだけでいい", "すべてがリストはおかしいな。ALL とか？　その他はetc", "この形で作って"]
+      },
+      "formal_targets": ["spec/UI_DESIGN.md", "product/src/LibrarySortPopover.tsx", "product/src/LibraryGridPopover.tsx"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-FOLDER-SEARCH",
+      "decision": "F11。検索は表示中のフォルダ内だけとし、最上段の検索バーで行う。管理フォルダ全体の検索は廃止する。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーが検索UIの変更を指示し、全体検索は不要と指定した。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["右上検索ボタン押した時のUIも変えたい", "全ていらない　選択されているディレクトリないのみ検索"]
+      },
+      "formal_targets": ["spec/REQUIREMENTS.md", "product/app/index.tsx", "product/src/useLibraryResults.ts"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-IN-APP-CONTACT",
+      "decision": "F17。お問い合わせはアプリ内の画面から開発者の受信先へ送る。",
+      "decision_date": "2026-12-22",
+      "grounds": "外部のフォームではアプリ内で完結しないとのユーザー指摘。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["は、アプリ内で完結してなくて嫌だな。", "その形で作って"]
+      },
+      "formal_targets": ["spec/REQUIREMENTS.md", "product/app/contact.tsx", "product/src/contactForm.ts", "product/support/contact-form.gs"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-SETTINGS-ABOUT",
+      "decision": "F17。設定にアプリの情報と規約を追加し、ログとバックアップ確認は開発版だけに表示する。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーが提案の2項目の追加と、開発用項目を製品版で消すことを指示した。掲載文と連絡先は未決定。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["うえ２個追加。", "ログ、バックアップは開発用　製品版の時消す"]
+      },
+      "formal_targets": ["spec/REQUIREMENTS.md", "product/app/settings.tsx", "product/src/appInfo.ts"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_device_validation",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-SETTINGS-LAYOUT",
+      "decision": "F17・U14。設定画面を管理フォルダと設定の順に組み替え、サムネイル品質と大容量ファイル一覧を設定から外す。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーが設定画面のレイアウト調整を指定した。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["設定画面に関してレイアウト調整", "サムネイル品質いらない　消して。", "容量の大きい～もいらない。けして。"]
+      },
+      "formal_targets": ["spec/REQUIREMENTS.md", "spec/UI_DESIGN.md", "product/app/settings.tsx", "product/src/ui.tsx"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-STATUS-CARD-ALL",
+      "decision": "F05。画面上部の結果や失敗の文章をステータスカードに集約し、注意の状態は設けず、中身のない成功は押せないようにする。",
+      "decision_date": "2026-12-22",
+      "grounds": "ステータスカードを他のメッセージにも使う設計をユーザーと確認した。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["いや設計必要でしょ。ステータスカード", "注意なんていらなくね。", "成功したときは？押せない？", "押せなくていい"]
+      },
+      "formal_targets": ["spec/UI_DESIGN.md", "product/src/StatusCard.tsx", "product/src/statusSummary.ts", "product/src/useNotices.ts"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_device_validation",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-STATUS-CARD",
+      "decision": "F05。追加・圧縮・解凍の状態はロゴ横のステータスカードに示し、押すとその場で広がる。",
+      "decision_date": "2026-12-22",
+      "grounds": "取り込み結果の文章が画面上部に出て内容が伝わらないとのユーザー指摘。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["トップに文言を出したくない。ステータスカードに失敗と表示させる。", "押したらカードが大きくなるイメージ。", "この形で作って", "フェーズ２１で"]
+      },
+      "formal_targets": ["spec/UI_DESIGN.md", "spec/TEST_SPEC.md", "product/src/StatusCard.tsx", "product/src/useLibraryFileActions.ts", "product/app/index.tsx"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-SMB-EXCLUSIVE-RENAME",
+      "decision": "F04・F05。排他の名前変更に対応しない共有では、移動先の名前を排他作成で確保してから置き換える。",
+      "decision_date": "2026-12-22",
+      "grounds": "実機の診断ログで、SMBへの取り込みの確定がrenameatx_npの非対応（POSIX 45）により失敗したことを確認し、ユーザーが原因の修正を指示。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["1"]
+      },
+      "formal_targets": ["spec/TEST_SPEC.md", "product/modules/tidyin-files/ios/ExclusiveMove.swift"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_ipa_build_and_device_validation",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-22-PICKER-SWIPE-CANCEL",
       "decision": "F05。選択画面を下スワイプで閉じた場合も取り消しとして返し、読込表示を残さない。",
       "decision_date": "2026-12-22",
