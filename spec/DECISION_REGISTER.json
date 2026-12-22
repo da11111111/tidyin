@@ -2,6 +2,22 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-CARRY-MARKS",
+      "decision": "管理フォルダの選び直しや読み直しで項目の登録が替わっても、同じ相対パスで同じファイルと確認できる項目には、お気に入り・再生履歴・表紙を引き継ぐ。",
+      "decision_date": "2026-12-22",
+      "grounds": "IPAの更新後に以前のお気に入りと再生履歴が表示されないという利用者の報告。端末の件数診断で、記録が以前の登録側に残っていることを確認した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": ["IPA更新前に設定してたお気に入りとか見れないけど"]
+      },
+      "formal_targets": ["spec/PHASE19_PERFORMANCE.md"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_and_restore_confirmed_on_device",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-22-UNIFIED-VIEWER",
       "decision": "iOSの写真と動画は1つのビューアで表示順に並べ、左右スワイプは画面を閉じずに指に追従して前後へ移る。写真のOS標準Quick Lookは使わない。",
       "decision_date": "2026-12-22",
