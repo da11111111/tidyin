@@ -1,5 +1,3 @@
-import AVKit
-import QuickLook
 import UIKit
 
 @MainActor
@@ -14,71 +12,63 @@ private final class ViewerNavigationController: UINavigationController {
     }
 }
 
+/// Presents one viewer for photos and videos; moving between them never closes it.
 @MainActor
 final class MediaPresentation: NSObject {
-    let lease: MediaLease
+    private let lease: MediaLease
     private let onClose: ([String: Any]) -> Void
-    private let photoLeaseFor: (String, String?) -> MediaLease?
+    private let leaseFor: (String, String?) -> MediaLease?
     private var navigation: ViewerNavigationController?
-    private var photoPresentation: PhotoPresentation?
+    private var pager: MediaPagerController?
     private var fullscreen = false
-    private var video = false
-    private var viewerOptions: [String: String] = [:]
-    var player: AVPlayer?
-    var didEnd: NSObjectProtocol?
-    var ended = false
-    var closing = false
+    private var closing = false
 
     init(lease: MediaLease, photoLeaseFor: @escaping (String, String?) -> MediaLease?,
          onClose: @escaping ([String: Any]) -> Void) {
         self.lease = lease
-        self.photoLeaseFor = photoLeaseFor
+        self.leaseFor = photoLeaseFor
         self.onClose = onClose
     }
 
     func present(from host: UIViewController, video: Bool, resumeMs: Double, options: [String: String]) async -> Bool {
         guard !closing, host.viewIfLoaded?.window != nil, host.presentedViewController == nil else { return false }
-        self.video = video
-        self.fullscreen = options["fullscreen"] == "true"
-        self.viewerOptions = options
-        let viewer: UIViewController
-        if video {
-            guard let controller = await makeVideoViewer(resumeMs: resumeMs, options: options) else { return false }
-            viewer = controller
-        } else {
-            let url = lease.url
-            let descriptors = options["photoItems"].flatMap { $0.data(using: .utf8) }
-                .flatMap { data in diagnosticOptional("photoPreview", "decodeItems") {
-                    try JSONDecoder().decode([PhotoPreviewDescriptor].self, from: data)
-                } } ?? []
-            let selectedIndex = Int(options["photoIndex"] ?? "0") ?? 0
-            let preview = PhotoPresentation(lease: lease, path: options["path"] ?? url.path,
-                identity: options["identity"],
-                descriptors: descriptors, selectedIndex: selectedIndex, leaseFor: photoLeaseFor,
-                options: options) { [weak self] action in
-                if let action { self?.finish(action: action) }
-                else { self?.finishAfterSystemDismissal() }
-            }
-            guard QLPreviewController.canPreview(PhotoPreviewItem(url: url, lease: lease)) else { return false }
-            photoPresentation = preview
-            viewer = preview
+        fullscreen = options["fullscreen"] == "true"
+        var items = options["mediaItems"].flatMap { $0.data(using: .utf8) }
+            .flatMap { data in diagnosticOptional("mediaViewer", "decodeItems") {
+                try JSONDecoder().decode([MediaPageDescriptor].self, from: data)
+            } } ?? []
+        var index = Int(options["mediaIndex"] ?? "0") ?? 0
+        if !items.indices.contains(index) {
+            items = [MediaPageDescriptor(path: options["path"] ?? lease.url.lastPathComponent, video: video,
+                                         identity: options["identity"], resumeMs: resumeMs,
+                                         favorite: options["favoriteTitle"] != nil, cover: options["coverTitle"] != nil)]
+            index = 0
         }
+        let pager = MediaPagerController(items: items, index: index, initialLease: lease, leaseFor: leaseFor,
+                                         options: options)
+        pager.onSwipe = { [weak self] direction in self?.handleSwipe(direction) }
+        pager.onTap = { [weak self] in
+            guard let self else { return }
+            self.setFullscreen(!self.fullscreen)
+        }
+        pager.onAction = { [weak self] action in self?.finish(action: action) }
+        pager.loadViewIfNeeded()
+        guard await pager.prepareInitialPage() else { return false }
         guard !closing, host.viewIfLoaded?.window != nil, host.presentedViewController == nil else { return false }
-        viewer.title = lease.url.lastPathComponent
-        viewer.navigationItem.leftBarButtonItem = UIBarButtonItem(
+        pager.navigationItem.leftBarButtonItem = UIBarButtonItem(
             image: UIImage(systemName: "chevron.down"), style: .plain, target: self, action: #selector(close)
         )
-        viewer.navigationItem.leftBarButtonItem?.accessibilityLabel = options["dismissTitle"]
-        viewer.navigationItem.leftBarButtonItem?.accessibilityIdentifier = "viewer.close"
-        let navigation = ViewerNavigationController(rootViewController: viewer)
+        pager.navigationItem.leftBarButtonItem?.accessibilityLabel = options["dismissTitle"]
+        pager.navigationItem.leftBarButtonItem?.accessibilityIdentifier = "viewer.close"
+        let navigation = ViewerNavigationController(rootViewController: pager)
         navigation.modalPresentationStyle = .fullScreen
         navigation.immersive = fullscreen
         navigation.onEscape = { [weak self] in self?.handleSwipe(.down) }
         navigation.setNavigationBarHidden(fullscreen, animated: false)
+        pager.setImmersive(fullscreen)
+        self.pager = pager
         self.navigation = navigation
-        host.present(navigation, animated: true) { [weak self] in
-            if options["autoPlay"] != "false" || options["continuing"] == "true" { self?.player?.play() }
-        }
+        host.present(navigation, animated: true) { [weak pager] in pager?.start() }
         return true
     }
 
@@ -86,20 +76,16 @@ final class MediaPresentation: NSObject {
         finish(action: nil)
     }
 
-    func handleSwipe(_ direction: UISwipeGestureRecognizer.Direction) {
+    private func handleSwipe(_ direction: UISwipeGestureRecognizer.Direction) {
         guard !closing, navigation?.presentedViewController == nil else { return }
         switch direction {
         case .up where !fullscreen:
             setFullscreen(true)
         case .up where fullscreen, .down where fullscreen:
-            if video { player?.pause() }
+            pager?.pause()
             setFullscreen(false)
         case .down:
             finish(action: nil)
-        case .left where viewerOptions["next"] == "true":
-            finish(action: "next")
-        case .right where viewerOptions["previous"] == "true":
-            finish(action: "previous")
         default:
             break
         }
@@ -110,53 +96,21 @@ final class MediaPresentation: NSObject {
         navigation?.immersive = value
         navigation?.setNavigationBarHidden(value, animated: true)
         navigation?.setNeedsStatusBarAppearanceUpdate()
-    }
-
-    private func finishAfterSystemDismissal() {
-        guard !closing else { return }
-        closing = true
-        var result: [String: Any] = ["status": "closed", "fullscreen": fullscreen]
-        if let photoPresentation { result["photoIndex"] = photoPresentation.selectedPhotoIndex }
-        onClose(result)
-    }
-
-    private func handlePhotoTap(outside: Bool) {
-        guard !closing else { return }
-        if !fullscreen && outside {
-            finish(action: nil)
-        }
+        pager?.setImmersive(value)
     }
 
     func closeForSecurity() { finish(action: nil, animated: false) }
 
-    func finish(action: String?, animated: Bool = true) {
+    private func finish(action: String?, animated: Bool = true) {
         guard !closing else { return }
         closing = true
-        var result: [String: Any] = ["status": "closed", "fullscreen": fullscreen]
+        var result: [String: Any] = pager?.stop() ?? [:]
+        result["status"] = "closed"
+        result["fullscreen"] = fullscreen
         if let action { result["action"] = action }
-        if let player {
-            player.pause()
-            if let item = player.currentItem, item.status == .readyToPlay {
-                let position = player.currentTime().seconds
-                let duration = item.duration.seconds
-                if position.isFinite && position >= 0 { result["positionMs"] = position * 1000 }
-                if duration.isFinite && duration >= 0 { result["durationMs"] = duration * 1000 }
-                result["completed"] = ended && duration.isFinite && position >= max(0, duration - 0.5)
-            } else {
-                result["status"] = "unavailable"
-            }
-            player.replaceCurrentItem(with: nil)
-        }
-        if let photoPresentation { result["photoIndex"] = photoPresentation.selectedPhotoIndex }
         let response = result
         if let navigation {
             navigation.dismiss(animated: animated) { [self] in onClose(response) }
         } else { onClose(response) }
     }
-
-    deinit {
-        if let didEnd { NotificationCenter.default.removeObserver(didEnd) }
-    }
-
-
 }

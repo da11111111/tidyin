@@ -26,13 +26,14 @@ export async function openLibraryMedia(
   const videoOrder = playlist.flatMap(({ kind }, index) => kind === 'video' ? [index] : []);
   let continuing = false;
   let fullscreen = false;
+  const videos = await readVideoItems(db, source.rootId, videoOrder.map((candidate) => playlist[candidate]));
   for (;;) {
     const current = playlist[index];
     const photoPlaylistIndices = playlist.flatMap((entry, candidate) => entry.kind === 'photo' ? [candidate] : []);
     const advance = settings.continuousPlayback && current.kind === 'video'
       ? videoOrder.find((candidate) => candidate > index)
       : undefined;
-    const result = await openOne(db, source.rootId, current, settings, {
+    const result = await openOne(source.rootId, current, resumeFor(videos, current, settings.resumePlayback), {
       dismissTitle: source.dismissTitle,
       speedTitle: source.speedTitle ?? '',
       cancelTitle: source.cancelTitle ?? source.dismissTitle,
@@ -43,6 +44,16 @@ export async function openLibraryMedia(
       advance: String(advance !== undefined),
       previous: String(index > 0),
       next: String(index < playlist.length - 1),
+      continuous: String(settings.continuousPlayback),
+      // The viewer pages through these itself; builds without it use photoItems.
+      mediaItems: JSON.stringify(playlist.map((entry) => ({
+        path: entry.path, video: entry.kind === 'video', identity: null,
+        resumeMs: resumeFor(videos, entry, settings.resumePlayback),
+        favorite: !!entry.identity, cover: !!entry.identity && entry.path.includes('/'),
+      }))),
+      mediaIndex: String(index),
+      ...(source.coverTitle ? { coverTitle: source.coverTitle } : {}),
+      ...(source.favoriteTitle ? { favoriteTitle: source.favoriteTitle } : {}),
       ...(current.kind === 'photo' ? {
         // Saved numbers of the neighbours may be stale on SMB, and checking each
         // one would delay opening. Swiping only reads, inside the managed root.
@@ -51,11 +62,14 @@ export async function openLibraryMedia(
         }))),
         photoIndex: String(photoPlaylistIndices.indexOf(index)),
       } : {}),
-      ...(source.coverTitle && current.identity && current.path.includes('/') ? { coverTitle: source.coverTitle } : {}),
-      ...(source.favoriteTitle && current.identity ? { favoriteTitle: source.favoriteTitle } : {}),
     });
     if (result.status !== 'closed') return false;
-    if (current.kind === 'photo' && Number.isInteger(result.photoIndex)) {
+    const paged = result.mediaIndex !== undefined && !!playlist[result.mediaIndex];
+    for (const playback of paged ? result.playbacks ?? [] : [{ ...result, index }]) {
+      await recordPlayback(db, source.rootId, videos, playlist[playback.index], playback);
+    }
+    if (paged) index = result.mediaIndex!;
+    else if (current.kind === 'photo' && Number.isInteger(result.photoIndex)) {
       const viewedIndex = photoPlaylistIndices[result.photoIndex!];
       if (viewedIndex !== undefined) index = viewedIndex;
     }
@@ -82,40 +96,61 @@ export async function openLibraryMedia(
         if (saved !== 'saved') return false;
         source.onCoverSaved?.();
       }
-      if (result.action === 'favorite' && current.identity) {
-        return favoriteIndexedEntry(db, source.rootId, current.path, current.identity, Date.now());
+      const shown = playlist[index];
+      if (result.action === 'favorite' && shown.identity) {
+        return favoriteIndexedEntry(db, source.rootId, shown.path, shown.identity, Date.now());
       }
       return true;
     }
   }
 }
 
-async function openOne(
-  db: SQLiteDatabase, rootId: string, { path, identity, kind }: LibraryMedia,
-  settings: Awaited<ReturnType<typeof readPlaybackSettings>>, options: Record<string, string>,
-) {
-  const video = kind === 'video';
-  const item = video && identity ? await db.getFirstAsync<{
-    id: string; position_ms: number | null; completed: number | null;
-  }>(
-    `SELECT item.id, history.position_ms, history.completed FROM items AS item
+type VideoItem = { id: string; relative_path: string; provider_id: string; position_ms: number | null; completed: number | null };
+type Videos = ReadonlyMap<string, VideoItem>;
+
+async function readVideoItems(db: SQLiteDatabase, rootId: string, entries: readonly LibraryMedia[]): Promise<Videos> {
+  if (!entries.length) return new Map();
+  const rows = await db.getAllAsync<VideoItem>(
+    `SELECT item.id, item.relative_path, item.provider_id, history.position_ms, history.completed FROM items AS item
      LEFT JOIN playback_histories AS history ON history.item_id = item.id
-     WHERE item.root_id = ? AND item.relative_path = ? AND item.provider_id = ?
+     WHERE item.root_id = ? AND item.relative_path IN (SELECT value FROM json_each(?))
            AND item.kind = 'video' AND item.state = 'active';`,
-    rootId, path, identity,
-  ) : null;
-  const resume = settings.resumePlayback && item && !item.completed ? item.position_ms ?? 0 : 0;
+    rootId, JSON.stringify(entries.map((entry) => entry.path)),
+  );
+  return new Map(rows.map((row) => [row.relative_path, row]));
+}
+
+function videoItem(videos: Videos, { path, identity, kind }: LibraryMedia) {
+  const item = videos.get(path);
+  return kind === 'video' && item && item.provider_id === identity ? item : null;
+}
+
+function resumeFor(videos: Videos, media: LibraryMedia, enabled: boolean) {
+  const item = videoItem(videos, media);
+  return enabled && item && !item.completed ? item.position_ms ?? 0 : 0;
+}
+
+async function recordPlayback(
+  db: SQLiteDatabase, rootId: string, videos: Videos, media: LibraryMedia | undefined,
+  { positionMs, durationMs, completed }: { positionMs?: number; durationMs?: number; completed?: boolean },
+) {
+  const item = media ? videoItem(videos, media) : null;
+  if (!item || typeof positionMs !== 'number') return;
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    const settings = await readPlaybackSettings(tx);
+    if (await savePlayback(tx, {
+      rootId, itemId: item.id, positionMs, durationMs: durationMs ?? null,
+      playedAt: Date.now(), completed: completed ?? false, enabled: settings.recordHistory,
+    })) await limitHistory(tx, settings.historyLimit);
+  });
+  // Reopening in the same viewer session resumes from here.
+  item.position_ms = positionMs;
+  item.completed = completed ? 1 : 0;
+}
+
+async function openOne(
+  rootId: string, { path, identity, kind }: LibraryMedia, resume: number, options: Record<string, string>,
+) {
   const readable = identity ? await currentIdentity(identity, () => observeFile(rootId, path)) : identity;
-  const result = await openScopedMedia(rootId, path, readable, video, resume, options);
-  const position = result.status === 'closed' ? result.positionMs : undefined;
-  if (result.status === 'closed' && item && typeof position === 'number') {
-    await db.withExclusiveTransactionAsync(async (tx) => {
-      const settings = await readPlaybackSettings(tx);
-      if (await savePlayback(tx, {
-        rootId, itemId: item.id, positionMs: position, durationMs: result.durationMs ?? null,
-        playedAt: Date.now(), completed: result.completed ?? false, enabled: settings.recordHistory,
-      })) await limitHistory(tx, settings.historyLimit);
-    });
-  }
-  return result;
+  return openScopedMedia(rootId, path, readable, kind === 'video', resume, options);
 }

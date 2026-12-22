@@ -73,7 +73,10 @@ type RootFilesModule = {
 type MediaResult =
   | { status: 'unavailable' }
   | { status: 'closed'; positionMs?: number; durationMs?: number; completed?: boolean; fullscreen?: boolean;
-        photoIndex?: number; action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover' };
+        photoIndex?: number; action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover';
+        /** Set by the viewer that pages through photos and videos by itself. */
+        mediaIndex?: number;
+        playbacks?: { index: number; positionMs: number; durationMs?: number; completed?: boolean }[] };
 
 const rootFiles = requireOptionalNativeModule<RootFilesModule>('TidyinFiles');
 if (__DEV__) {
