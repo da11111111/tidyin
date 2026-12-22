@@ -5,6 +5,7 @@ import { readSetting, saveSetting } from './database';
 import { reportDiagnostic, reportException } from './diagnostics';
 import { readAndIndex } from './libraryRefresh';
 import { beginWork, endWork, updateWork } from './backgroundWork';
+import { withoutEntries } from './hideEntries';
 import { adTrigger } from './monetization';
 import { createZipFile, extractRarFiles, extractZipFile, importPickedFile, type ImportedCopy } from './importFiles';
 import { extractionFolderName } from './archiveDestination';
@@ -339,6 +340,8 @@ export function useLibraryFileActions(context: FileActionContext) {
     inFlight.current = true;
     setLoading(true);
     setNotice('');
+    const before = listing;
+    let refreshedList = false;
     try {
       const itemIDs: string[] = [];
       const selections: ZipSelection[] = [];
@@ -356,6 +359,8 @@ export function useLibraryFileActions(context: FileActionContext) {
         itemIDs.push(row.id);
         selections.push({ ...item, kind: item.kind as ZipSelection['kind'], expectedIdentity: row.identity });
       }
+      // All of them leave the screen at once; a share can only move them one after another.
+      setListing(withoutEntries(before, path, plan.items.map((item) => item.originalPath)));
       const moved = await trashSelected(db, selections);
       if (moved === 'blocked' || moved === 'pending') { setNotice(text.trashBlocked); return; }
 
@@ -364,6 +369,7 @@ export function useLibraryFileActions(context: FileActionContext) {
       if (permanent && !await purgeItems(plan.rootId, itemIDs)) complete = false;
       const refreshed = await readAndIndex(db, path, plan.rootId);
       setListing(refreshed.listing);
+      refreshedList = true;
       setIndexed(refreshed.indexed);
       onRefreshed(refreshed);
       setRecoveryPending(refreshed.recoveryPending);
@@ -374,6 +380,7 @@ export function useLibraryFileActions(context: FileActionContext) {
       setNotice(permanentDelete ? text.purgeFailed : text.trashBlocked);
       setIndexed(false);
     } finally {
+      if (!refreshedList) setListing(before);
       inFlight.current = false;
       setLoading(false);
     }
