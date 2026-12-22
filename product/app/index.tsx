@@ -319,7 +319,7 @@ export default function Library() {
             onPress={traceLibraryButton('buttonAdd', () => setAddOpen((value) => !value))} disabled={loading} />
         </>}
       </View>
-      {listing.status !== 'complete' && <Button title={text.chooseFolder} disabled={loading} onPress={traceLibraryButton('buttonChooseFolder', () => { void load([], true); })} />}
+      {listing.status !== 'complete' && !loading && <Button title={text.chooseFolder} onPress={traceLibraryButton('buttonChooseFolder', () => { void load([], true); })} />}
       {!loading && listing.status !== 'complete' && listing.status !== 'unselected' &&
         <Button title={text.retry} testID="library.retry" onPress={traceLibraryButton('buttonRetry', () => {
           retryDirectory();
@@ -331,7 +331,7 @@ export default function Library() {
       </Pressable>}
       {selectionFailed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.folderAccess}</Text>}
       {/* Only while there is no list yet: replacing one would rebuild every folder screen. */}
-      {loading && listing.status !== 'complete' ? <ActivityIndicator /> : listing.status === 'complete' ? (
+      {loading && listing.status !== 'complete' ? <DelayedSpinner /> : listing.status === 'complete' ? (
         <>
           <View style={[styles.breadcrumb, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <DirectoryTitle path={path} motion={screenMotion} swiped={swipedFrom} onSettled={settleSwipe} cover={colors.card}
