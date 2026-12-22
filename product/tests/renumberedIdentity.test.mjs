@@ -7,10 +7,11 @@ import { captureDirectoryIndexRevision } from '../src/directoryIndexRevision.ts'
 import { registerCoverOwner } from '../src/coverOwnerIndex.ts';
 import { adoptRenumberedIdentity, currentIdentity, readWithCurrentIdentity, sameEntryIdentity } from '../src/fileIdentity.ts';
 
-test('only the file number may differ', () => {
+test('only the device and file numbers may differ', () => {
   assert.equal(sameEntryIdentity('folder:1:10:500:0', 'folder:1:344:500:0'), true);
   assert.equal(sameEntryIdentity('1:10:99:500:0:600:0', '1:344:99:500:0:600:0'), true);
-  for (const other of ['folder:2:10:500:0', 'folder:1:10:501:0', '1:10:500:0', null]) {
+  assert.equal(sameEntryIdentity('folder:1:10:500:0', 'folder:2:10:500:0'), true);
+  for (const other of ['folder:1:10:501:0', '1:10:500:0', null]) {
     assert.equal(sameEntryIdentity('folder:1:10:500:0', other), false);
   }
   assert.equal(sameEntryIdentity('1:10:99:500:0:600:0', '1:10:98:500:0:600:0'), false);

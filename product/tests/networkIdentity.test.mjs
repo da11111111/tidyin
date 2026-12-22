@@ -68,10 +68,12 @@ test('only the network rule survives a share that renumbers on every look', asyn
 });
 
 test('the network form keeps everything but the file number', () => {
-  assert.equal(networkIdentity('1:4521:9:500:0:600:0'), '1:0:9:500:0:600:0');
-  assert.equal(networkIdentity('folder:1:4521:500:0'), 'folder:1:0:500:0');
+  assert.equal(networkIdentity('1:4521:9:500:0:600:0'), '0:0:9:500:0:600:0');
+  assert.equal(networkIdentity('folder:1:4521:500:0'), 'folder:0:0:500:0');
   for (const other of ['folder-A', 'a:b:c:d:e:f:g', '1:2:3']) assert.equal(networkIdentity(other), other);
-  assert.equal(sameEntryIdentity('1:4521:9:500:0:600:0', '1:0:9:500:0:600:0'), true);
+  assert.equal(sameEntryIdentity('1:4521:9:500:0:600:0', '0:0:9:500:0:600:0'), true);
+  // A reconnected share reports another device number.
+  assert.equal(sameEntryIdentity('1:4521:9:500:0:600:0', '7:88:9:500:0:600:0'), true);
 });
 
 test('saved identities are converted once without losing complete-scan markers', async (t) => {
@@ -88,7 +90,7 @@ test('saved identities are converted once without losing complete-scan markers',
   assert.ok(before.length >= 2);
   assert.equal(await adoptNetworkIdentities(db, 'root'), 2);
   assert.deepEqual(sqlite.prepare('SELECT provider_id AS id FROM items ORDER BY relative_path').all().map((row) => row.id),
-    ['folder:1:0:500:0', '1:0:9:500:0:600:0']);
+    ['folder:0:0:500:0', '0:0:9:500:0:600:0']);
   assert.deepEqual(markers(), before);
   assert.equal(await adoptNetworkIdentities(db, 'root'), 0);
 });

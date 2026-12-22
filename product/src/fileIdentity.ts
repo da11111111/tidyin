@@ -1,27 +1,39 @@
-/** Compare native identities for reading and indexing. SMB providers assign new
- * file numbers (inodes) on later listings, so the number alone may differ while
- * device, creation time and, for files, size and modification time all match.
- * Callers must already compare the same path. File operations stay exact. */
+/** Compare native identities for reading and indexing. SMB providers assign a new
+ * file number (inode) on later listings and a new device number after a
+ * reconnection, so those two may differ while creation time and, for files, size
+ * and modification time all match. Callers must already compare the same path.
+ * File operations stay exact. */
 export function sameEntryIdentity(a: string | null, b: string | null) {
   if (a === b) return true;
   if (a === null || b === null) return false;
   const left = a.split(':');
   const right = b.split(':');
   // folder:dev:ino:birth:birthNs  /  dev:ino:size:birth:birthNs:modified:modifiedNs
-  const number = left[0] === 'folder' && left.length === 5 ? 2 : left.length === 7 ? 1 : -1;
-  return number >= 0 && left.length === right.length
-    && left.every((part, index) => index === number || part === right[index]);
+  const volatile = left[0] === 'folder' && left.length === 5 ? [1, 2] : left.length === 7 ? [0, 1] : null;
+  return !!volatile && left.length === right.length
+    && left.every((part, index) => volatile.includes(index) || part === right[index]);
 }
 
 /** The identity the native module gives an entry on a network share (F20): the
- * same parts with the provider's file number set to 0. */
+ * same parts with the device and file numbers set to 0. */
 export function networkIdentity(identity: string) {
   const parts = identity.split(':');
   const folder = parts[0] === 'folder';
-  const number = folder && parts.length === 5 ? 2 : parts.length === 7 ? 1 : -1;
-  if (number < 0 || !parts.slice(folder ? 1 : 0).every((part) => /^-?\d+$/.test(part))) return identity;
-  parts[number] = '0';
+  const device = folder && parts.length === 5 ? 1 : parts.length === 7 ? 0 : -1;
+  if (device < 0 || !parts.slice(folder ? 1 : 0).every((part) => /^-?\d+$/.test(part))) return identity;
+  parts[device] = '0';
+  parts[device + 1] = '0';
   return parts.join(':');
+}
+
+/** Names the parts two identities differ in, for diagnostics. */
+export function identityDifference(saved: string, seen: string) {
+  const left = saved.split(':'), right = seen.split(':');
+  if (left.length !== right.length) return 'identityShape';
+  const names = left[0] === 'folder' ? ['Kind', 'Dev', 'Num', 'Birth', 'Birth']
+    : ['Dev', 'Num', 'Size', 'Birth', 'Birth', 'Mod', 'Mod'];
+  const parts = [...new Set(names.filter((_, index) => left[index] !== right[index]))];
+  return parts.length ? 'diff' + parts.join('') : 'identitySame';
 }
 
 type Observed = { state: string; fingerprint?: string | null };
