@@ -24,7 +24,8 @@ test('the lock screen shows the bare folder mark and a field with its button ins
   assert.match(screen, /dark \? require\('\.\.\/assets\/lock-mark-dark\.png'\) : require\('\.\.\/assets\/lock-mark-light\.png'\)/);
   assert.match(screen, /<TextInput[\s\S]*secureTextEntry/);
   assert.match(screen, /onSubmitEditing/);
-  assert.match(screen, /autoFocus=\{!biometric\}/);
+  // The field is only drawn once it can be typed into, so it takes the focus.
+  assert.match(screen, /secureTextEntry autoFocus\n/);
   assert.match(screen, /autoBiometric\(/);
   // Empty field: Face ID. Typed: the arrow that sends it.
   assert.match(screen, /const faceId = biometric && !passcode;/);
