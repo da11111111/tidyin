@@ -12,7 +12,7 @@
     "previewMeasureStart": true, "previewMeasureResult": true, "previewMeasureStale": true,
     "previewPrepared": true, "previewStart": true, "previewClose": true, "previewReset": true,
     "previewMount": true, "previewUnmount": true, "previewResolveStart": true, "previewResolveEnd": true,
-    "previewResolveCancel": true, "previewImageLoad": true, "previewImageError": true,
+    "previewResolveCancel": true, "previewImageLoad": true, "previewImageError": true, "optimizationStep": true,
     "menuOpen": true, "menuClose": true, "menuAction": true, "menuMeasureRetry": true
   },
   "fields": {

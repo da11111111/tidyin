@@ -83,9 +83,10 @@ export default function Screen() {
     const request = new AbortController();
     folderRequest.current = request;
     setFolderError(false);
+    let selectionWaiting = true;
     const progress = watchDirectoryProgress((event) => {
       if (request.signal.aborted) return;
-      if (event.stage === 'select') { beginFolderSelectionMeasurement(); setOptimization({}); }
+      if (event.stage === 'select' && selectionWaiting) { beginFolderSelectionMeasurement(); setOptimization({}); }
       if (event.stage === 'read' && event.request === 'settings' && event.total !== undefined && event.completed !== undefined) {
         setOptimization({ completed: event.completed, total: event.total });
       }
@@ -93,6 +94,7 @@ export default function Screen() {
     try {
       const previous = await activeRootId();
       if (!await selectRoot()) return;
+      selectionWaiting = false;
       const root = await activeRootId();
       if (!root) { cancelFolderSelectionMeasurement(); setFolderError(true); return; }
       if (previous && previous !== root) await invalidateDirectorySnapshots(db, previous);
@@ -103,7 +105,6 @@ export default function Screen() {
       const { root: result, complete } = cached ? { root: cached, complete: true } :
         await optimizeSelectedDirectory(db, root, {
           progressId: 'settings', signal: request.signal,
-          onProgress: (completed) => { if (!request.signal.aborted) setOptimization({ completed }); },
         });
       if (request.signal.aborted) return;
       if (result.listing.status !== 'complete' || (!result.indexed && !result.listing.partial)) {

@@ -50,10 +50,20 @@ test('creates the schema and preserves settings when opened again', async (t) =>
 
 test('leaves a future schema version unchanged', async (t) => {
   const { db, sqlite } = openFixture(t);
-  sqlite.exec('PRAGMA user_version = 9;');
+  sqlite.exec('PRAGMA user_version = 10;');
   await assert.rejects(migrate(db), /Unsupported tidyin database version/);
-  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 9);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 10);
   assert.equal(sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'settings'").get(), undefined);
+});
+
+test('opens a version 9 database without changing existing data or its version', async (t) => {
+  const { db, sqlite } = openFixture(t);
+  await migrate(db);
+  sqlite.prepare('INSERT INTO settings VALUES (?, ?, ?)').run('theme', '"dark"', 1);
+  sqlite.exec('PRAGMA user_version = 9;');
+  await migrate(db);
+  assert.equal(sqlite.prepare('PRAGMA user_version;').get().user_version, 9);
+  assert.equal(await readTheme(db), 'dark');
 });
 
 test('migrates a phase 2 database without losing theme settings', async (t) => {

@@ -84,7 +84,7 @@ export async function applyDirectoryScanInTransaction(
       `WITH RECURSIVE subtree(id) AS (
          SELECT id FROM items WHERE root_id = ? AND id IN (${ids.map(() => '?').join(',')})
          UNION
-         SELECT child.id FROM items AS child JOIN subtree ON child.parent_id = subtree.id
+         SELECT child.id FROM subtree CROSS JOIN items AS child ON child.parent_id = subtree.id
          WHERE child.root_id = ? AND child.state <> 'trashed'
        )
        UPDATE items SET state = 'missing_pending' WHERE root_id = ? AND id IN (SELECT id FROM subtree);`,

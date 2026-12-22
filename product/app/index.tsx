@@ -40,6 +40,8 @@ import { isReservedTrashPath } from '../src/trashPaths';
 import { currentDirectoryName } from '../src/directoryNavigation';
 import { useDirectorySwipes } from '../src/useDirectorySwipes';
 import { FolderOptimizationModal } from '../src/FolderOptimizationModal';
+import { BackgroundScanBadge } from '../src/BackgroundScanBadge';
+import { folderScan } from '../src/optimizeSelectedDirectory';
 import { partialEntryKey } from '../src/partialDirectoryAccess';
 
 export default function Library() {
@@ -104,6 +106,17 @@ export default function Library() {
     measurement.ready = true;
     reportPerformance(measurement.stage + 'List', performanceNow() - measurement.started);
   }, [path, columns, loading, listing.status, measurementVersion]);
+  useEffect(() => {
+    const announce = () => {
+      if (folderScan.state() !== 'partial') return;
+      setNotice(text.folderPartial);
+      folderScan.acknowledge();
+    };
+    const unsubscribe = folderScan.subscribe(announce);
+    // The scan may have finished while this screen was not mounted.
+    void Promise.resolve().then(announce);
+    return unsubscribe;
+  }, [setNotice, text.folderPartial]);
   useEffect(() => {
     if (!loading) return restoreScrollPosition();
   }, [loading, path, restoreScrollPosition, restoreVersion]);
@@ -227,6 +240,8 @@ export default function Library() {
         <Text accessibilityRole="header" testID="screen.library" style={[ui.heading, moving ? styles.movingTitle : styles.brand, { color: colors.text }]}>
           {moving ? text.move : 'tidyin'}
         </Text>
+        {!moving && <BackgroundScanBadge label={text.backgroundOrganizing} />}
+        {!moving && <View style={{ flex: 1 }} />}
         <IconButton symbol="magnifyingglass" label={text.search} selected={searchOpen} onPress={traceLibraryButton('buttonSearch', () => {
           if (searchOpen) { search.current?.abort(); setQuery(''); setGlobalMatches(null); }
           setSearchOpen(!searchOpen);

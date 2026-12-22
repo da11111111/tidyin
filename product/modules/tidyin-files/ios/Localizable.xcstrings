@@ -2,6 +2,7 @@
   "sourceLanguage": "en",
   "strings": {
     "optimizingFolder": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "最適化中" } }, "en": { "stringUnit": { "state": "translated", "value": "Optimizing" } } } },
+    "backgroundOrganizing": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"整理中…"}},"en":{"stringUnit":{"state":"translated","value":"Tidying…"}}}},
     "checkingFolder": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "フォルダを確認しています" } }, "en": { "stringUnit": { "state": "translated", "value": "Checking folder" } } } },
     "cachedFolder": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "保存済みの一覧を表示中" } }, "en": { "stringUnit": { "state": "translated", "value": "Showing saved listing" } } } },
     "importTitle": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "インポート" } }, "en": { "stringUnit": { "state": "translated", "value": "Import" } } } },

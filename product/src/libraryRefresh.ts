@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { readPublicDirectory } from './archiveDisposal';
 import { measurePerformance, reportException } from './diagnostics';
 import { readDirectorySnapshot, readFreshDirectory } from './directorySnapshot';
+import { sameEntryIdentity } from './fileIdentity';
 import { reconcileImports } from './importFiles';
 import { clearPartialDirectories, readPartialDirectory, rememberPartialDirectory } from './partialDirectoryCache';
 import { readPartialDirectoryAccess } from './partialDirectoryAccess';
@@ -17,6 +18,9 @@ type RefreshOptions = {
   onListing?: (listing: Extract<Awaited<ReturnType<typeof readPublicDirectory>>, { status: 'complete' }>) => void;
   scannedListing?: DirectoryListing;
   background?: boolean;
+  planned?: boolean;
+  expectedDirectoryIdentity?: string;
+  expectedIndexRevision?: string;
 };
 
 // Serialize refreshes for this database, including calls from different screens.
@@ -91,10 +95,14 @@ async function performReadAndIndex(
     return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: true, cached: false };
   }
   const fresh = () => readFreshDirectory(db, expectedRoot ?? root, path,
-    () => options.scannedListing ? Promise.resolve(options.scannedListing) : readPublicDirectory(db, path, options.progressId), signal);
+    () => options.scannedListing ? Promise.resolve(options.scannedListing) : readPublicDirectory(db, path, options.progressId),
+    signal, options.planned);
   if (options.useCache) {
     if (root && (!expectedRoot || root === expectedRoot)) {
       saved = await measurePerformance('cacheLookup', () => readDirectorySnapshot(db, root, path));
+      if (options.expectedDirectoryIdentity && saved && !sameEntryIdentity(saved.identity, options.expectedDirectoryIdentity)) {
+        return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: false, cached: false };
+      }
       cached = !!saved;
       if (!saved) {
         const partial = readPartialDirectory(root, path);
@@ -153,7 +161,7 @@ async function performReadAndIndex(
   // presenting cached rows as operable.
   if (cached && listing.status === 'complete') {
     const refreshed = await readDirectorySnapshot(db, listing.rootId, path);
-    if (refreshed && refreshed.identity === saved?.identity) listing = refreshed.listing;
+    if (refreshed && sameEntryIdentity(refreshed.identity, saved?.identity ?? null)) listing = refreshed.listing;
     else {
       if (options.indexOnly) return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: false, cached: false };
       cached = false;
@@ -167,7 +175,8 @@ async function performReadAndIndex(
   requireActive(signal);
   const currentListing = listing;
   const indexed = currentListing.status === 'complete' && !recoveryPending
-    && (cached || await measurePerformance('dbIndex', () => indexListing(db, currentListing, path, signal), currentListing.entries.length).catch((error) => {
+    && (cached || await measurePerformance('dbIndex', () => indexListing(db, currentListing, path, signal,
+      options.expectedDirectoryIdentity, options.planned, options.expectedIndexRevision), currentListing.entries.length).catch((error) => {
       requireActive(signal); reportException('index', 'indexListing', error); return false;
     }));
   requireActive(signal);

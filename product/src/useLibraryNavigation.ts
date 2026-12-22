@@ -18,7 +18,7 @@ import type { OptimizationProgress } from './FolderOptimizationModal';
 import { directoryVisitEpoch } from './directoryVisitEpoch';
 import { directoryBackgroundRefresh, shouldRefreshSelectedRoot } from './directoryBackgroundRefresh';
 import { reconcileCoverVisit, subscribeCoverReplacements } from './coverNavigation';
-import { optimizeSelectedDirectory, reuseSelectedDirectory } from './optimizeSelectedDirectory';
+import { optimizeSelectedDirectory, resumeFolderScan, reuseSelectedDirectory } from './optimizeSelectedDirectory';
 import type { GridColumns } from './LibraryGridPopover';
 import type { useLabels } from './labels';
 
@@ -154,7 +154,6 @@ export function useLibraryNavigation({
       const reused = selecting && selectedRoot ? await reuseSelectedDirectory(db, previousRoot, selectedRoot, request.signal) : null;
       const selection = reused ? { root: reused, complete: true } : selecting && selectedRoot ? await optimizeSelectedDirectory(db, selectedRoot, {
         signal: request.signal, progressId: request.id,
-        onProgress: (completed) => { if (isCurrent()) setOptimization({ completed }); },
       }) : undefined;
       if (selection && !selection.complete && isCurrent()
           && !(selection.root.listing.status === 'complete' && selection.root.listing.partial)) setNotice(text.folderPartial);
@@ -349,6 +348,9 @@ export function useLibraryNavigation({
         focusPath.current = target;
         setPath(target);
         setLoading(false);
+        if (next.listing.status === 'complete') {
+          void resumeFolderScan(db, next.listing.rootId).catch((error) => reportException('index', 'resumeFolderScan', error));
+        }
       }
       setListing(next.listing);
       setIndexed(next.indexed);

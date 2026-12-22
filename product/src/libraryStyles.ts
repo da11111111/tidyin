@@ -3,7 +3,7 @@ import { StyleSheet } from 'react-native';
 export const libraryStyles = StyleSheet.create({
   page: { flex: 1, gap: 10, paddingHorizontal: 16, paddingTop: 8 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  brand: { flex: 1, fontSize: 30, fontWeight: '700', letterSpacing: -0.7 },
+  brand: { fontSize: 30, fontWeight: '700', letterSpacing: -0.7 },
   movingTitle: { flex: 1 },
   breadcrumb: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, minHeight: 48,
     borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },

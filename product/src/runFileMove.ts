@@ -93,7 +93,7 @@ export async function runFileMove(
             `WITH RECURSIVE subtree(id, state) AS (
                SELECT id, state FROM items WHERE id = ? AND root_id = ? AND state <> 'trashed'
                UNION
-               SELECT child.id, child.state FROM items AS child JOIN subtree ON child.parent_id = subtree.id
+               SELECT child.id, child.state FROM subtree CROSS JOIN items AS child ON child.parent_id = subtree.id
                WHERE child.root_id = ? AND child.state <> 'trashed'
              )
              INSERT INTO trash_members (trash_id, item_id, previous_state) SELECT ?, id, state FROM subtree;`,
@@ -109,7 +109,7 @@ export async function runFileMove(
             `WITH RECURSIVE descendants(id) AS (
                SELECT id FROM items WHERE parent_id = ? AND root_id = ? AND state <> 'trashed'
                UNION
-               SELECT child.id FROM items AS child JOIN descendants ON child.parent_id = descendants.id
+               SELECT child.id FROM descendants CROSS JOIN items AS child ON child.parent_id = descendants.id
                WHERE child.root_id = ? AND child.state <> 'trashed'
              )
              SELECT COUNT(*) AS invalid FROM items WHERE id IN (SELECT id FROM descendants)
@@ -121,7 +121,7 @@ export async function runFileMove(
             `WITH RECURSIVE descendants(id) AS (
                SELECT id FROM items WHERE parent_id = ? AND root_id = ? AND state <> 'trashed'
                UNION
-               SELECT child.id FROM items AS child JOIN descendants ON child.parent_id = descendants.id
+               SELECT child.id FROM descendants CROSS JOIN items AS child ON child.parent_id = descendants.id
                WHERE child.root_id = ? AND child.state <> 'trashed'
              )
              UPDATE items SET relative_path = ? || substr(relative_path, length(?) + 1)

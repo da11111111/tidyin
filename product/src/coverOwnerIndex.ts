@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { FileObservation } from './moveRecovery.ts';
+import { sameEntryIdentity } from './fileIdentity.ts';
 
 type CoverOwnerDatabase = Pick<SQLiteDatabase, 'getFirstAsync' | 'runAsync'>;
 export type VerifiedCoverFolder = { name: string; path: string; identity: string };
@@ -33,7 +34,7 @@ export async function registerCoverOwner(tx: CoverOwnerDatabase, rootId: string,
     const current: { id: string; parent_id: string | null; provider_id: string | null; kind: string } | null = await tx.getFirstAsync(
       "SELECT id, parent_id, provider_id, kind FROM items WHERE root_id = ? AND relative_path = ? AND state = 'active';", rootId, path,
     );
-    if (current?.kind === 'folder' && current.provider_id === identity && current.parent_id === parentId) {
+    if (current?.kind === 'folder' && sameEntryIdentity(current.provider_id, identity) && current.parent_id === parentId) {
       parentId = current.id;
       continue;
     }
@@ -47,7 +48,7 @@ export async function registerCoverOwner(tx: CoverOwnerDatabase, rootId: string,
       replaced.push({name, path, identity});
       // Keep previous records and covers attached to their original identities.
       await tx.runAsync(`WITH RECURSIVE subtree(id) AS (
-         SELECT ? UNION SELECT child.id FROM items child JOIN subtree ON child.parent_id = subtree.id
+         SELECT ? UNION SELECT child.id FROM subtree CROSS JOIN items AS child ON child.parent_id = subtree.id
          WHERE child.root_id = ? AND child.state = 'active'
        ) UPDATE items SET state = 'inaccessible' WHERE root_id = ? AND id IN (SELECT id FROM subtree);`, current.id, rootId, rootId);
     }
