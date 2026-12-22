@@ -2,8 +2,106 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-LOCK-PASSCODE",
+      "decision": "ロックはアプリ専用のパスコードのままとし、数字のみと桁数の制限を廃止する。入力はiOS標準のダイアログを使い、顔認証を許可できる。",
+      "decision_date": "2026-12-22",
+      "grounds": "利用者の依頼と選択。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "また、パスコードの場合画面用意する必要なくios純正で打てるように。数字のみは廃止。文字数制限も廃止。",
+          "アプリ専用のまま自由入力"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_not_built",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-PREVIEW-CONTENTS",
+      "decision": "長押しプレビューは今の拡大サイズのまま中身を表示する。フォルダは中身、写真は元画像、動画は再生。",
+      "decision_date": "2026-12-22",
+      "grounds": "利用者の依頼と選択。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "選択したものがファイルだった場合中身を見れるような感じ。",
+          "写真だった場合サムネを拡大するのではなく、元の写真をプレビューの枠内で表示",
+          "今の拡大サイズのまま"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_not_built",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-CARRY-MARKS",
+      "decision": "管理フォルダの選び直しや読み直しで項目の登録が替わっても、同じ相対パスで同じファイルと確認できる項目には、お気に入り・再生履歴・表紙を引き継ぐ。",
+      "decision_date": "2026-12-22",
+      "grounds": "IPAの更新後に以前のお気に入りと再生履歴が表示されないという利用者の報告。端末の件数診断で、記録が以前の登録側に残っていることを確認した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": ["IPA更新前に設定してたお気に入りとか見れないけど"]
+      },
+      "formal_targets": ["spec/PHASE19_PERFORMANCE.md"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_and_restore_confirmed_on_device",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-UNIFIED-VIEWER",
+      "decision": "iOSの写真と動画は1つのビューアで表示順に並べ、左右スワイプは画面を閉じずに指に追従して前後へ移る。写真のOS標準Quick Lookは使わない。",
+      "decision_date": "2026-12-22",
+      "grounds": "動画の左右スワイプでビューアが閉じて開き直していたため、純正の写真アプリに近い操作にするという利用者の指示。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": ["希望はiPhoneの純正のような挙動", "その案で作って"]
+      },
+      "formal_targets": ["spec/REQUIREMENTS.md", "spec/UI_DESIGN.md", "spec/PHASE8_DESIGN.md", "spec/TEST_SPEC.md"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_build_and_device_check_pending",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-MOVE-SHEET",
+      "decision": "F21。移動先は下から出るシートで選び、ホーム（管理フォルダの最上位）を最初に表示する。フォルダ検索と新規フォルダを備え、「ここに移動」で実行する。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーが従来の移動画面を不適切とし、ホームを初期表示にすることと検索を指定しました。",
+      "source": {
+        "system": "Claude Code conversation",
+        "excerpts": [
+          "移動を押した時の画面だめだなこれ。",
+          "ホームディレクトがデフォルトでよくね。",
+          "検索おいてあげて。"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_and_device_check_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-22-NETWORK-IDENTITY",
-      "decision": "F20。ネットワーク先では内部番号（inode）を識別値に使わず0とし、大きさ・作成日時・更新日時（フォルダは作成日時）とデバイス番号で同じ項目かを確認する。端末内では内部番号を含める。保存済み索引は作り直さず識別値を変換する。反映には新しいIPAが必要。",
+      "decision": "F20。ネットワーク先では内部番号（inode）とデバイス番号を識別値に使わず0とし、大きさ・作成日時・更新日時（フォルダは作成日時）で同じ項目かを確認する。端末内では両方の番号を含める。保存済み索引は作り直さず識別値を変換する。反映には新しいIPAが必要。",
       "decision_date": "2026-12-22",
       "grounds": "SMBで内部番号が読み直しのたびに変わり、削除・移動・取り込みの不具合が繰り返し起きたため、ユーザーが再設計を指示し承認しました。",
       "source": {
@@ -41,7 +139,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "local_checks_passed_device_check_pending",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated",
       "last_updated": "2026-12-22"
     },
@@ -62,7 +160,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "local_checks_passed_device_check_pending",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated",
       "last_updated": "2026-12-22"
     },
@@ -508,7 +606,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -532,7 +630,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -556,7 +654,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -1348,7 +1446,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -1397,7 +1495,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_local_and_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -1419,7 +1517,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_local_and_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -1442,7 +1540,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_local_and_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -1492,7 +1590,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_local_and_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -1516,7 +1614,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_local_and_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     },
@@ -1543,7 +1641,7 @@
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_implementation_and_device_validation",
-      "git_status": "uncommitted",
+      "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
     }

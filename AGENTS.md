@@ -11,6 +11,8 @@ AndroidはiOSがApp Storeで一般公開された後に再開します。iOSの�
 
 mainへの反映は、ユーザーがリリースを明示的に判定した場合だけ行います。developからmainへ直接反映せず、`main` 起点のバージョン付きreleaseブランチに対象コミットをチェリーピックします。
 
+既存の処理を変える前に、今の動きを固定するテストを追加して変更前のコードで合格させ、変更後も同じテストが合格することを確認します（詳細は tidyin-development Skill）。
+
 実装作業では `product` の `npm run check:build` を実行します。設定済みpre-pushとGitHub Actionsの検査は省略しません。CIはフェーズ最終コミットで確認し、失敗時は原因を追って修正します。
 
 GitHub Actions実行時は、ユーザーから継続的に許可されている手順に従い、必要に応じてリポジトリを一時公開し、関連する全CIが終了した後に必ず非公開へ戻します。この手順の再承認は求めません。公開状態は実行前後にGitHubから確認し、Actionsの課金上限は変更しません。詳細は `tidyin-ci-operations` Skillを参照してください。
