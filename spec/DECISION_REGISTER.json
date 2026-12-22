@@ -2,6 +2,262 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-LOCK-INLINE-SUBMIT",
+      "decision": "ロック画面は背景のないフォルダのマークを使い、解除ボタンとFace IDの文字ボタンをなくして入力欄の右端の1つにまとめる。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者が見本の案Bを選んだ。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "input内の右端に添付画像のようなものをおいてそれでエンターさせたい。",
+          "B"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-APP-ICON",
+      "decision": "アプリのアイコンを、黒い余白の中に白いフォルダと「tidyin」を置く図柄に替える。右上以外の角はiOSアイコン風の丸みにする。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者が図柄を指定し、提示した案から選んだ。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "右上の角以外をIOSアイコンの角似合わせるイメージ",
+          "これの１で。",
+          "さげなくていい。"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-IDLE-LOCK",
+      "decision": "自動ロックに「なし」を加え、写真・動画の画面への操作と再生中は無操作と数えない。アプリを離れた場合のロックは変えない。",
+      "decision_date": "2026-12-23",
+      "grounds": "再生中に無操作扱いでロックし得ることを確認し、利用者が修正と「なし」の追加を指定した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "直して＋無操作ロックしない　も追加"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_swift_uncompiled",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-LOCK-SCREEN",
+      "decision": "ロック画面はアプリのアイコンと入力欄を常に表示して見出しを出さず、生体認証は自動で開始する。名称はiPhoneが「Face ID」、他は「生体認証」。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者の指定。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "選択肢を押すのではなく、inputが表示されてる状態にして。",
+          "アプリロックという文言もいらない",
+          "以後androidにもリリースするとなると、生体認証のほうが良い？"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-SEARCH-BELOW",
+      "decision": "F11。検索は表示中のフォルダと下の階層を対象にし、下の階層の結果はフォルダ名を付け、押すとその場所へ移動して目立たせる。表示中のフォルダ内だけとする以前の決定を置き換える。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者の指定。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "一覧の検索内にも富士山が出る。これはいいとして、フォルダ名を薄くグレーで書いて。風景/富士山",
+          "ファイルに移動して表示してあげたほうが良い"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-MENU-WIDTH",
+      "decision": "項目操作メニューの幅はカードの大きさによらず固定にする。",
+      "decision_date": "2026-12-23",
+      "grounds": "2列で拡大するとメニューまで大きくなり、利用者が固定を指定した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "リストは固定の大きさでいいんじゃない？"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-GRID-CELL",
+      "decision": "グリッドは正方形・角丸2pt・横間隔2pt・段間隔8pt・名前中央寄せにし、カードの三点ボタンをなくして長押しで操作する。",
+      "decision_date": "2026-12-23",
+      "grounds": "横長の切り抜き、名前の窮屈さ、フォルダと写真の見分けにくさを利用者と確認し、案Aの詰めた形を利用者が選んだ。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "案Aかつ隙間狭める場合は？",
+          "その形で実装して"
+        ]
+      },
+      "formal_targets": [
+        "spec/DESIGN.md",
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-BOOK-ICON-NESTED",
+      "decision": "下位階層表示の本アイコンは、現在のフォルダの中にフォルダがある場合だけ表示する。最上位の一覧には表示しない。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者の指定。下位にフォルダがなければ切り替えても表示が変わらない。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "表示される条件の変更　フォルダの中にフォルダがある場合（入れ子になっている）のみ表示 一覧は変わらず表示しない"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-LONG-PRESS-400",
+      "decision": "一覧の長押し判定と拡大開始の時間を0.4秒にする。",
+      "decision_date": "2026-12-23",
+      "grounds": "0.6秒はiOS標準の約0.5秒より長く、利用者が0.4秒を指定した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "0.4で"
+        ]
+      },
+      "formal_targets": [
+        "spec/DESIGN.md",
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/TBD.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-SAME-SECOND-FOLDERS",
+      "decision": "内部番号のないネットワーク先では、識別値が同じフォルダも整理の対象にし、循環は深さ64階層で打ち切る。",
+      "decision_date": "2026-12-23",
+      "grounds": "作成日時が秒まで同じ176フォルダが飛ばされ、整理が完了せず毎回やり直していた。端末ログの件数とWindows側の件数が一致。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "すでにarchive開いてて、設定ー＞フォルダ選択→archiveを開き直すとまた整理中...になるのはなんで？？"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-REMEMBER-ROOTS",
+      "decision": "一度選んだ管理フォルダは接続情報を保持して識別番号を保ち、別のフォルダを挟んで戻っても整理結果を再利用する。戻った直後は一番上の一覧を裏で確認する。フォルダ選択の手順は1か所にまとめる。",
+      "decision_date": "2026-12-23",
+      "grounds": "選び直すたびに整理し直しになり、保存した内容が使われないという利用者の指摘。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "１個違うファイル選択を挟むとまたなるの？　それじゃDB・キャッシュに保存してる意味なくない？",
+          "デグレに関して注意して実装を。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-COMMERCE-NOTICE",
+      "decision": "アプリ内に特定商取引法に基づく表記を置く。運営者名は「tidyin開発者」とし、氏名・住所・電話番号は請求に応じて開示する。公開中の利用規約とプライバシーポリシーは利用者が直す。",
+      "decision_date": "2026-12-23",
+      "grounds": "有料の「広告を非表示」を販売するため、利用者が掲載を選んだ。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "だりいから乗せとくか。誰も多分見ない",
+          "２つはウェブで公開してるから直しとく"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-22-LOCK-PASSCODE",
       "decision": "ロックはアプリ専用のパスコードのままとし、数字のみと桁数の制限を廃止する。入力はiOS標準のダイアログを使い、顔認証を許可できる。",
       "decision_date": "2026-12-22",
