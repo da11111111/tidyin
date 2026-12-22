@@ -1,7 +1,7 @@
 export const contextTargetScale = 1.7;
-export const contextLongPressDelay = 600;
-export const contextPreviewStartDelay = 600;
-export const contextMenuMinWidth = 160;
+export const contextLongPressDelay = 400;
+export const contextPreviewStartDelay = 400;
+export const contextMenuWidth = 250;
 
 export function contextPressStartDelay(start: number, now: number) {
   return Math.max(0, Math.min(contextPreviewStartDelay, contextPreviewStartDelay - (now - start)));
@@ -45,7 +45,7 @@ export function contextMenuLayout(target: ContextRect, overlay: ContextRect, act
   const extraY = target.height * (placement.scale - 1) / 2;
   const visualLeft = left + placement.translateX - target.width * (placement.scale - 1) / 2;
   // As wide as the lifted picture. The floor keeps labels readable under a small list thumbnail.
-  const menuWidth = Math.max(0, Math.min(Math.max(target.width * placement.scale, contextMenuMinWidth), overlay.width - 24));
+  const menuWidth = Math.max(0, Math.min(contextMenuWidth, overlay.width - 24));
   // ScrollView needs a bounded height, including when the menu exceeds the viewport.
   const desiredHeight = Math.min(Math.max(0, overlay.height - 32), Math.max(0, actionCount) * 46 + 14);
   const visualTop = top + placement.translateY - extraY;

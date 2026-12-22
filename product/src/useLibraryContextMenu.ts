@@ -1,6 +1,6 @@
 import { directoryBackgroundRefresh } from './directoryBackgroundRefresh';
 import { useCallback, useEffect, useId, useRef, useState, type ElementRef } from 'react';
-import { Platform, type ColorValue, type GestureResponderEvent, type HostInstance, type View } from 'react-native';
+import { Animated, Platform, type ColorValue, type GestureResponderEvent, type HostInstance, type View } from 'react-native';
 
 import type { DirectoryListing } from './rootFiles';
 import type { LibraryMenuAction } from './libraryEntryActions';
@@ -65,6 +65,13 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
   const menuLocked = useRef(false);
   // While the menu is open the lifted thumbnail shows what the item holds.
   const [expanded, setExpanded] = useState(false);
+  // Its own value: a view that comes and goes must not share the one that lifts the thumbnail.
+  const [contentsFade] = useState(() => new Animated.Value(0));
+  // Started after the contents are on screen, so the whole fade is seen.
+  useEffect(() => {
+    if (!expanded) return;
+    Animated.timing(contentsFade, { toValue: 1, duration: reduceMotion ? 0 : 220, useNativeDriver: true }).start();
+  }, [contentsFade, expanded, reduceMotion]);
   const releasePendingPress = useCallback(() => {
     unregisterPendingPress.current?.();
     unregisterPendingPress.current = null;
@@ -72,10 +79,11 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
   const setOwnMenuLock = useCallback((open: boolean) => {
     if (menuLocked.current === open) return;
     menuLocked.current = open;
+    if (open) contentsFade.setValue(0);
     setExpanded(open);
     traceLibraryEvent('listLock', { locked: open, active: open });
     setContextMenuOpen(menuOwner, open);
-  }, [menuOwner, setContextMenuOpen]);
+  }, [contentsFade, menuOwner, setContextMenuOpen]);
   const resetOverlay = useCallback(() => {
     const cancelled = pressGate.cancel(activePressToken.current);
     if (cancelled) traceLibraryEvent('pressCancel', { token: activePressToken.current ?? undefined,
@@ -148,6 +156,7 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     longPressActivated.current = false;
     overlay.update(overlayId, { interactive: false });
     if (!previewStarted.current) { resetOverlay(); return; }
+    Animated.timing(contentsFade, { toValue: 0, duration: reduceMotion ? 0 : 100, useNativeDriver: true }).start();
     animateContextPreview(previewValues, 0, 100, reduceMotion, () => {
       if (closing === animationVersion.current) resetOverlay();
     });
@@ -369,5 +378,5 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     traceLibraryEvent('itemPress', { index: previewIndex, token: activePressToken.current ?? undefined });
     action();
   };
-  return { expanded, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu };
+  return { expanded, contentsFade, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu };
 }

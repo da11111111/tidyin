@@ -1,7 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
-import { SymbolView } from 'expo-symbols';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { Animated, Pressable, Text, useWindowDimensions, View, type HostInstance } from 'react-native';
 
@@ -97,7 +96,7 @@ export function MediaCard({ rootId, address, item, columns, text, disabled, onPr
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const name = item.displayName || item.name;
-  const { expanded, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } =
+  const { expanded, contentsFade, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } =
     useLibraryContextMenu({
       loading: !!disabled, selected: false, listingStatus: 'complete', width, windowHeight: height, reduceMotion,
       listViewportRef: menu.listViewportRef, listGeometryRevision: menu.listGeometryRevision, pendingPresses: menu.pendingPresses,
@@ -105,30 +104,26 @@ export function MediaCard({ rootId, address, item, columns, text, disabled, onPr
       actions, executeAction: onAction, dark, colors, cancelLabel: text.cancel,
     });
   const raised = menu.previewIndex === index && libraryStyles.previewLayer;
-  return <View collapsable={false} style={[{ width: (width - 8) / columns, padding: 2 }, raised]}>
-    {/* As in the library: the lifted picture is drawn over the card's own menu button. */}
+  return <View collapsable={false} style={[{ width: (width - 8) / columns }, libraryStyles.gridCell, raised]}>
     <View collapsable={false} style={raised}>
       <Pressable accessibilityRole="button" accessibilityLabel={name} disabled={disabled} delayLongPress={contextLongPressDelay}
         onPressIn={onPressIn} onPressMove={onPressMove} onPressOut={onPressOut} onLongPress={onContextLongPress}
-        onPress={() => runPressAction(onPress)}>
+        onPress={() => runPressAction(onPress)}
+        accessibilityActions={[{ name: 'menu', label: text.itemActions }]}
+        onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'menu') openContextMenu(entryRef.current); }}>
         <View ref={entryRef} collapsable={false} style={raised}>
           {/* Keep the displayed image mounted and animate it through the shade's opening. */}
           <Animated.View style={{ transform: [
             { translateX: previewValues.x }, { translateY: previewValues.y }, { scale: previewValues.scale },
           ] }}>
             <LibraryPreview rootId={rootId} address={address} item={item}
-              ratio={columns === 2 ? 1.82 : columns === 3 ? 1.48 : 1} photoLabel={text.photo} videoLabel={text.video}
-              contents={expanded ? previewContents(rootId, address, item as ScannedEntry) : undefined} />
+              ratio={1} grid photoLabel={text.photo} videoLabel={text.video}
+              contentsOpacity={contentsFade} contents={expanded ? previewContents(rootId, address, item as ScannedEntry) : undefined} />
             {children}
           </Animated.View>
         </View>
         <Text numberOfLines={1} style={[libraryStyles.itemLabel, libraryStyles.gridItemLabel, { color: colors.text }]}>{name}</Text>
       </Pressable>
     </View>
-    <Pressable accessibilityRole="button" accessibilityLabel={text.itemActions} disabled={disabled}
-      onPress={() => openContextMenu(entryRef.current)} hitSlop={6}
-      style={[libraryStyles.cardAction, { backgroundColor: colors.background }]}>
-      <SymbolView name="ellipsis" size={16} tintColor={colors.text} />
-    </Pressable>
   </View>;
 }

@@ -1,6 +1,7 @@
 import { useStorage } from '../src/storage';
 import { reportException } from '../src/diagnostics.ts';
 import { beginFolderSelectionMeasurement, cancelFolderSelectionMeasurement } from '../src/folderSelectionPerformance';
+import { openFolder, pickFolder } from '../src/selectFolder';
 import { handoffPartialSelection } from '../src/selectionListing';
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -18,7 +19,6 @@ import { useMonetization } from '../src/monetization';
 import { useLabels } from '../src/labels';
 import { languages } from '../src/localization';
 import { activeRootId, clearDiagnostics, exportDiagnostics, selectRoot, storageStats, watchDirectoryProgress } from '../src/rootFiles';
-import { invalidateDirectorySnapshots } from '../src/directorySnapshot';
 import { optimizeSelectedDirectory, reuseSelectedDirectory } from '../src/optimizeSelectedDirectory';
 import { FolderOptimizationModal, type OptimizationProgress } from '../src/FolderOptimizationModal';
 import { ActionButton as Button, SettingsGroup, SettingsRow, ui } from '../src/ui';
@@ -121,26 +121,23 @@ export default function Screen() {
       }
     });
     try {
-      const previous = await activeRootId();
-      if (!await selectRoot()) return;
-      selectionWaiting = false;
-      const root = await activeRootId();
+      const choice = await pickFolder({ activeRoot: activeRootId, select: selectRoot }, () => { selectionWaiting = false; });
+      if (!choice) return;
+      const { previous, root } = choice;
       if (!root) { cancelFolderSelectionMeasurement(); setFolderError(true); return; }
-      if (previous && previous !== root) await invalidateDirectorySnapshots(db, previous);
       if (request.signal.aborted) return;
       setOptimizationCancellable(true);
       setOptimization({});
-      const cached = await reuseSelectedDirectory(db, previous, root, request.signal);
-      const { root: result, complete } = cached ? { root: cached, complete: true } :
-        await optimizeSelectedDirectory(db, root, {
-          progressId: 'settings', signal: request.signal,
-        });
+      const { root: result, complete, returned } = await openFolder(previous, root, {
+        reuse: (next) => reuseSelectedDirectory(db, next, request.signal),
+        organize: (next) => optimizeSelectedDirectory(db, next, { progressId: 'settings', signal: request.signal }),
+      });
       if (request.signal.aborted) return;
       if (result.listing.status !== 'complete' || (!result.indexed && !result.listing.partial)) {
         cancelFolderSelectionMeasurement(); setFolderError(true); return;
       }
       handoffPartialSelection(result.listing);
-      router.navigate({ pathname: '/', params: { rootChanged: '1', ...(!complete ? { optimizationIncomplete: '1' } : {}) } });
+      router.navigate({ pathname: '/', params: { rootChanged: '1', ...(returned ? { savedFolder: '1' } : {}), ...(!complete ? { optimizationIncomplete: '1' } : {}) } });
     } catch (error) {
       cancelFolderSelectionMeasurement();
       if (request.signal.aborted) return;
@@ -231,6 +228,8 @@ export default function Screen() {
           onPress={() => openLink(text.privacyPolicy, appLinks.privacy)} />
         <SettingsRow symbol="doc.text" title={text.termsOfUse} testID="settings.terms"
           onPress={() => openLink(text.termsOfUse, appLinks.terms)} />
+        <SettingsRow symbol="yensign.circle" title={text.commerceNotice} testID="settings.commerce-notice"
+          onPress={() => router.push('/commerce-notice')} />
         <SettingsRow symbol="envelope" title={text.contactUs} testID="settings.contact"
           onPress={() => router.push('/contact')} />
       </SettingsGroup>

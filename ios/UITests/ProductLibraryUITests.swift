@@ -63,8 +63,11 @@ final class ProductLibraryUITests: ProductUITestCase {
         XCTAssertFalse(element("library.item.tidyin-fixture.txt", in: app).exists)
 
         tapContextAction("move", for: "renamed.txt", in: app)
-        tap("library.folder.tidyin-target", in: app)
+        tap("move.folder.tidyin-target", in: app)
         tap("library.move-here", in: app)
+        // The sheet leaves the library where it was, so the moved file is looked for in its new folder.
+        XCTAssertTrue(element("library.item.renamed.txt", in: app).waitForNonExistence(timeout: 20))
+        tap("library.folder.tidyin-target", in: app)
         waitFor("library.item.renamed.txt", in: app)
         let evidence = XCTAttachment(screenshot: app.screenshot())
         evidence.name = "Phase 3 — generated file after rename and move"

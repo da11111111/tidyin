@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { biometricStep, changeStep, disableStep, enableStep, idleStep, unlockStep } from '../src/lockFlows.ts';
+import { biometricStep, changeStep, disableStep, enableStep, idleStep } from '../src/lockFlows.ts';
 
 const titles = { current: 'current', next: 'next', confirm: 'confirm' };
 const asking = (answers) => {
@@ -36,7 +36,6 @@ test('every change to an existing lock needs the current passcode', async () => 
   assert.deepEqual(await calls(await disableStep(asking(['old']).ask, titles)), [['disablePin', 'old']]);
   assert.deepEqual(await calls(await biometricStep(asking(['old']).ask, titles, true)), [['setBiometric', true, 'old']]);
   assert.deepEqual(await calls(await idleStep(asking(['old']).ask, titles, 60)), [['setIdle', 60, 'old']]);
-  assert.deepEqual(await calls(await unlockStep(asking(['old']).ask, 'pin')), [['unlockPin', 'old']]);
 });
 
 test('the native check refuses only an empty passcode', () => {

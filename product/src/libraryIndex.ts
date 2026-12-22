@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { adoptRenumberedIdentity } from './fileIdentity.ts';
-import { reportException } from './diagnostics.ts';
+import { reportException, reportDiagnostic } from './diagnostics.ts';
 
 import { recordDirectoryListing } from './directoryRegistration';
 import { invalidateDirectoryListing } from './directorySnapshot';
@@ -115,6 +115,9 @@ export async function addIndexedDates(
   return { ...listing, entries: listing.entries.map((entry) => ({ ...entry, addedAt: dates.get(entry.name) ?? null })) };
 }
 
+/** Why a move was not made, as a fixed word only. */
+const refused = (stage: string) => reportDiagnostic('fileMove', stage, 'error');
+
 export async function moveIndexedFiles(
   db: SQLiteDatabase,
   selected: readonly MoveSelection[],
@@ -122,9 +125,10 @@ export async function moveIndexedFiles(
   nextName?: string,
 ): Promise<{ committed: number; blocked: number; pending: boolean }> {
   const targets = buildMoveTargets(selected, destinationPath, nextName);
-  if (!targets) return { committed: 0, blocked: selected.length, pending: false };
+  if (!targets) { refused('blockedTarget'); return { committed: 0, blocked: selected.length, pending: false }; }
   if (targets.some(({ source, destination }) => isReservedTrashPath(source.split('/'))
     || isReservedTrashPath(destination.split('/')))) {
+    refused('blockedTarget');
     return { committed: 0, blocked: selected.length, pending: false };
   }
   const rootId = selected[0].rootId;
@@ -133,7 +137,7 @@ export async function moveIndexedFiles(
       "SELECT id FROM items WHERE root_id = ? AND relative_path = ? AND kind = 'folder' AND state = 'active';",
       rootId, destinationPath.join('/'),
     );
-    if (!parent) return { committed: 0, blocked: selected.length, pending: false };
+    if (!parent) { refused('blockedParent'); return { committed: 0, blocked: selected.length, pending: false }; }
   }
   const items = [];
   let blocked = 0;
@@ -143,6 +147,7 @@ export async function moveIndexedFiles(
       rootId, source,
     );
     if (!indexed?.provider_id || indexed.provider_id !== expectedIdentity) {
+      refused('blockedIndex');
       blocked++;
       continue;
     }
@@ -150,6 +155,9 @@ export async function moveIndexedFiles(
     const before = await observeFile(rootId, source);
     const target = await observeFile(rootId, destination);
     if (before.state !== 'present' || before.fingerprint !== identity || target.state !== 'absent') {
+      if (before.state !== 'present') refused('blockedSource');
+      else if (before.fingerprint !== identity) refused('blockedIdentity');
+      else refused('blockedExists');
       blocked++;
       continue;
     }
@@ -164,8 +172,9 @@ export async function moveIndexedFiles(
   for (const [index, item] of items.entries()) {
     const result = await runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive, trashUptimeMs });
     if (result === 'committed') committed++;
-    if (result === 'blocked') blocked++;
+    if (result === 'blocked') { refused('blockedRun'); blocked++; }
     if (result === 'pending') {
+      refused('pendingRun');
       // Further writes wait for reconciliation. Remaining entries were journaled but not started.
       blocked += items.length - index - 1;
       pending = true;

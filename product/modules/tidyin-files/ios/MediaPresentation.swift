@@ -1,4 +1,13 @@
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
+
+/// Notes every touch in the viewer for the idle lock without taking it from anything.
+private final class ViewerActivityRecognizer: UIGestureRecognizer {
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        MainActor.assumeIsolated { AppSecurity.shared.activity() }
+        state = .failed
+    }
+}
 
 @MainActor
 private final class ViewerNavigationController: UINavigationController {
@@ -68,6 +77,11 @@ final class MediaPresentation: NSObject {
         pager.setImmersive(fullscreen)
         self.pager = pager
         self.navigation = navigation
+        let touches = ViewerActivityRecognizer(target: nil, action: nil)
+        touches.cancelsTouchesInView = false
+        touches.delaysTouchesEnded = false
+        navigation.view.addGestureRecognizer(touches)
+        AppSecurity.shared.viewerPlaying = { [weak pager] in pager?.isPlaying ?? false }
         host.present(navigation, animated: true) { [weak pager] in pager?.start() }
         return true
     }

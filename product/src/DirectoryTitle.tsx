@@ -77,9 +77,10 @@ export function DirectoryTitle({ path, motion, swiped, onSettled, back, hasBack,
       {other.node}
       {other.counts}
     </Animated.View>}
+    {/* Always animated: swapping the native-driven value for a plain number leaves it invisible. */}
     {(hasBack || other?.back) && <Animated.View pointerEvents={hasBack ? 'auto' : 'none'}
       style={[styles.back, { backgroundColor: cover },
-        { opacity: hasBack && other?.back !== false ? 1 : fade(hasBack ? [0, 1, 0] : [1, 0, 1]) }]}>
+        { opacity: fade(hasBack && other?.back !== false ? [1, 1, 1] : hasBack ? [0, 1, 0] : [1, 0, 1]) }]}>
       {back}
     </Animated.View>}
   </View>;

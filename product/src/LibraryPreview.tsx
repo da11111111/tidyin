@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { Image, StyleSheet, View } from 'react-native';
+import { Animated, Image, StyleSheet, View } from 'react-native';
 
 import { readAlbum } from './albumCover';
 import { ContextContents } from './ContextContents';
@@ -128,21 +128,27 @@ type PreviewViewProps = {
   photoLabel: string;
   videoLabel: string;
   selected?: boolean;
+  /** Smaller corners for a picture drawn very small. */
+  radius?: number;
+  grid?: boolean;
   onDisplayed?: () => void;
   displayVersion?: number;
   traceIndex?: number;
   /** Drawn over the picture while the item menu is open. */
   contents?: ReactNode;
+  /** Follows the lift, so the contents give way to the thumbnail while it shrinks back. */
+  contentsOpacity?: Animated.Value;
 };
 
 const displayedPictures = new Set<string>();
 
-export function LibraryPreviewView({ item, data: { uri }, ratio, selected = false, onDisplayed, displayVersion, traceIndex, contents }: PreviewViewProps) {
+export function LibraryPreviewView({ item, data: { uri }, ratio, selected = false, onDisplayed, displayVersion, traceIndex, contents, contentsOpacity, radius, grid }: PreviewViewProps) {
   const { colors } = useTheme();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const showImage = !!uri && failedUri !== uri;
   const itemKind = libraryTraceKind[item.kind];
+  const folderShape = grid && item.kind === 'folder' && !showImage;
   useEffect(() => {
     traceLibraryEvent('previewMount', { index: traceIndex, itemKind });
     return () => traceLibraryEvent('previewUnmount', { index: traceIndex, itemKind });
@@ -151,18 +157,26 @@ export function LibraryPreviewView({ item, data: { uri }, ratio, selected = fals
     if (showImage && loadedUri === uri) onDisplayed?.();
   }, [showImage, loadedUri, uri, onDisplayed, displayVersion]);
   return (
-    <View accessible={false} style={[styles.preview, { backgroundColor: colors.card },
-      ratio ? { aspectRatio: ratio, width: '100%' } : { width: 38, height: 38 }]}>
+    <View accessible={false} style={[styles.preview, { backgroundColor: folderShape && !contents ? 'transparent' : colors.card },
+      grid && styles.gridPreview,
+      ratio ? { aspectRatio: ratio, width: '100%' } : { width: 38, height: 38 },
+      radius !== undefined && { borderRadius: radius }]}>
       {/* A picture shown before needs no icon behind it while a rebuilt row decodes it again. */}
-      {(!showImage || (loadedUri !== uri && !displayedPictures.has(uri))) && <SymbolView name={symbols[item.kind]} size={20} tintColor={colors.text} />}
+      {(!showImage || (loadedUri !== uri && !displayedPictures.has(uri))) && <SymbolView name={folderShape ? 'folder.fill' : symbols[item.kind]} size={grid ? 28 : 20}
+          style={folderShape && styles.folderShape} tintColor={folderShape ? colors.primary : colors.text} />}
       {showImage && <Image accessible={false} source={{ uri }} style={StyleSheet.absoluteFill} fadeDuration={0}
         onLoad={() => { traceLibraryEvent('previewImageLoad', { index: traceIndex, itemKind }); setLoadedUri(uri); displayedPictures.add(uri); }}
         onError={() => { traceLibraryEvent('previewImageError', { index: traceIndex, itemKind }); setFailedUri(uri); }} />}
       {item.kind === 'folder' && showImage && <View pointerEvents="none" style={[styles.folderBadge, { backgroundColor: colors.card }]}>
         <SymbolView name="folder.fill" size={14} tintColor={colors.text} />
       </View>}
-      {contents}
-      {selected && <View pointerEvents="none" style={[styles.selectionBorder, { borderColor: colors.primary }]} />}
+      {!!contents && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: contentsOpacity ?? 1 }]}>
+        {/* The thumbnail file keeps the picture's shape; only the frame crops it. */}
+        {item.kind !== 'folder' && !!uri && <Image accessible={false} source={{ uri }} fadeDuration={0}
+          resizeMode="contain" style={[StyleSheet.absoluteFill, { backgroundColor: colors.card }]} />}
+        {contents}
+      </Animated.View>}
+      {selected && <View pointerEvents="none" style={[styles.selectionBorder, grid && styles.gridPreview, { borderColor: colors.primary }]} />}
     </View>
   );
 }
@@ -175,11 +189,13 @@ export function LibraryPreview({ rootId, address, item, revision, enabled, ...vi
 /** The contents of one item, with thumbnails for the entries of a folder. */
 export function previewContents(rootId: string, address: string, item: ScannedEntry) {
   return <ContextContents rootId={rootId} address={address} item={item} tile={(path, entry) =>
-    <LibraryPreview rootId={rootId} address={path} item={entry} ratio={16 / 9} photoLabel="" videoLabel="" />} />;
+    <LibraryPreview rootId={rootId} address={path} item={entry} ratio={16 / 9} radius={3} photoLabel="" videoLabel="" />} />;
 }
 
 const styles = StyleSheet.create({
   preview: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 12 },
+  gridPreview: { borderRadius: 2 },
+  folderShape: { width: '56%', height: '56%' },
   folderBadge: { position: 'absolute', left: 4, bottom: 4, borderRadius: 6, padding: 3 },
   selectionBorder: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderWidth: 3, borderRadius: 12 },
 });

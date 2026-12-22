@@ -22,9 +22,9 @@ const shade = source('../src/ContextMenuShade.tsx');
 const host = source('../src/LibraryContextOverlay.tsx');
 const animation = source('../src/contextPreviewAnimation.ts');
 
-test('keeps item labels at the native default size and reserves space for the menu button', () => {
+test('keeps item labels at the native default size and centred under a card', () => {
   assert.match(styles, /itemLabel: \{ fontSize: 14 \}/);
-  assert.match(styles, /gridItemLabel: \{[^}]*paddingRight: 32/);
+  assert.match(styles, /gridItemLabel: \{[^}]*textAlign: 'center'/);
   assert.match(entry, /styles\.itemLabel, currentColumns !== 1 && styles\.gridItemLabel/);
 });
 
@@ -153,13 +153,13 @@ test('retains one overlay across recognition and freezes the preview until dismi
   assert.match(animation, /useNativeDriver: true/);
 });
 
-test('starts the preview at 600ms only after recognition', () => {
-  assert.equal(contextLongPressDelay, 600);
-  assert.equal(contextPreviewStartDelay, 600);
-  assert.equal(contextPressStartDelay(1000, 1000), 600);
-  assert.equal(contextPressStartDelay(1000, 1250), 350);
-  assert.equal(contextPressRemainingDuration(1000, 1250), 350);
-  assert.equal(contextPressRemainingDuration(1000, 1600), 0);
+test('starts the preview at 400ms only after recognition', () => {
+  assert.equal(contextLongPressDelay, 400);
+  assert.equal(contextPreviewStartDelay, 400);
+  assert.equal(contextPressStartDelay(1000, 1000), 400);
+  assert.equal(contextPressStartDelay(1000, 1250), 150);
+  assert.equal(contextPressRemainingDuration(1000, 1250), 150);
+  assert.equal(contextPressRemainingDuration(1000, 1400), 0);
 });
 
 test('cancels pending callbacks and waits for recognition', () => {
@@ -172,9 +172,9 @@ test('cancels pending callbacks and waits for recognition', () => {
   });
   const durations = [];
   timeline.schedule(1000, false, duration => durations.push(duration));
-  assert.equal(jobs[0].delay, 600);
+  assert.equal(jobs[0].delay, 400);
   timeline.cancel();
-  now = 1600;
+  now = 1400;
   jobs[0].callback();
   assert.deepEqual(durations, []);
   timeline.schedule(1000, false, duration => durations.push(duration));
@@ -292,4 +292,11 @@ test('a delayed long press from an earlier touch cannot recognize the new touch'
   const newToken = gate.begin(newEvent);
   assert.equal(gate.recognize(newToken, oldEvent), false);
   assert.equal(gate.recognize(newToken, newEvent), true);
+});
+
+test('the menu keeps one width whatever the size of the card', () => {
+  const viewport = { x: 0, y: 0, width: 390, height: 800 };
+  const widths = [60, 120, 180, 358].map((width) => contextMenuLayout({ x: 8, y: 100, width, height: 80 }, viewport, 5).menu.width);
+  assert.deepEqual(widths, [250, 250, 250, 250]);
+  assert.equal(contextMenuLayout({ x: 8, y: 100, width: 100, height: 80 }, { ...viewport, width: 240 }, 5).menu.width, 216);
 });

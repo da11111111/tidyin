@@ -1,3 +1,4 @@
+import { showsDescendantToggle } from '../src/descendantToggle';
 import { directoryBackgroundRefresh } from '../src/directoryBackgroundRefresh';
 import { useLibraryResults } from '../src/useLibraryResults';
 import { usePreviewPrefetch } from '../src/LibraryPreview';
@@ -62,7 +63,7 @@ export default function Library() {
   const db = useSQLiteContext();
   const entryActionServices = useMemo(() => createLibraryEntryActionServices(db), [db]);
   const router = useRouter();
-  const params = useLocalSearchParams<{ restoreTrash?: string; rootChanged?: string; optimizationIncomplete?: string; openFolder?: string; returnTo?: string; highlight?: string }>();
+  const params = useLocalSearchParams<{ restoreTrash?: string; rootChanged?: string; savedFolder?: string; optimizationIncomplete?: string; openFolder?: string; returnTo?: string; highlight?: string }>();
   const restoringTrash = typeof params.restoreTrash === 'string' && /^[a-f0-9,]+$/.test(params.restoreTrash)
     ? params.restoreTrash.split(',') : [];
   const text = useLabels();
@@ -135,7 +136,7 @@ export default function Library() {
 
   const { query, setQuery, searchOpen, setSearchOpen, 
     filter, setFilter, order, setOrder, showDescendants, setShowDescendants, setExpanded,
-    expand, currentTree, expanding, files } = useLibraryResults({
+    expand, currentTree, expanding, files, searchingBelow, searchPartial } = useLibraryResults({
       db, path, listing, indexed,
     });
   usePreviewPrefetch(listing.status === 'complete' ? listing.rootId : '', path, files, focused && !loading);
@@ -199,7 +200,7 @@ export default function Library() {
     let active = true;
     void Promise.resolve().then(() => {
       if (!active) return;
-      router.setParams({ rootChanged: undefined, optimizationIncomplete: undefined });
+      router.setParams({ rootChanged: undefined, savedFolder: undefined, optimizationIncomplete: undefined });
       resetNavigationHistory();
       void load([], false, false, takePartialSelection()).then(() => {
         if (params.optimizationIncomplete === '1') setNotice(text.folderPartial);
@@ -239,6 +240,9 @@ export default function Library() {
               requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, load, rememberMedia,
               beginMediaReturn: () => beginDisplayMeasurement('mediaReturn', path),
               thumbnailDisplayed, measurementVersion, closeSearch: () => { setQuery(''); setSearchOpen(false); },
+              reveal: searchOpen && query.trim() ? (parent, name) => {
+                router.setParams({ openFolder: parent.join('/') || '/', highlight: name });
+              } : undefined,
             }} />;
 
   const [addOpen, setAddOpen] = useState(false);
@@ -358,7 +362,7 @@ export default function Library() {
               label={selected ? text.cancel : text.select} selected={!!selected}
               onPress={traceLibraryButton('buttonSelect', () => { directoryBackgroundRefresh.cancel(); setSelected(selected ? null : []); })} />}
             <View style={styles.toolbarSpacer} />
-            {path.length > (returning ? 1 : 0) && (
+            {showsDescendantToggle(listing, path.length, returning, showDescendants) && (
               <Pressable accessibilityRole="switch" accessibilityLabel={descendantAccessibilityLabel(language) ?? text.showDescendants}
                 accessibilityState={{ checked: showDescendants }}
                 testID="library.descendants-toggle" style={styles.selectBox}
@@ -381,9 +385,9 @@ export default function Library() {
             filter={filter} setFilter={setFilter} onClose={() => setSortAnchor(null)} />}
           {gridAnchor && <LibraryGridPopover anchor={gridAnchor} text={text} columns={columns}
             onSelect={saveGrid} onClose={() => setGridAnchor(null)} />}
-          {searchOpen && !!query.trim() && !expanding && <Text style={[ui.muted, { color: colors.text }]}>{text.itemCount(files.length)}</Text>}
-          {expanding && <ActivityIndicator />}
-          {currentTree?.partial && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.searchPartial}</Text>}
+          {searchOpen && !!query.trim() && !expanding && !searchingBelow && <Text style={[ui.muted, { color: colors.text }]}>{text.itemCount(files.length)}</Text>}
+          {(expanding || searchingBelow) && <ActivityIndicator />}
+          {(currentTree?.partial || searchPartial) && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.searchPartial}</Text>}
           {/* A column change builds a new list; rebuild its gesture wrapper with it, as on first display. */}
           <GestureDetector key={currentColumns} gesture={directorySwipes}>
           <View ref={listViewportRef} collapsable={false} style={{ flex: 1, marginHorizontal: -12 }} onLayout={onListLayout}>

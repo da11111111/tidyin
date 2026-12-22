@@ -30,14 +30,17 @@ export async function resumeFolderScan(db: SQLiteDatabase, rootId: string) {
   await optimizeSelectedDirectory(db, rootId, {});
 }
 
-/** Reuse a fully indexed selection only while its scope and access still match. */
-export function reuseSelectedDirectory(db: SQLiteDatabase, previousRoot: string | null, root: string, signal: AbortSignal) {
-  return findReusableDirectory(previousRoot, root, signal, {
+/** Reuse a folder organized before, while it is the selected one and can still be read. */
+export async function reuseSelectedDirectory(db: SQLiteDatabase, root: string, signal: AbortSignal) {
+  const saved = await findReusableDirectory(root, signal, {
     activeRoot: activeRootId,
     validateRoot: () => validateDirectory(root, [], null),
     readRoot: () => readAndIndex(db, [], root, { useCache: true, indexOnly: true, signal }),
     completeSnapshots: () => hasCompleteDirectorySnapshots(db, root),
   });
+  // Nothing is left to organize, and a scan of the folder just left must not stay behind.
+  if (saved) folderScan.cancel();
+  return saved;
 }
 
 /** A missing cover never makes the folder traversal fail. */

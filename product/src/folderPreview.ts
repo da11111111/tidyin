@@ -6,3 +6,9 @@ export function folderPreviewEntries(entries: readonly ScannedEntry[], limit = 6
     || a.name.localeCompare(b.name, undefined, { numeric: true }));
   return { shown: sorted.slice(0, limit), rest: Math.max(0, sorted.length - limit) };
 }
+
+/** Whole rows of three 16:9 tiles that fit the frame, with the paddings of the grid. */
+export function folderPreviewCapacity(width: number, height: number) {
+  const row = Math.max(1, ((width - 4) / 3 - 2) * 9 / 16 + 2);
+  return Math.max(1, Math.floor((height - 4) / row)) * 3;
+}

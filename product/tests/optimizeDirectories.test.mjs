@@ -171,3 +171,23 @@ test('a folder that could not be written is read and indexed once more', async (
     assert.equal(attempts, 2);
   }
 });
+
+// A share gives no file number, and iOS reports creation times in whole seconds.
+test('network folders created in the same second are all organized', async () => {
+  const same = 'folder:0:0:100:0';
+  const h = harness({ '': listing([folder('a', same), folder('b', same)]), a: listing([folder('c', same)]),
+    b: listing([]), 'a/c': listing([]) });
+  const result = await h.run();
+  assert.equal(result.complete, true);
+  assert.deepEqual(h.events.filter(([kind]) => kind === 'index').map(([, path]) => path), ['', 'a', 'b', 'a/c']);
+});
+
+test('a network folder that leads back to itself stops at a fixed depth', async () => {
+  const loop = listing([folder('again', 'folder:0:0:100:0')]);
+  const h = harness({ '': loop }, {
+    discover: async () => ({ listing: loop, cached: false }),
+  });
+  const result = await h.run();
+  assert.equal(result.complete, false);
+  assert.equal(h.events.filter(([kind]) => kind === 'index').length, 65);
+});

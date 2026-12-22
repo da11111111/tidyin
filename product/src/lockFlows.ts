@@ -45,5 +45,12 @@ export const biometricStep = (ask: AskPasscode, titles: LockTitles, enabled: boo
   withCurrent(ask, titles.current, (native, current) => native.setBiometric(enabled, current));
 export const idleStep = (ask: AskPasscode, titles: LockTitles, seconds: number) =>
   withCurrent(ask, titles.current, (native, current) => native.setIdle(seconds, current));
-export const unlockStep = (ask: AskPasscode, title: string) =>
-  withCurrent(ask, title, (native, current) => native.unlockPin(current));
+/** Runs `prompt` the first time the app is in front, and again only after it was left:
+ * the system sheet's own inactive moment must not ask twice. */
+export function autoBiometric(prompt: () => void) {
+  let armed = true;
+  return (appState: string) => {
+    if (appState === 'background') armed = true;
+    else if (appState === 'active' && armed) { armed = false; prompt(); }
+  };
+}
