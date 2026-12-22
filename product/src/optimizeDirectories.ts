@@ -6,6 +6,11 @@ import { SelectedFolderIdentityError } from './selectedDirectoryIdentity.ts';
 
 type CompleteListing = Extract<DirectoryListing, { status: 'complete' }>;
 type IndexedDirectory = { listing: DirectoryListing; indexed: boolean; recoveryPending: boolean };
+/** folder:device:number:birth:birthNs, with the number 0 where the share gives none. */
+const unnumbered = (identity: string) => /^folder:\d+:0:/.test(identity);
+/** Ends a folder loop that identities alone cannot reveal. */
+const maximumDepth = 64;
+
 export type DirectoryPlan = {
   path: readonly string[];
   identity: string | null;
@@ -105,9 +110,13 @@ export async function optimizeSelection<T extends IndexedDirectory>(
           || !entry.stableIdentity) { complete = false; skipped('skipNoIdentity'); continue; }
       const path = [...folder?.path ?? [], entry.name];
       if (isReservedTrashPath(path)) continue;
-      // An alias or cycle cannot establish a complete path-based tree.
-      if (identities.has(entry.stableIdentity)) { complete = false; skipped('skipDuplicate'); continue; }
-      identities.add(entry.stableIdentity);
+      // An alias or cycle cannot establish a complete path-based tree. Without a file
+      // number (a share) equal identities only mean the same creation second.
+      if (!unnumbered(entry.stableIdentity)) {
+        if (identities.has(entry.stableIdentity)) { complete = false; skipped('skipDuplicate'); continue; }
+        identities.add(entry.stableIdentity);
+      }
+      if (path.length > maximumDepth) { complete = false; skipped('skipDepth'); continue; }
       children.push({ path, identity: entry.stableIdentity, share: 0 });
     }
     const portion = (folder?.share ?? 1) / (children.length + 1);
