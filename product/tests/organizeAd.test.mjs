@@ -18,10 +18,11 @@ test('organizing offers an ad and stays open until the ad is closed', async () =
   assert.deepEqual(calls, ['ad', 'organize', 'finished']);
 });
 
-test('saved contents open without an ad', async () => {
+test('choosing a folder that is already organized offers the ad as well', async () => {
   let offered = 0;
-  await openFolder('a', 'b', { reuse: async () => 1, organize: async () => assert.fail(), advertise: async () => { offered++; } });
-  assert.equal(offered, 0);
+  const result = await openFolder('a', 'b', { reuse: async () => 1, organize: async () => assert.fail(), advertise: async () => { offered++; } });
+  assert.equal(offered, 1);
+  assert.deepEqual(result, { root: 1, complete: true, returned: true });
 });
 
 test('both places that choose a folder offer the ad', async () => {
