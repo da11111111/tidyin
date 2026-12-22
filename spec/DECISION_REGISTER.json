@@ -2,6 +2,22 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-UNIFIED-VIEWER",
+      "decision": "iOSの写真と動画は1つのビューアで表示順に並べ、左右スワイプは画面を閉じずに指に追従して前後へ移る。写真のOS標準Quick Lookは使わない。",
+      "decision_date": "2026-12-22",
+      "grounds": "動画の左右スワイプでビューアが閉じて開き直していたため、純正の写真アプリに近い操作にするという利用者の指示。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": ["希望はiPhoneの純正のような挙動", "その案で作って"]
+      },
+      "formal_targets": ["spec/REQUIREMENTS.md", "spec/UI_DESIGN.md", "spec/PHASE8_DESIGN.md", "spec/TEST_SPEC.md"],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_build_and_device_check_pending",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-22-MOVE-SHEET",
       "decision": "F21。移動先は下から出るシートで選び、ホーム（管理フォルダの最上位）を最初に表示する。フォルダ検索と新規フォルダを備え、「ここに移動」で実行する。",
       "decision_date": "2026-12-22",
