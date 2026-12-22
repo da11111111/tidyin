@@ -2,6 +2,27 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-COMMERCE-NOTICE",
+      "decision": "アプリ内に特定商取引法に基づく表記を置く。運営者名は「tidyin開発者」とし、氏名・住所・電話番号は請求に応じて開示する。公開中の利用規約とプライバシーポリシーは利用者が直す。",
+      "decision_date": "2026-12-23",
+      "grounds": "有料の「広告を非表示」を販売するため、利用者が掲載を選んだ。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "だりいから乗せとくか。誰も多分見ない",
+          "２つはウェブで公開してるから直しとく"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-22-LOCK-PASSCODE",
       "decision": "ロックはアプリ専用のパスコードのままとし、数字のみと桁数の制限を廃止する。入力はiOS標準のダイアログを使い、顔認証を許可できる。",
       "decision_date": "2026-12-22",
