@@ -2,6 +2,27 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-PULL-REFRESH",
+      "decision": "一覧を下に引く手動更新を画面仕様に明記する。読み直しが終わるまで今の一覧を表示し、完了してから入れ替える。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者が手動更新を正式な機能にすると指示した。実際には更新が働いていなかった。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "ただ更新あったほうがいいから正式に追加で。",
+          "更新時、一瞬順番がグチャつく。"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-IMPORT-DUPLICATE",
       "decision": "インポートは重複を省かない。同じ内容や同じ名前のファイルがある場合は、番号を付けた別名で追加する。圧縮・解凍の出力名の扱いは変えない。",
       "decision_date": "2026-12-23",
