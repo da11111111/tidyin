@@ -11,7 +11,6 @@ import { LibraryPreviewView, useLibraryPreview } from './LibraryPreview';
 import { contextLongPressDelay } from './contextMenuLayout';
 import type { useLabels } from './labels';
 import { libraryStyles as styles } from './libraryStyles';
-import { type MoveSelection } from './moveSelection';
 import type { PendingLibraryPresses } from './pendingLibraryPress';
 import type { ZipSelection } from './zipSelection';
 
@@ -19,7 +18,6 @@ const aspectRatios = { 1: undefined, 2: 1.82, 3: 1.48, 4: 1 };
 type Entry = LibraryEntryItem;
 export type LibraryEntryPresentationContext = {
   expand: boolean;
-  moving: readonly MoveSelection[] | null;
   selected: readonly ZipSelection[] | null;
   selectedPaths: ReadonlySet<string>;
   loading: boolean;
@@ -48,7 +46,7 @@ export type LibraryEntryPresentationContext = {
 export type LibraryEntryContext = LibraryEntryPresentationContext & LibraryEntryActionsContext;
 
 export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryContext }) {
-  const { path, expand, moving, selected, selectedPaths, loading, listing, currentColumns, colors, dark, reduceMotion,
+  const { path, expand, selected, selectedPaths, loading, listing, currentColumns, colors, dark, reduceMotion,
     width, windowHeight, listViewportRef, listGeometryRevision, previewIndex, previewVisible, previewActive,
     setPreviewLayer, setContextMenuOpen, pendingPresses, text, load, thumbnailDisplayed, measurementVersion } = ctx;
   const { canEdit, actions, executeAction, beginMove, playMedia } = createLibraryEntryActions(item, ctx);
@@ -58,7 +56,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   const displayParent = 'parentDisplayPath' in item ? item.parentDisplayPath ?? parent : parent;
   const prefix = 'parentPath' in item ? (expand ? displayParent.slice(path.length) : displayParent) : [];
   const mediaKind = item.kind === 'photo' || item.kind === 'video' ? item.kind : null;
-  const previewEnabled = listing.status === 'complete' && !moving;
+  const previewEnabled = listing.status === 'complete';
   const previewData = useLibraryPreview({
     rootId: listing.status === 'complete' ? listing.rootId : '', address, item,
     enabled: previewEnabled && previewVisible, traceIndex: previewIndex,
@@ -66,7 +64,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   const displayedPreview = previewData;
   const label = (
     <Text numberOfLines={1} testID={mediaKind ? undefined : `library.item.${item.name}`}
-      style={[styles.itemLabel, currentColumns !== 1 && !moving && styles.gridItemLabel, { color: colors.text }]}>
+      style={[styles.itemLabel, currentColumns !== 1 && styles.gridItemLabel, { color: colors.text }]}>
       {prefix.length > 0 && <Text style={{ color: dark ? '#A3A3A3' : '#737373' }}>{prefix.join('/') + '/'}</Text>}
       {item.displayName || item.name}
     </Text>
@@ -87,10 +85,10 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     <LibraryPreviewView item={item} data={displayedPreview}
       onDisplayed={previewVisible ? thumbnailDisplayed : undefined} displayVersion={measurementVersion}
       ratio={aspectRatios[currentColumns]} photoLabel={text.photo} videoLabel={text.video}
-      selected={!!selected && !moving && !!marked} traceIndex={previewIndex} />
+      selected={!!selected && !!marked} traceIndex={previewIndex} />
   ) : null;
   const { entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } = useLibraryContextMenu({
-    loading, moving: !!moving, selected: !!selected, listingStatus: listing.status,
+    loading, selected: !!selected, listingStatus: listing.status,
     width, windowHeight, reduceMotion, listViewportRef, listGeometryRevision, previewIndex,
     setPreviewLayer, setContextMenuOpen, pendingPresses, actions, executeAction, dark, colors, cancelLabel: text.cancel,
   });
@@ -108,7 +106,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   const content = currentColumns === 1
     ? <View style={[styles.fileRow, styles.caption]}>{animatedPreview}{label}</View>
     : <>{animatedPreview}{label}</>;
-  const selecting = !!selected && !moving;
+  const selecting = !!selected;
   // A full-width row has less room to grow than a card.
   const pulse = useAttentionPulse(!!ctx.highlighted, reduceMotion, currentColumns === 1 ? 1.04 : 1.12);
   const entry = (
@@ -131,7 +129,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
           return;
         }
         runPressAction(() => {
-          if (mediaKind && !moving) playMedia();
+          if (mediaKind) playMedia();
           else if (folder || 'parentPath' in item) void load(folder ? [...parent, item.name] : parent);
           else return;
           // Opening something from the search results ends the search.
@@ -148,7 +146,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
       width: (width - 8) / currentColumns, padding: 2, position: 'relative' as const,
     }, previewActive && styles.previewLayer, pulse]}>
       <View collapsable={false} style={[styles.fileName, previewActive && styles.previewLayer]}>{entry}</View>
-      {!moving && <View pointerEvents={selected ? 'none' : currentColumns === 1 ? 'auto' : 'box-none'}
+      <View pointerEvents={selected ? 'none' : currentColumns === 1 ? 'auto' : 'box-none'}
         accessibilityElementsHidden={!!selected} importantForAccessibility={selected ? 'no-hide-descendants' : 'auto'}
         style={[styles.fileRow, currentColumns !== 1 && { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }, selected && { opacity: 0 }]}>
         {currentColumns === 1 ? (
@@ -171,7 +169,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
         style={[styles.cardAction, { backgroundColor: colors.background }]}>
         <SymbolView name="ellipsis" size={16} tintColor={colors.text} />
       </Pressable>}
-      </View>}
+      </View>
     </Animated.View>
   );
 }

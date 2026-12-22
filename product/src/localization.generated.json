@@ -1,5 +1,10 @@
 {
   "ja": {
+    "home": "ホーム",
+    "searchFolders": "フォルダを検索",
+    "noFolders": "フォルダがありません。",
+    "noFolderFound": "見つかりません。",
+    "moveCount": "%lld件を移動",
     "optimizingFolder": "最適化中",
     "backgroundOrganizing": "整理中…",
     "backgroundOrganized": "完了 !",
@@ -120,7 +125,7 @@
     "folderUnavailable": "フォルダを読み込めませんでした。接続や権限を確認してください。",
     "rename": "名前を変更",
     "move": "移動",
-    "moveHere": "このフォルダへ移動",
+    "moveHere": "ここに移動",
     "cancel": "キャンセル",
     "createFolder": "新規フォルダ",
     "select": "複数選択",
@@ -248,6 +253,11 @@
     "logError": "ログの操作を完了できませんでした。"
   },
   "en": {
+    "home": "Home",
+    "searchFolders": "Search folders",
+    "noFolders": "No folders.",
+    "noFolderFound": "No matching folder.",
+    "moveCount": "Move %lld",
     "optimizingFolder": "Optimizing",
     "backgroundOrganizing": "Tidying…",
     "backgroundOrganized": "Done!",
@@ -368,7 +378,7 @@
     "folderUnavailable": "The folder could not be read. Check the connection and access.",
     "rename": "Rename",
     "move": "Move",
-    "moveHere": "Move to this folder",
+    "moveHere": "Move here",
     "cancel": "Cancel",
     "createFolder": "New folder",
     "select": "Select items",

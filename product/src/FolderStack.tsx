@@ -18,11 +18,13 @@ function Motion({ id, onMotion }: { id: string; onMotion: (motion: ScreenMotion)
 
 /** One native screen per folder level, so iOS itself moves between them and swipes back.
  * Only the top one is live; the screen's state stays with its single owner. */
-export function FolderStack({ root, path, nativeBack, background, render, onBack, onMotion, onSwiped }: {
+export function FolderStack({ root, path, nativeBack, background, render, onBack, onMotion, onSwiped, onLeaving }: {
   root: string; path: readonly string[];
   /** Whether "back" from here means the parent folder, which the native swipe can do. */
   nativeBack: boolean; background: ColorValue; render: () => ReactNode; onBack: () => void;
   onMotion: (motion: ScreenMotion) => void; onSwiped: (path: string) => void;
+  /** iOS has started taking the top folder away, or has put it back. */
+  onLeaving: (path: string | null) => void;
 }) {
   const keys = [...path.map((_, depth) => path.slice(0, depth)), path].map((part) => JSON.stringify([root, part]));
   const top = keys[keys.length - 1];
@@ -39,6 +41,8 @@ export function FolderStack({ root, path, nativeBack, background, render, onBack
     {keys.filter((key) => key !== dismissed).map((key) => <ScreenStackItem key={key} screenId={key}
       headerConfig={{ hidden: true }} style={StyleSheet.absoluteFill} contentStyle={[styles.stack, { backgroundColor: background }]}
       gestureEnabled={nativeBack && key === top} fullScreenSwipeEnabled={nativeBack && key === top}
+      onWillDisappear={() => { if (key === top) onLeaving(JSON.stringify((JSON.parse(key) as [string, string[]])[1])); }}
+      onWillAppear={() => { if (key === top) onLeaving(null); }}
       onDismissed={() => {
         if (key !== top) return;
         onSwiped(JSON.stringify((JSON.parse(key) as [string, string[]])[1]));

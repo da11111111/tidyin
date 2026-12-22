@@ -44,6 +44,8 @@ export function createLibraryScrollCoordinator() {
       return null;
     },
     clearPositions() { offsets.clear(); pending = null; },
+    /** The finger takes over: a position still waiting to be restored must not pull the list back. */
+    cancelRestore() { pending = null; },
     queuePosition(path: readonly string[]) {
       pending = { generation: ++restoreGeneration, offset: offsets.get(JSON.stringify(path)) ?? 0 };
     },

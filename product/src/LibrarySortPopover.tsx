@@ -15,20 +15,19 @@ type Props = {
   setOrder: Dispatch<SetStateAction<ListingOrder>>;
   filter: FileKind | 'all';
   setFilter: (filter: FileKind | 'all') => void;
-  foldersOnly: boolean;
   onClose: () => void;
 };
 
 // ALL and etc stay as words: no symbol says either one.
 const kindSymbols = { all: null, folder: 'folder', video: 'video', photo: 'photo', archive: 'archivebox', other: null } as const;
 
-export function LibrarySortPopover({ anchor, text, order, setOrder, filter, setFilter, foldersOnly, onClose }: Props) {
+export function LibrarySortPopover({ anchor, text, order, setOrder, filter, setFilter, onClose }: Props) {
   const { colors, dark } = useTheme();
   const fields: { field: SortField; title: string }[] = [
     { field: 'addedAt', title: text.sortAdded }, { field: 'modifiedAt', title: text.sortModified },
     { field: 'name', title: text.sortName }, { field: 'sizeBytes', title: text.sortSize },
   ];
-  const filters: (FileKind | 'all')[] = foldersOnly ? ['all', 'folder'] : ['all', 'folder', 'video', 'photo', 'archive', 'other'];
+  const filters: (FileKind | 'all')[] = ['all', 'folder', 'video', 'photo', 'archive', 'other'];
   const selectedBackground = dark ? '#264666' : '#D3E6FC';
   const divider = <View style={[styles.divider, { backgroundColor: colors.border }]} />;
   return <AnchoredPopover anchor={anchor} dismissLabel={text.cancel} closeTestID="library.sort.close"

@@ -11,7 +11,7 @@ import { useTheme } from 'expo-router/react-navigation';
 import { FlatList as GestureFlatList, GestureDetector } from 'react-native-gesture-handler';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
-import { ActivityIndicator, Button, Pressable, Text, TextInput, useWindowDimensions, View, type HostInstance } from 'react-native';
+import { Alert, ActivityIndicator, Button, Pressable, Text, TextInput, useWindowDimensions, View, type HostInstance } from 'react-native';
 
 import { LibraryEntry } from '../src/LibraryEntry';
 import { createLibraryEntryActionServices } from '../src/libraryEntryActionServices';
@@ -33,7 +33,10 @@ import { useLabels } from '../src/labels';
 import { IconButton, ui } from '../src/ui';
 import { DeleteConfirmationModal } from '../src/DeleteConfirmationModal';
 import { useLanguage } from '../src/language';
-import { buildMoveTargets, selectionPath, type MoveSelection } from '../src/moveSelection';
+import { readAndIndex } from '../src/libraryRefresh';
+import { createIndexedFolder } from '../src/libraryIndex';
+import { MoveSheet } from '../src/MoveSheet';
+import { selectionPath, type MoveSelection } from '../src/moveSelection';
 import {
   descendantAccessibilityLabel, pickImportFiles, pickImportPhotos,
 } from '../src/rootFiles';
@@ -133,10 +136,10 @@ export default function Library() {
   const { query, setQuery, searchOpen, setSearchOpen, 
     filter, setFilter, order, setOrder, showDescendants, setShowDescendants, setExpanded,
     expand, currentTree, expanding, files } = useLibraryResults({
-      db, path, listing, indexed, moving,
+      db, path, listing, indexed,
     });
   usePreviewPrefetch(listing.status === 'complete' ? listing.rootId : '', path, files, focused && !loading);
-  const currentColumns = moving ? 1 : columns;
+  const currentColumns = columns;
   useLayoutEffect(() => { resetScrollPosition(); }, [currentColumns, resetScrollPosition]);
   const partialListing = listing.status === 'complete' && listing.partial;
   useEffect(() => {
@@ -210,7 +213,7 @@ export default function Library() {
     files, columns: currentColumns, listRef,
   });
 
-  const swipesAllowed = !contextMenuOpen && !loading && listing.status === 'complete' && !moving && !selected && !searchOpen
+  const swipesAllowed = !contextMenuOpen && !loading && listing.status === 'complete' && !selected && !searchOpen
     && !expanding && !sortAnchor && !gridAnchor && !restoringTrash.length;
   const nativeBack = path.length > 0 && !returnsElsewhere;
   const directorySwipes = useDirectorySwipes(swipesAllowed, nativeBack, handleDirectorySwipe);
@@ -230,7 +233,7 @@ export default function Library() {
 
   const renderEntry = (item: ScannedEntry | LibraryMatch, index: number) => <LibraryEntry item={item} ctx={{
               highlighted: item === highlighted,
-              entryActionServices, path, expand, moving, selected, selectedPaths, loading, listing, files, currentColumns, colors, dark, reduceMotion,
+              entryActionServices, path, expand, selected, selectedPaths, loading, listing, files, currentColumns, colors, dark, reduceMotion,
               width, windowHeight, listViewportRef, listGeometryRevision, pendingPresses, previewIndex: index, previewVisible: visibleIndices.has(index), previewActive: previewIndex === index, setPreviewLayer, setContextMenuOpen,
               text, selection, setFilter, setMoving, setNotice,
               requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, load, rememberMedia,
@@ -241,6 +244,10 @@ export default function Library() {
   const [addOpen, setAddOpen] = useState(false);
   const [screenMotion, setScreenMotion] = useState<ScreenMotion | null>(null);
   const [swipedFrom, setSwipedFrom] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  // The list's own buttons for a subfolder go as soon as the way back starts, not when it ends.
+  if (leaving !== null && leaving !== JSON.stringify(path)) setLeaving(null);
+  const returning = leaving !== null || swipedFrom === JSON.stringify(path);
   const settleSwipe = useCallback(() => setSwipedFrom(null), []);
   const [hiddenPartial, setHiddenPartial] = useState<typeof listing>();
   const [hiddenRecovery, setHiddenRecovery] = useState(false);
@@ -257,10 +264,10 @@ export default function Library() {
     }] : []),
   ];
   const status = useStatusCard(
-    combineStatus(task, [...standing, ...notices.failures], notices.succeeded, text.backgroundOrganized), text, !moving);
-  if (addOpen && (loading || !focused || !!moving)) setAddOpen(false);
+    combineStatus(task, [...standing, ...notices.failures], notices.succeeded, text.backgroundOrganized), text, true);
+  if (addOpen && (loading || !focused)) setAddOpen(false);
   const pickAdd = (run: () => void) => () => { setAddOpen(false); run(); };
-  const addActions: AddAction[] = indexed && !moving && !expanding ? [
+  const addActions: AddAction[] = indexed && !expanding ? [
     { symbol: 'folder.badge.plus', label: text.createFolder, onPress: pickAdd(requestFolder) },
     { symbol: 'photo.badge.plus', label: text.addPhotoShort, onPress: pickAdd(() => { void importFiles(pickImportPhotos); }) },
     { symbol: 'doc.badge.plus', label: text.addFileShort, onPress: pickAdd(() => { void importFiles(pickImportFiles, false, true); }) },
@@ -289,21 +296,20 @@ export default function Library() {
             <Text style={{ color: colors.primary, fontSize: 16 }}>{text.cancel}</Text>
           </Pressable>
         </> : <>
-          <Text accessibilityRole="header" testID="screen.library" style={[ui.heading, moving ? styles.movingTitle : styles.brand, { color: colors.text }]}>
-            {moving ? text.move : 'tidyin'}
+          <Text accessibilityRole="header" testID="screen.library" style={[ui.heading, styles.brand, { color: colors.text }]}>
+            tidyin
           </Text>
           {status.card}
-          {!moving && <View style={{ flex: 1 }} />}
+          <View style={{ flex: 1 }} />
           <IconButton symbol="magnifyingglass" label={text.search} onPress={traceLibraryButton('buttonSearch', () => {
             setAddOpen(false);
             setSearchOpen(true);
           })} />
-          {!moving && <IconButton symbol={addOpen ? 'xmark' : 'plus'} label={addOpen ? text.cancel : text.add}
-            onPress={traceLibraryButton('buttonAdd', () => setAddOpen((value) => !value))} disabled={loading} />}
+          <IconButton symbol={addOpen ? 'xmark' : 'plus'} label={addOpen ? text.cancel : text.add}
+            onPress={traceLibraryButton('buttonAdd', () => setAddOpen((value) => !value))} disabled={loading} />
         </>}
-        {moving && !searchOpen && <Button title={text.cancel} onPress={traceLibraryButton('buttonCancel', () => setMoving(null))} />}
       </View>
-      {!moving && listing.status !== 'complete' && <Button title={text.chooseFolder} disabled={loading} onPress={traceLibraryButton('buttonChooseFolder', () => { void load([], true); })} />}
+      {listing.status !== 'complete' && <Button title={text.chooseFolder} disabled={loading} onPress={traceLibraryButton('buttonChooseFolder', () => { void load([], true); })} />}
       {!loading && listing.status !== 'complete' && listing.status !== 'unselected' &&
         <Button title={text.retry} testID="library.retry" onPress={traceLibraryButton('buttonRetry', () => {
           retryDirectory();
@@ -319,7 +325,7 @@ export default function Library() {
         <>
           <View style={[styles.breadcrumb, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <DirectoryTitle path={path} motion={screenMotion} swiped={swipedFrom} onSettled={settleSwipe} cover={colors.card}
-              counts={!moving && <View style={styles.folderStats}>
+              counts={<View style={styles.folderStats}>
               {(['folder', 'video', 'photo'] as const).map((kind) => {
                 const count = listing.entries.filter((item) => item.kind === kind).length;
                 return count > 0 && <View key={kind} style={styles.folderStat}>
@@ -333,7 +339,7 @@ export default function Library() {
               style={styles.folderBack}>
               <SymbolView name="chevron.left" size={19} tintColor={colors.primary} />
             </Pressable>}>
-            {path.length === 0 && !moving ? <Pressable accessibilityRole="button" accessibilityLabel={text.chooseFolder}
+            {path.length === 0 ? <Pressable accessibilityRole="button" accessibilityLabel={text.chooseFolder}
               disabled={loading} onPress={traceLibraryButton('buttonRoot', () => { void load([], true); })} style={styles.rootLabel}>
               <SymbolView name="folder" size={20} tintColor={colors.text} />
               <Text numberOfLines={2} style={[styles.breadcrumbText, styles.rootName, { color: colors.text }]}>{listing.label}</Text>
@@ -344,15 +350,15 @@ export default function Library() {
             </DirectoryTitle>
           </View>
           {restoringTrash.length > 0 && <View style={styles.fileRow}>
-            <Button title={text.restoreHere} disabled={!indexed || !!moving} onPress={traceLibraryButton('buttonRestore', restoreHere)} />
+            <Button title={text.restoreHere} disabled={!indexed} onPress={traceLibraryButton('buttonRestore', restoreHere)} />
             <Button title={text.cancel} onPress={traceLibraryButton('buttonCancel', () => router.setParams({ restoreTrash: undefined }))} />
           </View>}
           <View style={[styles.fileRow, styles.toolbar]}>
-            {(indexed || (partialAccess?.listing === listing && partialAccess.keys.size > 0)) && !moving && <IconButton symbol={selected ? 'xmark' : 'checkmark.square'}
+            {(indexed || (partialAccess?.listing === listing && partialAccess.keys.size > 0)) && <IconButton symbol={selected ? 'xmark' : 'checkmark.square'}
               label={selected ? text.cancel : text.select} selected={!!selected}
               onPress={traceLibraryButton('buttonSelect', () => { directoryBackgroundRefresh.cancel(); setSelected(selected ? null : []); })} />}
             <View style={styles.toolbarSpacer} />
-            {path.length > 0 && !moving && (
+            {path.length > (returning ? 1 : 0) && (
               <Pressable accessibilityRole="switch" accessibilityLabel={descendantAccessibilityLabel(language) ?? text.showDescendants}
                 accessibilityState={{ checked: showDescendants }}
                 testID="library.descendants-toggle" style={styles.selectBox}
@@ -367,15 +373,14 @@ export default function Library() {
             <View ref={sortButton} collapsable={false}>
               <IconButton symbol="arrow.up.arrow.down" label={text.sort} onPress={() => traceLibraryButton('buttonSort', () => chooseSort())()} />
             </View>
-            {!moving && <View ref={gridButton} collapsable={false}>
+            <View ref={gridButton} collapsable={false}>
               <IconButton symbol="square.grid.2x2" label={text.grid} testID="library.layout" onPress={() => traceLibraryButton('buttonGrid', () => chooseGrid())()} />
-            </View>}
+            </View>
           </View>
           {sortAnchor && <LibrarySortPopover anchor={sortAnchor} text={text} order={order} setOrder={setOrder}
-            filter={filter} setFilter={setFilter} foldersOnly={!!moving} onClose={() => setSortAnchor(null)} />}
+            filter={filter} setFilter={setFilter} onClose={() => setSortAnchor(null)} />}
           {gridAnchor && <LibraryGridPopover anchor={gridAnchor} text={text} columns={columns}
             onSelect={saveGrid} onClose={() => setGridAnchor(null)} />}
-          {moving && indexed && <Button title={text.createFolder} onPress={traceLibraryButton('buttonCreateFolder', requestFolder)} />}
           {searchOpen && !!query.trim() && !expanding && <Text style={[ui.muted, { color: colors.text }]}>{text.itemCount(files.length)}</Text>}
           {expanding && <ActivityIndicator />}
           {currentTree?.partial && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.searchPartial}</Text>}
@@ -383,7 +388,7 @@ export default function Library() {
           <GestureDetector key={currentColumns} gesture={directorySwipes}>
           <View ref={listViewportRef} collapsable={false} style={{ flex: 1, marginHorizontal: -12 }} onLayout={onListLayout}>
           <FolderStack root={listing.status === 'complete' ? listing.rootId : ''} path={path} background={colors.background}
-            nativeBack={nativeBack && swipesAllowed} onBack={goBack} onMotion={setScreenMotion} onSwiped={setSwipedFrom} render={() => <>
+            nativeBack={nativeBack && swipesAllowed} onBack={goBack} onMotion={setScreenMotion} onSwiped={setSwipedFrom} onLeaving={setLeaving} render={() => <>
           <LibraryCellLayer.Provider value={previewIndex === null ? null : Math.floor(previewIndex / currentColumns)}>
           <GestureFlatList ref={(list) => { listRef.current = list; }} simultaneousWith={directorySwipes} key={currentColumns} testID={`library.layout.${currentColumns}`} numColumns={currentColumns} data={files}
             CellRendererComponent={LibraryCell} extraData={{ previewIndex, visibleIndices, highlighted }} scrollEnabled={!contextMenuOpen}
@@ -397,20 +402,26 @@ export default function Library() {
             renderItem={({ item, index }) => renderEntry(item, index)}
             keyboardShouldPersistTaps="handled"
             // Keep the last row reachable above the floating selection bar.
-            contentContainerStyle={!moving && selected ? { paddingBottom: 80 } : undefined}
+            contentContainerStyle={selected ? { paddingBottom: 80 } : undefined}
             ListEmptyComponent={expanding || listing.partial ? undefined : opening ? <DelayedSpinner /> : <Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
           </LibraryCellLayer.Provider>
             </>} />
-          {!moving && selected && <SelectionBar count={selected.length} countLabel={text.itemCount(selected.length)} actions={[
-            { symbol: 'folder', label: text.move, onPress: traceLibraryButton('buttonMove', () => { setFilter('all'); setMoving(selected); }) },
+          {selected && <SelectionBar count={selected.length} countLabel={text.itemCount(selected.length)} actions={[
+            { symbol: 'folder', label: text.move, onPress: traceLibraryButton('buttonMove', () => setMoving(selected)) },
             { symbol: 'doc.zipper', label: text.compress, testID: 'library.compress', onPress: traceLibraryButton('buttonCompress', () => requestZip()) },
             { symbol: 'trash', label: text.moveToTrash, destructive: true, onPress: traceLibraryButton('buttonTrash', () => requestTrash(selected)) },
           ]} />}
           </View>
           </GestureDetector>
-          {moving && <Button title={text.moveHere} testID="library.move-here"
-            disabled={loading || !indexed || listing.rootId !== moving[0]?.rootId || !buildMoveTargets(moving, path)}
-            onPress={traceLibraryButton('buttonMoveHere', () => runChange(moving))} />}
+          {!!moving?.length && <MoveSheet items={moving} text={text} onCancel={traceLibraryButton('buttonCancel', () => setMoving(null))}
+            read={async (target, saved) => (await readAndIndex(db, target, moving[0].rootId, { useCache: true, indexOnly: saved })).listing}
+            createFolder={async (target, name) => {
+              const result = await createIndexedFolder(db, moving[0].rootId, target, name)
+                .catch((error) => { reportException('index', 'createFolder', error); return 'blocked' as const; });
+              if (result !== 'committed') Alert.alert(text.createFolder, text.renameBlocked);
+              return result === 'committed';
+            }}
+            onMove={(target) => { traceLibraryButton('buttonMoveHere', () => { setMoving(null); runChange(moving, undefined, target); })(); }} />}
         </>
       ) : (
         <Text style={{ color: colors.text }}>

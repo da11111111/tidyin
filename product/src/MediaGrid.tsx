@@ -99,7 +99,7 @@ export function MediaCard({ rootId, address, item, columns, text, disabled, onPr
   const name = item.displayName || item.name;
   const { entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } =
     useLibraryContextMenu({
-      loading: !!disabled, moving: false, selected: false, listingStatus: 'complete', width, windowHeight: height, reduceMotion,
+      loading: !!disabled, selected: false, listingStatus: 'complete', width, windowHeight: height, reduceMotion,
       listViewportRef: menu.listViewportRef, listGeometryRevision: menu.listGeometryRevision, pendingPresses: menu.pendingPresses,
       previewIndex: index, setPreviewLayer: menu.setPreviewLayer, setContextMenuOpen: menu.setContextMenuOpen,
       actions, executeAction: onAction, dark, colors, cancelLabel: text.cancel,

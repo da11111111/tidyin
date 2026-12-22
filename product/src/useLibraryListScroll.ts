@@ -80,6 +80,7 @@ export function useLibraryListScroll<Item>() {
   const onListScrollBeginDrag = useCallback(() => {
     dragging.current = true;
     pendingPresses.cancelPending();
+    scroll.cancelRestore();
     const offset = scroll.lastOffset;
     traceLibraryEvent('listScrollBegin', { offset: offset ?? undefined, locked: scroll.lockedOffset !== null,
       active: true, dragging: true, revision: scroll.geometryRevision.current });
@@ -90,6 +91,7 @@ export function useLibraryListScroll<Item>() {
       dragging: true, active: false, revision: scroll.geometryRevision.current });
   }, [scroll]);
   const onListMomentumScrollBegin = useCallback(() => {
+    dragging.current = true;
     traceLibraryEvent('listScrollBegin', { offset: scroll.lastOffset ?? undefined, dragging: false,
       revision: scroll.geometryRevision.current, active: true, locked: scroll.lockedOffset !== null });
   }, [scroll]);
@@ -115,6 +117,8 @@ export function useLibraryListScroll<Item>() {
     if (!request) return;
     const frame = requestAnimationFrame(() => {
       if (!scroll.isPendingRestore(request)) return;
+      // Asked for while the list is already being moved.
+      if (dragging.current) { scroll.finishRestore(request); return; }
       listRef.current?.scrollToOffset({ offset: request.offset, animated: false });
       traceLibraryEvent('listRestore', { offset: request.offset, targetY: request.offset, active: false,
         locked: scroll.lockedOffset !== null, revision: scroll.geometryRevision.current });

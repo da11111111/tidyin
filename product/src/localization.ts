@@ -28,6 +28,7 @@ export function labelsFor(language: Language) {
   return {
     ...strings,
     gridColumns: (columns: number) => format('gridColumns', columns),
+    moveCount: (count: number) => format('moveCount', count),
     itemCount: (count: number) => pluralMessage(language, 'itemCount', count),
     trashDays: (days: number) => pluralMessage(language, 'trashDays', days),
     originalRemovalResult: (removed: number, total: number) =>

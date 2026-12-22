@@ -5,7 +5,6 @@ export const libraryStyles = StyleSheet.create({
   noticeHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   header: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
   brand: { fontSize: 30, fontWeight: '700', letterSpacing: -0.7 },
-  movingTitle: { flex: 1 },
   breadcrumb: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, minHeight: 48,
     borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
   breadcrumbText: { flex: 1, fontSize: 15, fontWeight: '600' },
