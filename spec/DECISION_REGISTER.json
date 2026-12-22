@@ -2,6 +2,27 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-LOCK-INLINE-SUBMIT",
+      "decision": "ロック画面は背景のないフォルダのマークを使い、解除ボタンとFace IDの文字ボタンをなくして入力欄の右端の1つにまとめる。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者が見本の案Bを選んだ。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "input内の右端に添付画像のようなものをおいてそれでエンターさせたい。",
+          "B"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-APP-ICON",
       "decision": "アプリのアイコンを、黒い余白の中に白いフォルダと「tidyin」を置く図柄に替える。右上以外の角はiOSアイコン風の丸みにする。",
       "decision_date": "2026-12-23",
