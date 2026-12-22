@@ -2,6 +2,67 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-PICKER-SWIPE-CANCEL",
+      "decision": "F05。選択画面を下スワイプで閉じた場合も取り消しとして返し、読込表示を残さない。",
+      "decision_date": "2026-12-22",
+      "grounds": "写真の選択画面を下スワイプで閉じると一覧が読込中のままになる不具合。開始の記録後に返事がないことを確認し、ユーザーが根本対応を選択。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["したスワイプ", "Aで直す", "ファイルも同様"]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "product/modules/tidyin-files/ios/FilePickers.swift",
+        "product/modules/tidyin-files/ios/TidyinFilesModule.swift"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_ipa_build_and_device_validation",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-ADD-PANEL",
+      "decision": "F09・U02。右上の追加メニューを、＋ボタンから生える3ボタンのパネルにし、文言を短くする。管理フォルダの選択は外す。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーが案Bを＋ボタンから上に出す形で指定し、提示したイメージ（管理フォルダ選択を外す説明を含む）の作成を指示。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["案bかつ＋ボタンから映えるように上にだしたい。", "この形で作って", "文言もっとシンプルでいい"]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md",
+        "product/src/AddMenuPanel.tsx",
+        "product/app/index.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_device_validation",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-SELECTION-CAPSULE",
+      "decision": "F09・U07。選択中の操作バーを、浮いたカプセル型のアイコンバー（案B）にする。",
+      "decision_date": "2026-12-22",
+      "grounds": "従来の文字ボタンの帯が安っぽいというユーザーの指摘に対し2案を提示し、ユーザーが案Bを選択。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["Bで。", "okでした"]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md",
+        "product/src/SelectionBar.tsx",
+        "product/app/index.tsx"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-22-THUMBNAIL-IDENTITY-MEMORY",
       "decision": "F10。サムネイルを取得できた番号を専用DBに覚え、番号ずれによる読み直しを避ける。",
       "decision_date": "2026-12-22",
