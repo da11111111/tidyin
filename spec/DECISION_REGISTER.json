@@ -2,6 +2,27 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-SMB-MEDIA-READ",
+      "decision": "F03・F10。番号(inode)が変わった写真・動画も、サムネイル取得と表示ができるようにする。写真の左右送りの前後の項目は番号を照合しない。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーの不具合報告（写真を押すと開けない）への対応。原因が番号ずれであることはログのエラーからの推定。前後の項目を照合しないのは、開くまでの遅延を避ける実装上の設計判断で、読み取り専用の表示に限る。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["写真等を押すと「ファイルを開けません。形式や～」とでる"]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "product/src/fileIdentity.ts",
+        "product/src/rootFiles.ts",
+        "product/src/openLibraryMedia.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-22-SCAN-DONE-BADGE",
       "decision": "F09。裏のフォルダ調査が完了したら、ロゴ横の表示を緑の丸と「完了 !」（半角の感嘆符）に変え、2秒後に消す。",
       "decision_date": "2026-12-22",
