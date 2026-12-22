@@ -2,6 +2,89 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-22-THUMBNAIL-IDENTITY-MEMORY",
+      "decision": "F10。サムネイルを取得できた番号を専用DBに覚え、番号ずれによる読み直しを避ける。",
+      "decision_date": "2026-12-22",
+      "grounds": "計測で要求の約9割が保存番号で失敗し、読み直しに約0.3秒（保存番号で出た場合は約0.01秒）。ユーザーが実施を指示。別DBとするのは本体DBの移行を避ける設計判断。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["入れて"]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/TEST_SPEC.md",
+        "product/src/thumbnailIdentities.ts",
+        "product/src/fileIdentity.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-COVER-READ-AHEAD",
+      "decision": "F09・F10。一覧の直下フォルダの表紙を先読みし、サムネイル表示の内訳を計測する（案CとA）。",
+      "decision_date": "2026-12-22",
+      "grounds": "スクロール中に表紙が順次表示され、中央値約0.45秒・遅い側約2秒を計測。ユーザーがCとAの実施を指示。写真・動画一覧の先読みは含めない。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["C+Aが妥当？", "入れて"]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/TEST_SPEC.md",
+        "product/src/LibraryPreview.tsx",
+        "product/src/rootFiles.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-NO-AUTO-ROOT-REFRESH",
+      "decision": "F09・F16。管理フォルダを選び直した直後の、ルート一覧の自動読み直しをやめる。外部の変更は下に引く操作で反映する。",
+      "decision_date": "2026-12-22",
+      "grounds": "読み直しの約15秒間、作成済みサムネイルの表示が待たされた。ユーザーが案Aを選択。根本対応（読み込み中のロック解消、IPA再ビルド）は行っていない。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["Aで直す"]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/TEST_SPEC.md",
+        "product/src/useLibraryNavigation.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
+      "id": "DEC-2026-12-22-FOLDER-COVER-PHOTO",
+      "decision": "F12。自動表紙はフォルダ内の名前順で先頭の写真とし、最適化中に作る。写真がないフォルダに表紙は要らない。cover/folder名の優先と動画の代用はやめる。",
+      "decision_date": "2026-12-22",
+      "grounds": "ユーザーの仕様指示。直下に写真がなく子孫にある場合に子孫の写真を使うのは、既存の扱いを維持する設計判断。",
+      "source": {
+        "system": "Claude Code session",
+        "excerpts": ["最適化中、ファイル内に写真が存在する場合それを採用。ない場合サムネはいらない。", "写真がある場合、ファイル内の先頭の写真でいいよ。"]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/PHASE19_PERFORMANCE.md",
+        "product/src/albumCover.ts",
+        "product/src/optimizeSelectedDirectory.ts"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "user_reported_device_ok",
+      "git_status": "committed_in_work_branch",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-22"
+    },
+    {
       "id": "DEC-2026-12-22-SMB-MEDIA-READ",
       "decision": "F03・F10。番号(inode)が変わった写真・動画も、サムネイル取得と表示ができるようにする。写真の左右送りの前後の項目は番号を照合しない。",
       "decision_date": "2026-12-22",
