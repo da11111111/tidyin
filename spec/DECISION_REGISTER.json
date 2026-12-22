@@ -2,6 +2,26 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-AD-TEST-RESET",
+      "decision": "テスト広告が有効な開発版にだけ、1日1回の表示記録を解除する設定項目を出す。",
+      "decision_date": "2026-12-23",
+      "grounds": "同じ日に何度も広告を確認できるようにする。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "何回でも試せるようにリセットボタンほしいな"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-AD-TEST-BUILD",
       "decision": "広告の確認はフェーズ25に分け、開発用IPAではGoogleのテスト広告だけを有効にする。本番の広告は有効にしない。",
       "decision_date": "2026-12-23",
