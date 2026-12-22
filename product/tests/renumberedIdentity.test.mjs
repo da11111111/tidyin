@@ -69,3 +69,25 @@ test('reading uses the present number but still rejects a replaced file', async 
   assert.equal(await readWithCurrentIdentity(saved, async () => 'cached', async () => { observed++; return { state: 'absent' }; }), 'cached');
   assert.equal(observed, 0);
 });
+
+test('the number that worked is remembered and tried first next time', async () => {
+  const saved = '1:10:99:500:0:600:0';
+  const worked = '1:344:99:500:0:600:0';
+  let stored = null;
+  const memory = { get: async () => stored, set: async (value) => { stored = value; } };
+  const asked = [];
+  const read = async (identity) => { asked.push(identity); return identity === worked ? 'image' : null; };
+  let observed = 0;
+  const observe = async () => { observed++; return { state: 'present', fingerprint: worked }; };
+  assert.equal(await readWithCurrentIdentity(saved, read, observe, memory), 'image');
+  assert.equal(await readWithCurrentIdentity(saved, read, observe, memory), 'image');
+  assert.deepEqual(asked, [saved, worked, worked]);
+  assert.equal(observed, 1);
+  // A broken memory, or a value for a different file, falls back to the saved one.
+  const broken = { get: async () => { throw new Error('closed'); }, set: async () => { throw new Error('closed'); } };
+  assert.equal(await readWithCurrentIdentity(saved, read, observe, broken), 'image');
+  stored = '2:1:1:1:0:1:0';
+  asked.length = 0;
+  await readWithCurrentIdentity(saved, read, observe, memory);
+  assert.equal(asked[0], saved);
+});

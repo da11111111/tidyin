@@ -1,5 +1,6 @@
 import { directoryBackgroundRefresh } from '../src/directoryBackgroundRefresh';
 import { useLibraryResults } from '../src/useLibraryResults';
+import { usePreviewPrefetch } from '../src/LibraryPreview';
 import { useLibraryFileActions } from '../src/useLibraryFileActions';
 import { performanceNow, reportException, reportPerformance } from '../src/diagnostics.ts';
 import { beginLibraryInterval, traceLibraryButton, traceLibraryEvent } from '../src/libraryInteractionTrace';
@@ -126,6 +127,7 @@ export default function Library() {
     expand, currentTree, expanding, files, searchRoot } = useLibraryResults({
       db, path, listing, indexed, moving, selected, inFlight, text, setNotice,
     });
+  usePreviewPrefetch(listing.status === 'complete' ? listing.rootId : '', path, files, focused && !loading);
   const currentColumns = moving ? 1 : columns;
   const partialListing = listing.status === 'complete' && listing.partial;
   useEffect(() => {

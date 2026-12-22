@@ -5,6 +5,8 @@ import { createRootProbe, type ProbeCheck, type ProbeRow } from './rootProbe.ts'
 import type { ScannedEntry } from './scanPlan';
 import type { FileObservation } from './moveRecovery';
 import { readWithCurrentIdentity } from './fileIdentity.ts';
+import { traceLibraryEvent } from './libraryInteractionTrace';
+import { forgetThumbnailIdentities, thumbnailIdentityMemory } from './thumbnailIdentities';
 import { clearPreviewCache } from './previewCache';
 import { clearPartialDirectories } from './partialDirectoryCache';
 import type { StageFailure } from './operationFailures';
@@ -107,6 +109,7 @@ export async function configureThumbnailQuality(quality: string) {
 }
 export async function clearThumbnailCache() {
   const result = await (rootFiles?.clearThumbnailCache() ?? Promise.resolve(false));
+  await forgetThumbnailIdentities().catch(() => {});
   clearPreviewCache();
   return result;
 }
@@ -192,9 +195,18 @@ export function descendantAccessibilityLabel(language: string) {
 
 export function getThumbnail(rootId: string, path: string, identity: string, video: boolean, timeMs = 0,
   modifiedAt?: number | null, sizeBytes?: number | null) {
+  // Steps 9 to 11 measure the first request, the retry and the identity check.
+  const timed = async <T>(step: number, work: () => Promise<T>) => {
+    const started = performanceNow();
+    const result = await work();
+    traceLibraryEvent('optimizationStep', { value: step, duration: performanceNow() - started, ready: result !== null });
+    return result;
+  };
+  let requests = 0;
   return readWithCurrentIdentity(identity,
-    (current) => readThumbnail(rootId, path, current, video, timeMs, modifiedAt, sizeBytes),
-    () => observeFile(rootId, path));
+    (current) => timed(requests++ ? 10 : 9, () => readThumbnail(rootId, path, current, video, timeMs, modifiedAt, sizeBytes)),
+    () => timed(11, () => observeFile(rootId, path)),
+    thumbnailIdentityMemory(JSON.stringify([rootId, path, identity, video, timeMs, modifiedAt ?? null, sizeBytes ?? null])));
 }
 
 function readThumbnail(rootId: string, path: string, identity: string, video: boolean, timeMs: number,

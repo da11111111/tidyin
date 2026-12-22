@@ -8,9 +8,23 @@ type CoverEntry = {
 };
 
 function chooseDirectCover<T extends { name: string; kind: string }>(entries: readonly T[]): T | undefined {
-  return entries.find(({ kind, name }) => kind === 'photo' && /^(cover|folder)(\.[^.]+)?$/i.test(name))
-    ?? entries.find(({ kind }) => kind === 'photo')
-    ?? entries.find(({ kind }) => kind === 'video');
+  return entries.find(({ kind }) => kind === 'photo');
+}
+
+const byName = <T extends { name: string }>(entries: readonly T[]) =>
+  [...entries].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+/** Generate the thumbnail that this folder's own photos would provide. A cover
+ * borrowed from a subfolder is that subfolder's own cover, so doing this for
+ * every folder prepares all automatic covers. */
+export async function prepareFolderCover(
+  rootId: string, folder: readonly string[], entries: readonly ScannedEntry[],
+  load: (rootId: string, path: string, identity: string, video: boolean, timeMs: number,
+    modifiedAt?: number | null, sizeBytes?: number | null) => Promise<unknown>,
+) {
+  const item = chooseDirectCover(byName(entries));
+  if (!item?.stableIdentity) return;
+  await load(rootId, [...folder, item.name].join('/'), item.stableIdentity, false, 0, item.modifiedAt, item.sizeBytes);
 }
 
 export function chooseAutomaticCover(
@@ -43,7 +57,7 @@ export async function readAlbum(
     const parent = folders[index];
     const listing = await read(parent);
     if (signal.aborted || listing.status !== 'complete' || listing.rootId !== rootId) continue;
-    const entries = [...listing.entries].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const entries = byName(listing.entries);
     if (index === 0) {
       if (!listing.partial) {
         let photos = 0;

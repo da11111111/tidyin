@@ -46,6 +46,10 @@ export function partialAccessFor(result: { listing: DirectoryListing; partialOpe
 }
 
 // Coordinates directory requests, cached visits, restoration and focus lifetime.
+// Off: rereading a large SMB root holds the native folder lock for many seconds,
+// and saved thumbnails cannot be shown until it ends. Pull to refresh instead.
+const refreshRootAfterSelection: boolean = false;
+
 export function useLibraryNavigation({
   db, router, params, focused, text, inFlightRef, setNotice, beginDisplayMeasurement,
   clearScrollPositions, queueScrollPosition, isScrollLocked, resetImports, startSelection, clearResults,
@@ -180,7 +184,7 @@ export function useLibraryNavigation({
       if (next.listing.status === 'complete') {
         const key = JSON.stringify([next.listing.rootId, segments]);
         if (next.indexed && !next.listing.partial && !next.recoveryPending) {
-          if (shouldRefreshSelectedRoot(next.cached, segments, selecting, params.rootChanged)
+          if (refreshRootAfterSelection && shouldRefreshSelectedRoot(next.cached, segments, selecting, params.rootChanged)
               && !refreshedDirectories.current.has(key)) background = { root: next.listing.rootId, key };
         }
         rememberVisit(segments, next);

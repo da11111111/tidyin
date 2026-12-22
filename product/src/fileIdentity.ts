@@ -24,13 +24,23 @@ export async function currentIdentity(saved: string, observe: () => Promise<Obse
     ? seen.fingerprint : saved;
 }
 
-/** Try the saved identity first, which can be answered from a cache without
- * touching the file, and ask for the present one only when that fails. */
+type IdentityMemory = { get: () => Promise<string | null>; set: (identity: string) => Promise<void> };
+
+/** Try the identity that worked before (else the saved one), which can be
+ * answered from a cache without touching the file, and ask for the present one
+ * only when that fails. A memory failure never fails the read. */
 export async function readWithCurrentIdentity<T>(
   saved: string, read: (identity: string) => Promise<T | null>, observe: () => Promise<Observed>,
+  memory?: IdentityMemory,
 ): Promise<T | null> {
-  const first = await read(saved);
+  const remembered = await memory?.get().catch(() => null);
+  // Never accept a remembered value that is more than a renumbering away.
+  const tried = remembered && sameEntryIdentity(saved, remembered) ? remembered : saved;
+  const first = await read(tried);
   if (first !== null) return first;
   const current = await currentIdentity(saved, observe);
-  return current === saved ? null : read(current);
+  if (current === tried) return null;
+  const result = await read(current);
+  if (result !== null) await memory?.set(current).catch(() => {});
+  return result;
 }

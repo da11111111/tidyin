@@ -6,7 +6,8 @@ import { readPublicDirectory } from './archiveDisposal';
 import { readAndIndex } from './libraryRefresh';
 import { optimizeSelection } from './optimizeDirectories';
 import { hasCompleteDirectorySnapshots, readDirectorySnapshot } from './directorySnapshot';
-import { activeRootId, observeFile, validateDirectory } from './rootFiles';
+import { activeRootId, getThumbnail, observeFile, validateDirectory } from './rootFiles';
+import { prepareFolderCover } from './albumCover';
 import { findReusableDirectory } from './selectedDirectoryReuse';
 import { createSelectedDirectoryDiscovery } from './selectedDirectoryDiscovery';
 import { captureDirectoryIndexRevision } from './directoryIndexRevision';
@@ -39,6 +40,17 @@ export function reuseSelectedDirectory(db: SQLiteDatabase, previousRoot: string 
   });
 }
 
+/** A missing cover never makes the folder traversal fail. */
+async function prepareCover(db: SQLiteDatabase, rootId: string, path: readonly string[]) {
+  try {
+    // Use the saved listing, so the screen later asks for the very same thumbnail.
+    const saved = await readDirectorySnapshot(db, rootId, path);
+    if (saved?.listing.status === 'complete') await prepareFolderCover(rootId, path, saved.listing.entries, getThumbnail);
+  } catch (error) {
+    reportException('folderOptimization', 'prepareCover', error);
+  }
+}
+
 /** Index the selected root and every reachable descendant through one workflow. */
 /** Resolves when the top level is usable; descendants continue in folderScan. */
 export function optimizeSelectedDirectory(db: SQLiteDatabase, rootId: string, options: {
@@ -63,14 +75,17 @@ export function optimizeSelectedDirectory(db: SQLiteDatabase, rootId: string, op
       active,
       discover: discovery.discover,
       validate: discovery.validate,
-      index: (plan) => {
+      index: async (plan) => {
         if (!plan.cached && plan.revision === undefined) throw new Error('Folder revision is unavailable');
         // Descendants run beside user operations, so they never start recovery work.
         const background = plan.path.length > 0;
-        return traceOptimizationStep(7, () => readAndIndex(db, plan.path, rootId, plan.cached
+        const indexed = await traceOptimizationStep(7, () => readAndIndex(db, plan.path, rootId, plan.cached
           ? { useCache: true, indexOnly: true, background, signal, expectedDirectoryIdentity: plan.identity ?? undefined }
           : { scannedListing: plan.listing, signal, planned: true, background,
             expectedDirectoryIdentity: plan.identity ?? undefined, expectedIndexRevision: plan.revision }));
+        // One at a time, so a thumbnail for the screen waits for one image at most.
+        if (background && indexed.indexed && !signal.aborted) await prepareCover(db, rootId, plan.path);
+        return indexed;
       },
     }, signal, ready, progress);
   }), options.signal);
