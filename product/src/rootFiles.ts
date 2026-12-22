@@ -4,6 +4,7 @@ import { createRootProbe, type ProbeCheck, type ProbeRow } from './rootProbe.ts'
 
 import type { ScannedEntry } from './scanPlan';
 import type { FileObservation } from './moveRecovery';
+import { readWithCurrentIdentity } from './fileIdentity.ts';
 import { clearPreviewCache } from './previewCache';
 import { clearPartialDirectories } from './partialDirectoryCache';
 import type { StageFailure } from './operationFailures';
@@ -190,6 +191,13 @@ export function descendantAccessibilityLabel(language: string) {
 }
 
 export function getThumbnail(rootId: string, path: string, identity: string, video: boolean, timeMs = 0,
+  modifiedAt?: number | null, sizeBytes?: number | null) {
+  return readWithCurrentIdentity(identity,
+    (current) => readThumbnail(rootId, path, current, video, timeMs, modifiedAt, sizeBytes),
+    () => observeFile(rootId, path));
+}
+
+function readThumbnail(rootId: string, path: string, identity: string, video: boolean, timeMs: number,
   modifiedAt?: number | null, sizeBytes?: number | null) {
   if (rootFiles?.thumbnailWithRevision && modifiedAt != null && sizeBytes != null) {
     return rootFiles.thumbnailWithRevision(rootId, path, identity, video, timeMs, { modifiedAt, sizeBytes });

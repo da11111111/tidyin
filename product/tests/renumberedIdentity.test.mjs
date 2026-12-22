@@ -5,7 +5,7 @@ import { migrate } from '../src/database.ts';
 import { recordDirectoryListing } from '../src/directoryRegistration.ts';
 import { captureDirectoryIndexRevision } from '../src/directoryIndexRevision.ts';
 import { registerCoverOwner } from '../src/coverOwnerIndex.ts';
-import { sameEntryIdentity } from '../src/fileIdentity.ts';
+import { currentIdentity, readWithCurrentIdentity, sameEntryIdentity } from '../src/fileIdentity.ts';
 
 test('only the file number may differ', () => {
   assert.equal(sameEntryIdentity('folder:1:10:500:0', 'folder:1:344:500:0'), true);
@@ -51,4 +51,21 @@ test('a renumbered listing keeps rows, saved identities and child snapshots', as
   const owner = await registerCoverOwner(query, 'root', [{ name: 'a', path: 'a', identity: 'folder:1:900:500:0' }]);
   assert.equal(owner.id, before.id);
   assert.deepEqual(owner.replaced, []);
+});
+
+test('reading uses the present number but still rejects a replaced file', async () => {
+  const saved = '1:10:99:500:0:600:0';
+  const renumbered = '1:344:99:500:0:600:0';
+  const present = (fingerprint) => async () => ({ state: 'present', fingerprint });
+  assert.equal(await currentIdentity(saved, present(renumbered)), renumbered);
+  assert.equal(await currentIdentity(saved, present('1:344:98:500:0:600:0')), saved);
+  assert.equal(await currentIdentity(saved, async () => { throw new Error('offline'); }), saved);
+
+  const asked = [];
+  const read = async (identity) => { asked.push(identity); return identity === renumbered ? 'image' : null; };
+  assert.equal(await readWithCurrentIdentity(saved, read, present(renumbered)), 'image');
+  assert.deepEqual(asked, [saved, renumbered]);
+  let observed = 0;
+  assert.equal(await readWithCurrentIdentity(saved, async () => 'cached', async () => { observed++; return { state: 'absent' }; }), 'cached');
+  assert.equal(observed, 0);
 });

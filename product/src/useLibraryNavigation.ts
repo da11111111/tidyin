@@ -10,6 +10,7 @@ import { createDirectoryRequestLifetime } from './directoryRequestLifetime';
 import { createDirectoryVisitCache, matchesDirectoryVisit } from './directoryVisitCache';
 import { createDirectoryDisplayRestoration } from './directoryDisplayRestoration';
 import { reportException } from './diagnostics';
+import { sameEntryIdentity } from './fileIdentity.ts';
 import { activeRootId, observeFile, selectRoot, watchDirectoryProgress, type DirectoryListing } from './rootFiles';
 import { directorySwipeTarget, recordDirectoryVisit, sameDirectory, type DirectoryHistory } from './directoryNavigation';
 import { openLibraryMedia, type LibraryMediaSession } from './openLibraryMedia';
@@ -289,7 +290,7 @@ export function useLibraryNavigation({
       const { rootId, path: mediaPath, identity } = session.source;
       if (!identity || await activeRootId() !== rootId) return false;
       const file = await observeFile(rootId, mediaPath);
-      if (file.state !== 'present' || file.fingerprint !== identity) return false;
+      if (file.state !== 'present' || !sameEntryIdentity(file.fingerprint ?? null, identity)) return false;
       return openLibraryMedia(db, { ...session.source, onViewed: (current) => {
         lastMedia.current = { ...session, source: { ...session.source, ...current } };
       } }, session.entries);

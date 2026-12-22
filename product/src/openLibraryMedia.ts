@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { persistAlbumCover } from './albumCoverSave';
+import { currentIdentity } from './fileIdentity.ts';
 import { reportDiagnostic } from './diagnostics';
 import { favoriteIndexedEntry, saveVerifiedAlbumCover, savePlayback } from './mediaIndex';
 import { limitHistory, readPlaybackSettings } from './playbackSettings';
@@ -43,8 +44,10 @@ export async function openLibraryMedia(
       previous: String(index > 0),
       next: String(index < playlist.length - 1),
       ...(current.kind === 'photo' ? {
+        // Saved numbers of the neighbours may be stale on SMB, and checking each
+        // one would delay opening. Swiping only reads, inside the managed root.
         photoItems: JSON.stringify(photoPlaylistIndices.map((candidate) => ({
-          path: playlist[candidate].path, identity: playlist[candidate].identity,
+          path: playlist[candidate].path, identity: null,
         }))),
         photoIndex: String(photoPlaylistIndices.indexOf(index)),
       } : {}),
@@ -71,8 +74,9 @@ export async function openLibraryMedia(
         }
         const frame = kind === 'video'
           ? Math.round(Math.min(result.positionMs ?? 0, Math.max(0, (result.durationMs ?? Infinity) - 1))) : null;
+        const readable = await currentIdentity(identity, () => observeFile(source.rootId, path));
         const saved = await persistAlbumCover(
-          () => getCoverImage(source.rootId, path, identity, kind === 'video', frame ?? 0),
+          () => getCoverImage(source.rootId, path, readable, kind === 'video', frame ?? 0),
           (jpeg) => saveVerifiedAlbumCover(db, source.rootId, path, identity, kind, jpeg, frame, observeFile, source.rootLabel),
         );
         if (saved !== 'saved') return false;
@@ -101,7 +105,8 @@ async function openOne(
     rootId, path, identity,
   ) : null;
   const resume = settings.resumePlayback && item && !item.completed ? item.position_ms ?? 0 : 0;
-  const result = await openScopedMedia(rootId, path, identity, video, resume, options);
+  const readable = identity ? await currentIdentity(identity, () => observeFile(rootId, path)) : identity;
+  const result = await openScopedMedia(rootId, path, readable, video, resume, options);
   const position = result.status === 'closed' ? result.positionMs : undefined;
   if (result.status === 'closed' && item && typeof position === 'number') {
     await db.withExclusiveTransactionAsync(async (tx) => {
