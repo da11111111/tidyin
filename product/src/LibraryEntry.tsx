@@ -7,7 +7,7 @@ import { Animated, Pressable, Text, View, type HostInstance } from 'react-native
 import { useLibraryContextMenu } from './useLibraryContextMenu';
 import { useAttentionPulse } from './useAttentionPulse';
 import { createLibraryEntryActions, type LibraryEntryActionsContext, type LibraryEntryItem } from './libraryEntryActions';
-import { LibraryPreviewView, useLibraryPreview } from './LibraryPreview';
+import { LibraryPreviewView, previewContents, useLibraryPreview } from './LibraryPreview';
 import { contextLongPressDelay } from './contextMenuLayout';
 import type { useLabels } from './labels';
 import { libraryStyles as styles } from './libraryStyles';
@@ -81,18 +81,18 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     selectionTap.current = null;
   }, [marked, selected, previewIndex]);
 
-  const preview = previewEnabled ? (
-    <LibraryPreviewView item={item} data={displayedPreview}
-      onDisplayed={previewVisible ? thumbnailDisplayed : undefined} displayVersion={measurementVersion}
-      ratio={aspectRatios[currentColumns]} photoLabel={text.photo} videoLabel={text.video}
-      selected={!!selected && !!marked} traceIndex={previewIndex} />
-  ) : null;
-  const { entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } = useLibraryContextMenu({
+  const { expanded, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } = useLibraryContextMenu({
     loading, selected: !!selected, listingStatus: listing.status,
     width, windowHeight, reduceMotion, listViewportRef, listGeometryRevision, previewIndex,
     setPreviewLayer, setContextMenuOpen, pendingPresses, actions, executeAction, dark, colors, cancelLabel: text.cancel,
   });
-
+  const preview = previewEnabled ? (
+    <LibraryPreviewView item={item} data={displayedPreview}
+      onDisplayed={previewVisible ? thumbnailDisplayed : undefined} displayVersion={measurementVersion}
+      ratio={aspectRatios[currentColumns]} photoLabel={text.photo} videoLabel={text.video}
+      selected={!!selected && !!marked} traceIndex={previewIndex}
+      contents={expanded && listing.status === 'complete' ? previewContents(listing.rootId, address, item) : undefined} />
+  ) : null;
   const animatedPreview = preview && (
     <View ref={entryRef} collapsable={false} style={[
       currentColumns !== 1 && { width: '100%' }, previewActive && styles.previewLayer,

@@ -205,10 +205,12 @@ export default function Screen() {
       {failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
       {languageFailed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
       {storage.failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.storageError}</Text>}
-      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.removeAds}</Text>
-      <Text style={{ color: colors.text }}>{language === 'ja'
-        ? '1日1回広告が表示されます　ごめんねorz'
-        : 'An ad is shown once a day. Sorry orz'}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+        <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.ads}</Text>
+        <Text style={{ color: colors.text, fontSize: 12, opacity: 0.7, flexShrink: 1, textAlign: 'right' }}>{language === 'ja'
+          ? '1日1回広告が表示されます　ごめんねorz'
+          : 'An ad is shown once a day. Sorry orz'}</Text>
+      </View>
       <SettingsGroup>
         {monetization.state.paid ? <Text style={{ padding: 14, color: colors.text }}>{text.adsRemoved}</Text> :
           <SettingsRow symbol="shield" title={text.removeAds} detail={monetization.state.price || undefined}

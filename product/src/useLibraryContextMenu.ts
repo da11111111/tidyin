@@ -63,6 +63,8 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
   const [previewValues] = useState(createContextPreviewAnimation);
   const entryRef = useRef<ElementRef<typeof View>>(null);
   const menuLocked = useRef(false);
+  // While the menu is open the lifted thumbnail shows what the item holds.
+  const [expanded, setExpanded] = useState(false);
   const releasePendingPress = useCallback(() => {
     unregisterPendingPress.current?.();
     unregisterPendingPress.current = null;
@@ -70,6 +72,7 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
   const setOwnMenuLock = useCallback((open: boolean) => {
     if (menuLocked.current === open) return;
     menuLocked.current = open;
+    setExpanded(open);
     traceLibraryEvent('listLock', { locked: open, active: open });
     setContextMenuOpen(menuOwner, open);
   }, [menuOwner, setContextMenuOpen]);
@@ -366,5 +369,5 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     traceLibraryEvent('itemPress', { index: previewIndex, token: activePressToken.current ?? undefined });
     action();
   };
-  return { entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu };
+  return { expanded, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu };
 }

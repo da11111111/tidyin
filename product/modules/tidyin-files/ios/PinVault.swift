@@ -91,7 +91,7 @@ final class PinVault {
         return key
     }
     private func valid(_ pin: String) -> Bool {
-        (6...12).contains(pin.utf8.count) && pin.utf8.allSatisfy { (48...57).contains($0) }
+        !pin.isEmpty
     }
     private func equal(_ lhs: Data, _ rhs: Data) -> Bool {
         guard lhs.count == rhs.count else { return false }

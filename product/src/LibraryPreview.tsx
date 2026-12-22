@@ -1,12 +1,13 @@
 import { reportException } from './diagnostics.ts';
 import { libraryTraceKind, traceLibraryEvent } from './libraryInteractionTrace';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { Image, StyleSheet, View } from 'react-native';
 
 import { readAlbum } from './albumCover';
+import { ContextContents } from './ContextContents';
 import { readPreviewDirectory } from './previewDirectory';
 import { forgetPreview, getPreviewCache, lastPreview, peekPreviewCache, previewCacheGeneration, putPreviewCache, subscribePreviewCache, type PreviewData } from './previewCache';
 import { readAlbumCover } from './mediaIndex';
@@ -130,11 +131,13 @@ type PreviewViewProps = {
   onDisplayed?: () => void;
   displayVersion?: number;
   traceIndex?: number;
+  /** Drawn over the picture while the item menu is open. */
+  contents?: ReactNode;
 };
 
 const displayedPictures = new Set<string>();
 
-export function LibraryPreviewView({ item, data: { uri }, ratio, selected = false, onDisplayed, displayVersion, traceIndex }: PreviewViewProps) {
+export function LibraryPreviewView({ item, data: { uri }, ratio, selected = false, onDisplayed, displayVersion, traceIndex, contents }: PreviewViewProps) {
   const { colors } = useTheme();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
@@ -158,6 +161,7 @@ export function LibraryPreviewView({ item, data: { uri }, ratio, selected = fals
       {item.kind === 'folder' && showImage && <View pointerEvents="none" style={[styles.folderBadge, { backgroundColor: colors.card }]}>
         <SymbolView name="folder.fill" size={14} tintColor={colors.text} />
       </View>}
+      {contents}
       {selected && <View pointerEvents="none" style={[styles.selectionBorder, { borderColor: colors.primary }]} />}
     </View>
   );
@@ -166,6 +170,12 @@ export function LibraryPreviewView({ item, data: { uri }, ratio, selected = fals
 export function LibraryPreview({ rootId, address, item, revision, enabled, ...view }: PreviewSource & Omit<PreviewViewProps, 'item' | 'data'>) {
   const data = useLibraryPreview({ rootId, address, item, revision, enabled });
   return <LibraryPreviewView item={item} data={data} {...view} />;
+}
+
+/** The contents of one item, with thumbnails for the entries of a folder. */
+export function previewContents(rootId: string, address: string, item: ScannedEntry) {
+  return <ContextContents rootId={rootId} address={address} item={item} tile={(path, entry) =>
+    <LibraryPreview rootId={rootId} address={path} item={entry} ratio={16 / 9} photoLabel="" videoLabel="" />} />;
 }
 
 const styles = StyleSheet.create({

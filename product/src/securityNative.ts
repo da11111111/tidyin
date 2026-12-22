@@ -2,6 +2,7 @@ import { requireOptionalNativeModule } from 'expo';
 
 export type SecurityState = { enabled: boolean; locked: boolean; biometric: boolean; biometricAvailable: boolean; recoveryRequired: boolean; idleSeconds: number };
 export type SecurityResult = 'ok' | 'invalid' | 'cooldown' | 'unavailable' | 'cancelled';
+export type SecurityNative = NativeSecurity;
 type NativeSecurity = {
   startSecurity: () => Promise<SecurityState>;
   securityScreenReady: () => Promise<boolean>;

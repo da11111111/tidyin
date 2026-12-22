@@ -65,6 +65,18 @@ public final class TidyinFilesModule: Module {
 
     public func definition() -> ModuleDefinition {
         Name("TidyinFiles")
+
+        OnCreate {
+            LivePreviewView.leaseFor = { [weak self] scope, path, identity in
+                self?.mediaLease(scope: scope, path: path, identity: identity, operation: "livePreview")
+            }
+        }
+
+        Function("livePreviewSupported") { true }
+
+        View(LivePreviewView.self) {
+            Prop("source") { (view: LivePreviewView, source: [String: String]) in view.show(source) }
+        }
         Events("onMonetizationChange")
         AsyncFunction("startMonetization") { (promise: Promise) in
             Task { @MainActor in
