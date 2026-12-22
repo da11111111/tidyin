@@ -22,6 +22,7 @@ import { LibraryCell, LibraryCellLayer } from '../src/LibraryCell';
 import { useHighlightedEntry } from '../src/useHighlightedEntry';
 import { useReduceMotion } from '../src/useReduceMotion';
 import { FolderStack } from '../src/FolderStack';
+import { DelayedSpinner } from '../src/DelayedSpinner';
 import { LibrarySortPopover } from '../src/LibrarySortPopover';
 import { gridColumns, LibraryGridPopover, type GridColumns } from '../src/LibraryGridPopover';
 import type { PopoverAnchor } from '../src/AnchoredPopover';
@@ -98,7 +99,7 @@ export default function Library() {
   const {
     path, listing, loading, indexed, partialAccess, recoveryPending,
     optimization, optimizationCancellable, selectionFailed, load, cancelOptimization, retryDirectory,
-    setListing, setIndexed, setPartialAccess, setRecoveryPending, setLoading, rememberMedia, handleDirectorySwipe, goBack, canReturn, returnsElsewhere, resetNavigationHistory,
+    setListing, setIndexed, setPartialAccess, setRecoveryPending, setLoading, rememberMedia, handleDirectorySwipe, goBack, opening, canReturn, returnsElsewhere, resetNavigationHistory,
   } = useLibraryNavigation({
     db, router, params, focused, text, inFlightRef: inFlight, setNotice, beginDisplayMeasurement,
     clearScrollPositions, queueScrollPosition, isScrollLocked,
@@ -391,7 +392,7 @@ export default function Library() {
             keyboardShouldPersistTaps="handled"
             // Keep the last row reachable above the floating selection bar.
             contentContainerStyle={!moving && selected ? { paddingBottom: 80 } : undefined}
-            ListEmptyComponent={expanding || listing.partial ? undefined : <Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
+            ListEmptyComponent={expanding || listing.partial ? undefined : opening ? <DelayedSpinner /> : <Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
           </LibraryCellLayer.Provider>
             </>} />
           {!moving && selected && <SelectionBar count={selected.length} countLabel={text.itemCount(selected.length)} actions={[

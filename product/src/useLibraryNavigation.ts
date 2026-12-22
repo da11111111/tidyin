@@ -103,6 +103,10 @@ export function useLibraryNavigation({
     setOptimization(null);
     forgetReturn();
   }, [forgetReturn, inFlightRef, requests]));
+  // A folder entered before its contents arrived: the screen is already there, still empty.
+  const [opening, setOpening] = useState(false);
+  const openingRef = useRef(false);
+  const settleOpening = useCallback(() => { openingRef.current = false; setOpening(false); }, []);
   // Only where to reopen next time. Another write may be holding the database, so it is
   // queued and tried again, and losing it is not worth a message.
   const saving = useRef(Promise.resolve());
@@ -219,6 +223,25 @@ export function useLibraryNavigation({
       }
     }) : undefined;
     let selectionCommitted = false;
+    // Entering a folder for the first time: move to it now and fill it while the screen slides in.
+    const entering = !selecting && !force && onScreen.status === 'complete'
+      && segments.length === previousPath.length + 1 && previousPath.every((part, index) => part === segments[index]);
+    if (entering) {
+      const leftKey = JSON.stringify(previousPath);
+      const left = shownResults.current.get(leftKey);
+      if (left) shownResults.current.set(leftKey, { ...left, listing: onScreen });
+      openingRef.current = true;
+      setOpening(true);
+      focusPath.current = segments;
+      setPath(segments);
+      callbacks.current.clearResults();
+      setListing({ status: 'complete', rootId: onScreen.rootId, label: onScreen.label,
+        directoryLabel: segments[segments.length - 1], entries: [] });
+      setIndexed(false);
+      setPartialAccess(null);
+      setCachedListing(false);
+      setRecoveryPending(false);
+    }
     try {
       const previousRoot = selecting ? await activeRootId() : null;
       if (selecting && !await selectRoot()) { cancelFolderSelectionMeasurement(); return; }
@@ -253,7 +276,7 @@ export function useLibraryNavigation({
         }
       }
       if (!isCurrent()) return;
-      if (!cachedVisit) setLoading(true);
+      if (!cachedVisit && !entering) setLoading(true);
       setSelectionFailed(false);
       setNotice('');
       if (selecting) callbacks.current.startSelection();
@@ -271,6 +294,7 @@ export function useLibraryNavigation({
           focusPath.current = segments;
           setPath(segments);
           setListing(initial);
+          settleOpening();
           setIndexed(false);
           setPartialAccess(null);
           setCachedListing(false);
@@ -318,6 +342,7 @@ export function useLibraryNavigation({
       endLoad(!failed && isCurrent() && !request.signal.aborted && (!selecting || selectionCommitted));
       subscription?.remove();
       if (requests.finish(request.id)) {
+        settleOpening();
         setOptimization(null);
         inFlightRef.current = false;
         setLoading(false);
@@ -327,7 +352,7 @@ export function useLibraryNavigation({
         }
       }
     }
-  }, [beginDisplayMeasurement, db, rememberVisit, text.folderPartial, params.rootChanged, clearScrollPositions, queueScrollPosition, inFlightRef, setNotice, requests, visits, forgetReturn, verifyBehind, rememberOpened]);
+  }, [beginDisplayMeasurement, db, rememberVisit, text.folderPartial, params.rootChanged, clearScrollPositions, queueScrollPosition, inFlightRef, setNotice, requests, visits, forgetReturn, verifyBehind, rememberOpened, settleOpening]);
 
   const cancelOptimization = useCallback(() => {
     cancelFolderSelectionMeasurement();
@@ -381,8 +406,13 @@ export function useLibraryNavigation({
     return true;
   }, [forgetReturn, router]);
   const goBack = useCallback(() => {
+    if (openingRef.current) {
+      requests.cancel();
+      inFlightRef.current = false;
+      settleOpening();
+    }
     if (!returnToOrigin()) void load(focusPath.current.slice(0, -1));
-  }, [load, returnToOrigin]);
+  }, [load, returnToOrigin, requests, inFlightRef, settleOpening]);
 
   const handleDirectorySwipe = useCallback((direction: 'left' | 'right') => {
     if (inFlightRef.current || isScrollLocked()) return;
@@ -421,7 +451,7 @@ export function useLibraryNavigation({
       && restorePending.current === restoring;
     const refresh = async () => {
       const visible = listingRef.current;
-      if (!restoring && visible.status === 'complete' && !recoveryPendingRef.current
+      if (!restoring && !openingRef.current && visible.status === 'complete' && !recoveryPendingRef.current
           && await activeRootId() === visible.rootId) return;
       if (restoring) {
         setLoading(true);
@@ -441,6 +471,7 @@ export function useLibraryNavigation({
           void resumeFolderScan(db, next.listing.rootId).catch((error) => reportException('index', 'resumeFolderScan', error));
         }
       }
+      settleOpening();
       setListing(next.listing);
       setIndexed(next.indexed);
       setPartialAccess(partialAccessFor(next));
@@ -455,7 +486,7 @@ export function useLibraryNavigation({
       setLoading(false);
     });
     return () => { active = false; controller.abort(); };
-  }, [db, params.rootChanged, params.openFolder, rememberVisit, restoreAttempt, inFlightRef]));
+  }, [db, params.rootChanged, params.openFolder, rememberVisit, restoreAttempt, inFlightRef, settleOpening]));
 
   const resetNavigationHistory = useCallback(() => {
     directoryBackgroundRefresh.cancel();
@@ -475,6 +506,6 @@ export function useLibraryNavigation({
     path, listing, loading, indexed, partialAccess, recoveryPending, cachedListing,
     optimization, optimizationCancellable, selectionFailed, load, cancelOptimization, retryDirectory, resetNavigationHistory,
     setListing, setIndexed, setPartialAccess, setRecoveryPending, setLoading, rememberMedia, handleDirectorySwipe,
-    goBack, canReturn: returnAt !== null, returnsElsewhere: returnAt === JSON.stringify(path),
+    goBack, opening, canReturn: returnAt !== null, returnsElsewhere: returnAt === JSON.stringify(path),
   };
 }
