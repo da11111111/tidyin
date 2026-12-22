@@ -6,6 +6,7 @@ import { reportDiagnostic, reportException } from './diagnostics';
 import { readAndIndex } from './libraryRefresh';
 import { beginWork, endWork, updateWork } from './backgroundWork';
 import { withoutEntries } from './hideEntries';
+import { overallPercent } from './importPercent';
 import { adTrigger } from './monetization';
 import { createZipFile, extractRarFiles, extractZipFile, importPickedFile, type ImportedCopy } from './importFiles';
 import { extractionFolderName } from './archiveDestination';
@@ -140,11 +141,11 @@ export function useLibraryFileActions(context: FileActionContext) {
       const batch: ImportedCopy[] = [];
       for (const [index, file] of selectedFiles.entries()) {
         if (controller.signal.aborted) break;
-        const progress = { file: index + 1, count: selectedFiles.length, percent: 0 };
+        const progress = { file: index + 1, count: selectedFiles.length, percent: overallPercent(index, selectedFiles.length, 0) };
         setImportProgress(progress);
         subscription = watchImportProgress(({ id, copied, total }) => {
           if (id === file.id && total > 0) {
-            setImportProgress({ ...progress, percent: Math.round(copied / total * 100) });
+            setImportProgress({ ...progress, percent: overallPercent(index, selectedFiles.length, copied / total) });
             updateWork(backgroundId.current, (index + copied / total) / selectedFiles.length * 100);
           }
         });
