@@ -89,6 +89,7 @@
     "changePin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "パスコードを変更" } }, "en": { "stringUnit": { "state": "translated", "value": "Change passcode" } } } },
     "unlock": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "ロック解除" } }, "en": { "stringUnit": { "state": "translated", "value": "Unlock" } } } },
     "allowBiometric": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "顔認証を許可" } }, "en": { "stringUnit": { "state": "translated", "value": "Allow Face ID" } } } },
+    "commerceNotice": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "特定商取引法に基づく表記" } }, "en": { "stringUnit": { "state": "translated", "value": "Commercial transaction notice" } } } },
     "biometric": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "顔認証" } }, "en": { "stringUnit": { "state": "translated", "value": "Face ID" } } } },
     "biometricReason": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "tidyinのロックを解除します。" } }, "en": { "stringUnit": { "state": "translated", "value": "Unlock tidyin." } } } },
     "invalidPin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "パスコードが正しくないか、確認入力が一致しません。" } }, "en": { "stringUnit": { "state": "translated", "value": "The passcode is incorrect or the confirmation does not match." } } } },

@@ -231,6 +231,8 @@ export default function Screen() {
           onPress={() => openLink(text.privacyPolicy, appLinks.privacy)} />
         <SettingsRow symbol="doc.text" title={text.termsOfUse} testID="settings.terms"
           onPress={() => openLink(text.termsOfUse, appLinks.terms)} />
+        <SettingsRow symbol="yensign.circle" title={text.commerceNotice} testID="settings.commerce-notice"
+          onPress={() => router.push('/commerce-notice')} />
         <SettingsRow symbol="envelope" title={text.contactUs} testID="settings.contact"
           onPress={() => router.push('/contact')} />
       </SettingsGroup>
