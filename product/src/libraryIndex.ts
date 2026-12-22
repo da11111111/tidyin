@@ -5,6 +5,7 @@ import { reportException, reportDiagnostic } from './diagnostics.ts';
 import { recordDirectoryListing } from './directoryRegistration';
 import { invalidateDirectoryListing } from './directorySnapshot';
 import { buildMoveTargets, type MoveSelection } from './moveSelection';
+import { freeImportName } from './importName';
 import { recordMovePlan } from './operationJournal';
 import { createFolder, moveExclusive, observeFile, trashUptimeMs, type DirectoryListing } from './rootFiles';
 import { runFileMove } from './runFileMove';
@@ -141,6 +142,7 @@ export async function moveIndexedFiles(
   }
   const items = [];
   let blocked = 0;
+  const taken = new Set<string>();
   for (const { source, destination, expectedIdentity } of targets) {
     const indexed = await db.getFirstAsync<{ id: string; provider_id: string | null }>(
       "SELECT id, provider_id FROM items WHERE root_id = ? AND relative_path = ? AND state = 'active';",
@@ -153,7 +155,16 @@ export async function moveIndexedFiles(
     }
     const identity = await adoptRenumberedIdentity(db, rootId, source, expectedIdentity, () => observeFile(rootId, source));
     const before = await observeFile(rootId, source);
-    const target = await observeFile(rootId, destination);
+    // Moving onto a taken name adds a number. A rename is the name the user typed, so it does not.
+    let to = destination;
+    if (nextName === undefined) {
+      const free = await freeImportName(destination.slice(destination.lastIndexOf('/') + 1), async (candidate) => {
+        const path = [...destinationPath, candidate].join('/');
+        return taken.has(path.toLowerCase()) ? 'present' : (await observeFile(rootId, path)).state;
+      }, identity.startsWith('folder:'));
+      if (free) to = [...destinationPath, free].join('/');
+    }
+    const target = await observeFile(rootId, to);
     if (before.state !== 'present' || before.fingerprint !== identity || target.state !== 'absent') {
       if (before.state !== 'present') refused('blockedSource');
       else if (before.fingerprint !== identity) refused('blockedIdentity');
@@ -161,7 +172,8 @@ export async function moveIndexedFiles(
       blocked++;
       continue;
     }
-    items.push({ id: await id(db), itemId: indexed.id, source, destination, fingerprint: identity });
+    taken.add(to.toLowerCase());
+    items.push({ id: await id(db), itemId: indexed.id, source, destination: to, fingerprint: identity });
   }
   if (!items.length) return { committed: 0, blocked, pending: false };
   const operation = await id(db);
