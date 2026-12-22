@@ -15,11 +15,12 @@ import { sameEntryIdentity } from './fileIdentity.ts';
 import { activeRootId, observeFile, selectRoot, watchDirectoryProgress, type DirectoryListing } from './rootFiles';
 import { directorySwipeTarget, recordDirectoryVisit, sameDirectory, type DirectoryHistory } from './directoryNavigation';
 import { openLibraryMedia, type LibraryMediaSession } from './openLibraryMedia';
-import { invalidateDirectorySnapshots, readDirectorySnapshotIdentity } from './directorySnapshot';
+import { readDirectorySnapshotIdentity } from './directorySnapshot';
 import type { OptimizationProgress } from './FolderOptimizationModal';
 import { directoryVisitEpoch } from './directoryVisitEpoch';
 import { directoryBackgroundRefresh, shouldRefreshSelectedRoot } from './directoryBackgroundRefresh';
 import { reconcileCoverVisit, subscribeCoverReplacements } from './coverNavigation';
+import { openFolder, pickFolder } from './selectFolder';
 import { optimizeSelectedDirectory, resumeFolderScan, reuseSelectedDirectory } from './optimizeSelectedDirectory';
 import type { GridColumns } from './LibraryGridPopover';
 import type { useLabels } from './labels';
@@ -27,7 +28,7 @@ import type { useLabels } from './labels';
 type NavigationOptions = {
   db: SQLiteDatabase;
   router: ReturnType<typeof useRouter>;
-  params: { rootChanged?: string; optimizationIncomplete?: string; openFolder?: string; returnTo?: string };
+  params: { rootChanged?: string; savedFolder?: string; optimizationIncomplete?: string; openFolder?: string; returnTo?: string };
   focused: boolean;
   text: ReturnType<typeof useLabels>;
   inFlightRef: { current: boolean };
@@ -244,16 +245,17 @@ export function useLibraryNavigation({
       setRecoveryPending(false);
     }
     try {
-      const previousRoot = selecting ? await activeRootId() : null;
-      if (selecting && !await selectRoot()) { cancelFolderSelectionMeasurement(); return; }
-      selectionCommitted = selecting;
-      selectionWaiting = false;
+      let previousRoot: string | null = null;
       let selectedRoot: string | null = null;
       if (selecting) {
-        visits.clear();
-        selectedRoot = await activeRootId();
+        const choice = await pickFolder({ activeRoot: activeRootId, select: selectRoot }, () => {
+          selectionCommitted = true;
+          selectionWaiting = false;
+          visits.clear();
+        });
+        if (!choice) { cancelFolderSelectionMeasurement(); return; }
+        ({ previous: previousRoot, root: selectedRoot } = choice);
         if (!selectedRoot) throw new Error('Selected folder is unavailable');
-        if (previousRoot && previousRoot !== selectedRoot) await invalidateDirectorySnapshots(db, previousRoot);
         if (!isCurrent()) return;
         setOptimizationCancellable(true);
       }
@@ -281,9 +283,9 @@ export function useLibraryNavigation({
       setSelectionFailed(false);
       setNotice('');
       if (selecting) callbacks.current.startSelection();
-      const reused = selecting && selectedRoot ? await reuseSelectedDirectory(db, previousRoot, selectedRoot, request.signal) : null;
-      const selection = reused ? { root: reused, complete: true } : selecting && selectedRoot ? await optimizeSelectedDirectory(db, selectedRoot, {
-        signal: request.signal, progressId: request.id,
+      const selection = selecting && selectedRoot ? await openFolder(previousRoot, selectedRoot, {
+        reuse: (next) => reuseSelectedDirectory(db, next, request.signal),
+        organize: (next) => optimizeSelectedDirectory(db, next, { signal: request.signal, progressId: request.id }),
       }) : undefined;
       if (selection && !selection.complete && isCurrent()
           && !(selection.root.listing.status === 'complete' && selection.root.listing.partial)) setNotice(text.folderPartial);
@@ -310,7 +312,8 @@ export function useLibraryNavigation({
       if (next.listing.status === 'complete') {
         const key = JSON.stringify([next.listing.rootId, segments]);
         if (next.indexed && !next.listing.partial && !next.recoveryPending) {
-          if (refreshRootAfterSelection && shouldRefreshSelectedRoot(next.cached, segments, selecting, params.rootChanged)
+          // Saved contents of a folder returned to are checked behind the list.
+          if ((refreshRootAfterSelection || selection?.returned || params.savedFolder === '1') && shouldRefreshSelectedRoot(next.cached, segments, selecting, params.rootChanged)
               && !refreshedDirectories.current.has(key)) background = { root: next.listing.rootId, key };
         }
         rememberVisit(segments, next);
@@ -353,7 +356,7 @@ export function useLibraryNavigation({
         }
       }
     }
-  }, [beginDisplayMeasurement, db, rememberVisit, text.folderPartial, params.rootChanged, clearScrollPositions, queueScrollPosition, inFlightRef, setNotice, requests, visits, forgetReturn, verifyBehind, rememberOpened, settleOpening]);
+  }, [beginDisplayMeasurement, db, rememberVisit, text.folderPartial, params.rootChanged, params.savedFolder, clearScrollPositions, queueScrollPosition, inFlightRef, setNotice, requests, visits, forgetReturn, verifyBehind, rememberOpened, settleOpening]);
 
   const cancelOptimization = useCallback(() => {
     cancelFolderSelectionMeasurement();

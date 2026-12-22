@@ -18,16 +18,31 @@ final class FolderBookmark {
         SHA256.hash(data: bookmark).map { String(format: "%02x", $0) }.joined()
     }
 
-    // A new bookmark of the same folder has different bytes, and so would get a
-    // different id and lose the index, favorites and history saved under the old one.
-    private func savedBookmarkPoints(to url: URL, at file: URL) -> Bool {
-        var stale = false
-        guard let saved = try? Data(contentsOf: file),
-              let resolved = try? URL(resolvingBookmarkData: saved, bookmarkDataIsStale: &stale),
-              !stale, resolved.standardizedFileURL == url.standardizedFileURL,
-              resolved.startAccessingSecurityScopedResource() else { return false }
-        resolved.stopAccessingSecurityScopedResource()
-        return true
+    private func knownFolders() throws -> URL {
+        try managedFolder().appendingPathComponent("known-folders", isDirectory: true)
+    }
+
+    // Failing to remember only means organizing that folder again, never a failed selection.
+    private func remember(_ bookmark: Data) {
+        guard let folder = try? knownFolders() else { return }
+        try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? bookmark.write(to: folder.appendingPathComponent(scopeIdentifier(bookmark)),
+                            options: [.atomic, .completeFileProtection])
+    }
+
+    private func knownBookmark(for url: URL) -> Data? {
+        guard let folder = try? knownFolders() else { return nil }
+        let files = (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for file in files {
+            var stale = false
+            guard let saved = try? Data(contentsOf: file),
+                  let resolved = try? URL(resolvingBookmarkData: saved, bookmarkDataIsStale: &stale),
+                  !stale, resolved.standardizedFileURL == url.standardizedFileURL,
+                  resolved.startAccessingSecurityScopedResource() else { continue }
+            resolved.stopAccessingSecurityScopedResource()
+            return saved
+        }
+        return nil
     }
 
     // The retained picker scope is owned until the selection changes or this instance is released.
@@ -138,7 +153,7 @@ final class FolderBookmark {
         return selection
     }
 
-    private func storage() throws -> URL {
+    private func managedFolder() throws -> URL {
         var folder = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                      appropriateFor: nil, create: true)
             .appendingPathComponent("managed-root", isDirectory: true)
@@ -146,7 +161,11 @@ final class FolderBookmark {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try folder.setResourceValues(values)
-        return folder.appendingPathComponent("root.bookmark")
+        return folder
+    }
+
+    private func storage() throws -> URL {
+        try managedFolder().appendingPathComponent("root.bookmark")
     }
 
     private func sessionMarker() throws -> URL {
@@ -234,9 +253,14 @@ final class FolderBookmark {
         }
         try trace.measure("write") {
             try diagnosticStep("write") {
-                if !savedBookmarkPoints(to: url, at: destination) {
-                    try bookmark.write(to: destination, options: [.atomic, .completeFileProtection])
-                }
+                // The folder id comes from the bookmark's bytes, so a folder chosen before
+                // keeps the bookmark it had then.
+                if let current = try? Data(contentsOf: destination) { remember(current) }
+                let known = knownBookmark(for: url)
+                trace.record("knownFolder", value: known == nil ? "new" : "reused")
+                let kept = known ?? bookmark
+                try kept.write(to: destination, options: [.atomic, .completeFileProtection])
+                remember(kept)
                 try removeSessionMarker()
             }
         }

@@ -8,7 +8,9 @@ test('the folder id still comes from the saved bookmark', () => {
   assert.match(swift, /id: scopeIdentifier\(bookmark\), securityScoped: true/);
 });
 
-test('picking the folder already selected keeps its bookmark, so its id and index stay', () => {
-  assert.match(swift, /if !savedBookmarkPoints\(to: url, at: destination\) \{\s*try bookmark\.write\(to: destination/);
+test('a folder chosen before keeps the bookmark it had, so its id and index come back', () => {
+  assert.match(swift, /let kept = known \?\? bookmark\s*try kept\.write\(to: destination/);
+  assert.match(swift, /if let current = try\? Data\(contentsOf: destination\) \{ remember\(current\)/);
   assert.match(swift, /resolved\.standardizedFileURL == url\.standardizedFileURL/);
+  assert.match(swift, /trace\.record\("knownFolder", value: known == nil \? "new" : "reused"\)/);
 });

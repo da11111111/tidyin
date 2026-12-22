@@ -59,7 +59,7 @@ test('folder selection probes listing and bookmark independently while retaining
   assert.match(select, /startAccessingSecurityScopedResource\(\)[\s\S]*?var ownsScope = true[\s\S]*?if ownsScope \{[\s\S]*?stopAccessingSecurityScopedResource\(\)/);
   assert.match(select, /let listing = Result \{ try trace\.probeList\(url, stage: "directList"\) \}[\s\S]*?let bookmarkResult = Result \{ try selectedBookmark\(url, trace: trace\) \}[\s\S]*?try listing\.get\(\)[\s\S]*?try bookmarkResult\.get\(\)/);
   assert.match(select, /sessionMarker\(\)[\s\S]*?releaseSession\(\)[\s\S]*?sessionSelection = Selection\(root: url,[\s\S]*?ownsScope = false/);
-  assert.match(select, /stopAccessingSecurityScopedResource\(\)[\s\S]*?trace\.verify\(bookmark\)[\s\S]*?bookmark\.write[\s\S]*?removeSessionMarker\(\)/);
+  assert.match(select, /stopAccessingSecurityScopedResource\(\)[\s\S]*?trace\.verify\(bookmark\)[\s\S]*?kept\.write[\s\S]*?removeSessionMarker\(\)/);
   assert.match(module, /tidyinDiagnostic\("selectRoot", "save", error\)/);
   assert.match(module, /promise\.reject\("ERR_ROOT_ACCESS", .*diagnosticSummary\(error\)/);
 });

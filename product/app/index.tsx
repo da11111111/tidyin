@@ -62,7 +62,7 @@ export default function Library() {
   const db = useSQLiteContext();
   const entryActionServices = useMemo(() => createLibraryEntryActionServices(db), [db]);
   const router = useRouter();
-  const params = useLocalSearchParams<{ restoreTrash?: string; rootChanged?: string; optimizationIncomplete?: string; openFolder?: string; returnTo?: string; highlight?: string }>();
+  const params = useLocalSearchParams<{ restoreTrash?: string; rootChanged?: string; savedFolder?: string; optimizationIncomplete?: string; openFolder?: string; returnTo?: string; highlight?: string }>();
   const restoringTrash = typeof params.restoreTrash === 'string' && /^[a-f0-9,]+$/.test(params.restoreTrash)
     ? params.restoreTrash.split(',') : [];
   const text = useLabels();
@@ -199,7 +199,7 @@ export default function Library() {
     let active = true;
     void Promise.resolve().then(() => {
       if (!active) return;
-      router.setParams({ rootChanged: undefined, optimizationIncomplete: undefined });
+      router.setParams({ rootChanged: undefined, savedFolder: undefined, optimizationIncomplete: undefined });
       resetNavigationHistory();
       void load([], false, false, takePartialSelection()).then(() => {
         if (params.optimizationIncomplete === '1') setNotice(text.folderPartial);
