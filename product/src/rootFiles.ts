@@ -7,7 +7,7 @@ import type { FileObservation } from './moveRecovery';
 import { identityDifference, readWithCurrentIdentity } from './fileIdentity.ts';
 import { traceLibraryEvent } from './libraryInteractionTrace';
 import { forgetThumbnailIdentities, thumbnailIdentityMemory } from './thumbnailIdentities';
-import { clearPreviewCache } from './previewCache';
+import { clearPreviewCache, refreshPreviewCache } from './previewCache';
 import { clearPartialDirectories } from './partialDirectoryCache';
 import type { StageFailure } from './operationFailures';
 
@@ -129,7 +129,7 @@ export function verifyTrashContents(rootId: string, path: string, owner: string,
 }
 export async function purgeTrash(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
   try { return await (rootFiles?.purgeTrash?.(rootId, path, owner, manifest) ?? Promise.resolve('unchanged' as const)); }
-  finally { clearPartialDirectories(rootId); clearPreviewCache(); }
+  finally { clearPartialDirectories(rootId); refreshPreviewCache(); }
 }
 
 export type PickedFile = { id: string; name: string };
@@ -285,7 +285,7 @@ export function observeFile(rootId: string, path: string): Promise<FileObservati
 export async function moveExclusive(rootId: string, address: { source: string; destination: string; fingerprint: string }) {
   if (!rootFiles) throw new Error('The native file module is unavailable');
   try { await rootFiles.moveExclusive(rootId, address.source, address.destination, address.fingerprint); }
-  finally { clearPartialDirectories(rootId); clearPreviewCache(); }
+  finally { clearPartialDirectories(rootId); refreshPreviewCache(); }
 }
 
 export async function createFolder(rootId: string, path: string): Promise<void> {

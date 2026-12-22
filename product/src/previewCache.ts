@@ -33,6 +33,15 @@ export function putPreviewCache(key: string, value: PreviewData, expectedGenerat
   shown.set(key, value);
   if (shown.size > 512) shown.delete(shown.keys().next().value!);
 }
+/** Files were moved or removed: look every picture up again, but keep what is on screen until the
+ * answer is there. Entries are keyed by identity, so a picture is never shown for another file. */
+export function refreshPreviewCache() {
+  values.clear();
+  generation++;
+  epoch++;
+  invalidateDirectoryVisits();
+  for (const listener of listeners) listener();
+}
 export function clearPreviewCache() {
   values.clear();
   shown.clear();
