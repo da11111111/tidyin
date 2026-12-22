@@ -92,9 +92,12 @@ export async function indexListing(
   listing: CompleteListing,
   path: readonly string[],
   signal?: AbortSignal,
+  expectedDirectoryIdentity?: string,
+  requireMissingSnapshot = false,
+  expectedIndexRevision?: string,
 ): Promise<boolean> {
   if (listing.partial) return false;
-  return recordDirectoryListing(db, listing, path, signal);
+  return recordDirectoryListing(db, listing, path, signal, expectedDirectoryIdentity, requireMissingSnapshot, expectedIndexRevision);
 }
 
 export async function addIndexedDates(

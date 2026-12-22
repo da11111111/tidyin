@@ -96,9 +96,10 @@ export async function invalidateDirectorySnapshots(
  * Indexed items remain intact until a complete listing is obtained. */
 export async function readFreshDirectory(
   db: Pick<SQLiteDatabase, 'runAsync'>, root: string | null, path: readonly string[],
-  read: () => Promise<DirectoryListing>, signal?: AbortSignal,
+  read: () => Promise<DirectoryListing>, signal?: AbortSignal, preserveSnapshotOnFailure = false,
 ): Promise<DirectoryListing> {
   const invalidate = async () => {
+    if (preserveSnapshotOnFailure) return;
     // A failed child scan cannot invalidate unrelated visited directories or
     // their thumbnails. Only invalidate covers affected by this directory.
     if (root) invalidateDirectoryPreviews(root, path);

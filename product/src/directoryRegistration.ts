@@ -4,6 +4,8 @@ import { applyDirectoryScanInTransaction } from './directoryIndex.ts';
 import { invalidateDirectoryPreviews } from './previewCache.ts';
 import { invalidateDirectoryVisits } from './directoryVisitEpoch.ts';
 import { clearPartialDirectories } from './partialDirectoryCache.ts';
+import { sameEntryIdentity } from './fileIdentity.ts';
+import { readDirectoryIndexRevision } from './directoryIndexRevision.ts';
 import type { ScannedEntry } from './scanPlan.ts';
 
 class DeferredDirectoryRegistration extends Error {}
@@ -14,6 +16,9 @@ export async function recordDirectoryListing(
   listing: { rootId: string; label: string; directoryLabel?: string; entries: readonly ScannedEntry[]; partial?: boolean },
   path: readonly string[],
   signal?: AbortSignal,
+  expectedDirectoryIdentity?: string,
+  requireMissingSnapshot = false,
+  expectedIndexRevision?: string,
 ): Promise<boolean> {
   if (signal?.aborted) throw new Error('Directory refresh cancelled');
   if (listing.partial || listing.entries.some(({ stableIdentity }) => !stableIdentity)) return false;
@@ -21,17 +26,30 @@ export async function recordDirectoryListing(
   try {
     await db.withExclusiveTransactionAsync(async (tx) => {
       if (signal?.aborted) throw new Error('Directory refresh cancelled');
+      if (expectedIndexRevision !== undefined) {
+        // A selected root may be registered by its own parent-first plan. A
+        // descendant still requires that root to remain accessible.
+        if (path.length && !await tx.getFirstAsync(
+          "SELECT 1 FROM roots WHERE id = ? AND access_state = 'accessible';", listing.rootId,
+        )) throw new DeferredDirectoryRegistration();
+        const revision = await readDirectoryIndexRevision(tx, listing.rootId, path, expectedDirectoryIdentity ?? null);
+        if (revision !== expectedIndexRevision) throw new DeferredDirectoryRegistration();
+      }
       await tx.runAsync(
         `INSERT INTO roots (id, locator, provider, label, access_state, created_at)
          VALUES (?, ?, 'ios-files', ?, 'accessible', ?)
          ON CONFLICT(id) DO UPDATE SET label = excluded.label, access_state = 'accessible';`,
         listing.rootId, listing.rootId, listing.label, now,
       );
-      const parent = path.length ? await tx.getFirstAsync<{ id: string }>(
-        "SELECT id FROM items WHERE root_id = ? AND relative_path = ? AND kind = 'folder' AND state = 'active';",
+      const parent = path.length ? await tx.getFirstAsync<{ id: string; provider_id: string | null }>(
+        "SELECT id, provider_id FROM items WHERE root_id = ? AND relative_path = ? AND kind = 'folder' AND state = 'active';",
         listing.rootId, path.join('/'),
       ) : null;
       if (path.length && !parent) throw new DeferredDirectoryRegistration();
+      if (expectedDirectoryIdentity && !sameEntryIdentity(parent?.provider_id ?? null, expectedDirectoryIdentity)) throw new DeferredDirectoryRegistration();
+      if (requireMissingSnapshot && await tx.getFirstAsync(
+        'SELECT 1 FROM directory_snapshots WHERE root_id = ? AND path = ?;', listing.rootId, path.join('/'),
+      )) throw new DeferredDirectoryRegistration();
       const result = await applyDirectoryScanInTransaction(
         tx, { rootId: listing.rootId, parentId: parent?.id ?? null },
         { complete: true, entries: listing.entries }, { now,

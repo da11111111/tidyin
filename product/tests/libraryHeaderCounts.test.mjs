@@ -20,14 +20,14 @@ test('library header shows folder, video and photo counts without available spac
 });
 
 test('keeps search and add in the header during selection', () => {
-  const start = source.indexOf('<View style={styles.header}>');
+  const start = source.indexOf('<View style={styles.header}');
   const end = source.indexOf('{!moving && listing.status', start);
   assert.ok(start >= 0 && end > start);
   const header = source.slice(start, end);
   assert.match(header, /<IconButton symbol="magnifyingglass"/);
-  assert.match(header, /\{!moving && <IconButton symbol="plus"/);
+  assert.match(header, /\{!moving && <IconButton symbol=\{addOpen \? 'xmark' : 'plus'\}/);
   assert.doesNotMatch(header, /\bselected\b(?!\s*=\{searchOpen\})/);
-  const menuStart = source.indexOf('function addMenu()');
+  const menuStart = source.indexOf('const addActions');
   const menuEnd = source.indexOf('return (', menuStart);
   assert.ok(menuStart >= 0 && menuEnd > menuStart);
   const menu = source.slice(menuStart, menuEnd);

@@ -10,6 +10,7 @@ import { createDirectoryRequestLifetime } from './directoryRequestLifetime';
 import { createDirectoryVisitCache, matchesDirectoryVisit } from './directoryVisitCache';
 import { createDirectoryDisplayRestoration } from './directoryDisplayRestoration';
 import { reportException } from './diagnostics';
+import { sameEntryIdentity } from './fileIdentity.ts';
 import { activeRootId, observeFile, selectRoot, watchDirectoryProgress, type DirectoryListing } from './rootFiles';
 import { directorySwipeTarget, recordDirectoryVisit, sameDirectory, type DirectoryHistory } from './directoryNavigation';
 import { openLibraryMedia, type LibraryMediaSession } from './openLibraryMedia';
@@ -18,7 +19,7 @@ import type { OptimizationProgress } from './FolderOptimizationModal';
 import { directoryVisitEpoch } from './directoryVisitEpoch';
 import { directoryBackgroundRefresh, shouldRefreshSelectedRoot } from './directoryBackgroundRefresh';
 import { reconcileCoverVisit, subscribeCoverReplacements } from './coverNavigation';
-import { optimizeSelectedDirectory, reuseSelectedDirectory } from './optimizeSelectedDirectory';
+import { optimizeSelectedDirectory, resumeFolderScan, reuseSelectedDirectory } from './optimizeSelectedDirectory';
 import type { GridColumns } from './LibraryGridPopover';
 import type { useLabels } from './labels';
 
@@ -45,6 +46,10 @@ export function partialAccessFor(result: { listing: DirectoryListing; partialOpe
 }
 
 // Coordinates directory requests, cached visits, restoration and focus lifetime.
+// Off: rereading a large SMB root holds the native folder lock for many seconds,
+// and saved thumbnails cannot be shown until it ends. Pull to refresh instead.
+const refreshRootAfterSelection: boolean = false;
+
 export function useLibraryNavigation({
   db, router, params, focused, text, inFlightRef, setNotice, beginDisplayMeasurement,
   clearScrollPositions, queueScrollPosition, isScrollLocked, resetImports, startSelection, clearResults,
@@ -154,7 +159,6 @@ export function useLibraryNavigation({
       const reused = selecting && selectedRoot ? await reuseSelectedDirectory(db, previousRoot, selectedRoot, request.signal) : null;
       const selection = reused ? { root: reused, complete: true } : selecting && selectedRoot ? await optimizeSelectedDirectory(db, selectedRoot, {
         signal: request.signal, progressId: request.id,
-        onProgress: (completed) => { if (isCurrent()) setOptimization({ completed }); },
       }) : undefined;
       if (selection && !selection.complete && isCurrent()
           && !(selection.root.listing.status === 'complete' && selection.root.listing.partial)) setNotice(text.folderPartial);
@@ -180,7 +184,7 @@ export function useLibraryNavigation({
       if (next.listing.status === 'complete') {
         const key = JSON.stringify([next.listing.rootId, segments]);
         if (next.indexed && !next.listing.partial && !next.recoveryPending) {
-          if (shouldRefreshSelectedRoot(next.cached, segments, selecting, params.rootChanged)
+          if (refreshRootAfterSelection && shouldRefreshSelectedRoot(next.cached, segments, selecting, params.rootChanged)
               && !refreshedDirectories.current.has(key)) background = { root: next.listing.rootId, key };
         }
         rememberVisit(segments, next);
@@ -290,7 +294,7 @@ export function useLibraryNavigation({
       const { rootId, path: mediaPath, identity } = session.source;
       if (!identity || await activeRootId() !== rootId) return false;
       const file = await observeFile(rootId, mediaPath);
-      if (file.state !== 'present' || file.fingerprint !== identity) return false;
+      if (file.state !== 'present' || !sameEntryIdentity(file.fingerprint ?? null, identity)) return false;
       return openLibraryMedia(db, { ...session.source, onViewed: (current) => {
         lastMedia.current = { ...session, source: { ...session.source, ...current } };
       } }, session.entries);
@@ -349,6 +353,9 @@ export function useLibraryNavigation({
         focusPath.current = target;
         setPath(target);
         setLoading(false);
+        if (next.listing.status === 'complete') {
+          void resumeFolderScan(db, next.listing.rootId).catch((error) => reportException('index', 'resumeFolderScan', error));
+        }
       }
       setListing(next.listing);
       setIndexed(next.indexed);

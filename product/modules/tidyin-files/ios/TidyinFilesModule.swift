@@ -342,6 +342,7 @@ public final class TidyinFilesModule: Module {
                 }
                 self.selection = delegate
                 controller.delegate = delegate
+                controller.presentationController?.delegate = delegate
                 controller.modalPresentationStyle = .fullScreen
                 parent.present(controller, animated: true)
             }
@@ -383,6 +384,7 @@ public final class TidyinFilesModule: Module {
                 }
                 self.selection = delegate
                 controller.delegate = delegate
+                controller.presentationController?.delegate = delegate
                 controller.modalPresentationStyle = .fullScreen
                 parent.present(controller, animated: true)
             }
@@ -405,6 +407,7 @@ public final class TidyinFilesModule: Module {
                 }
                 self.selection = delegate
                 controller.delegate = delegate
+                controller.presentationController?.delegate = delegate
                 controller.modalPresentationStyle = .fullScreen
                 parent.present(controller, animated: true)
             }
@@ -427,6 +430,7 @@ public final class TidyinFilesModule: Module {
                 }
                 self.photoSelection = delegate
                 controller.delegate = delegate
+                controller.presentationController?.delegate = delegate
                 parent.present(controller, animated: true)
             }
         }

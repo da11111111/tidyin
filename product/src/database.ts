@@ -50,7 +50,9 @@ export async function migrate(db: SQLiteDatabase): Promise<void> {
     const version = await tx.getFirstAsync<{ user_version: number }>(
       'PRAGMA user_version;',
     );
-    if (!version || version.user_version > 8) {
+    // Version 9 changes only the snapshot update trigger. Its tables remain
+    // compatible with version 8, so existing data can be opened unchanged.
+    if (!version || version.user_version > 9) {
       throw new Error('Unsupported tidyin database version');
     }
     if (version.user_version === 0) {

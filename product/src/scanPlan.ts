@@ -1,3 +1,5 @@
+import { sameEntryIdentity } from './fileIdentity.ts';
+
 export type FileKind = 'folder' | 'photo' | 'video' | 'archive' | 'other';
 
 export type ScannedEntry = {
@@ -67,9 +69,25 @@ export function planDirectoryScan(
   const unchanged: { id: string; entry: ScannedEntry }[] = [];
   const discovered: ScannedEntry[] = [];
   const matched = new Set<string>();
+  // The same name with only a renumbered file keeps its row, favorites and
+  // saved identity. Prefer a live row over an older one with the same name.
+  const sameName = new Map<ScannedEntry, PreviousEntry>();
+  const reserved = new Set<string>();
+  const byName = new Map<string, PreviousEntry[]>();
+  for (const old of [...previous].sort((a, b) => Number(a.state !== 'active') - Number(b.state !== 'active'))) {
+    const group = byName.get(old.name);
+    if (group) group.push(old); else byName.set(old.name, [old]);
+  }
+  for (const entry of listed) {
+    if (entry.stableIdentity === null) continue;
+    const old = byName.get(entry.name)?.find((candidate) => candidate.kind === entry.kind
+      && sameEntryIdentity(candidate.stableIdentity, entry.stableIdentity));
+    if (old) { sameName.set(entry, old); reserved.add(old.id); }
+  }
   for (const entry of listed) {
     const identity = entry.stableIdentity;
-    const prior = identity !== null && newCounts.get(identity) === 1 ? known.get(identity) : undefined;
+    const moved = identity !== null && newCounts.get(identity) === 1 ? known.get(identity) : undefined;
+    const prior = sameName.get(entry) ?? (moved && !reserved.has(moved.id) ? moved : undefined);
     // Child paths must move together on folder rename. Defer the complete plan.
     if (prior?.kind === 'folder' && entry.kind === 'folder' && prior.name !== entry.name) {
       return { status: 'incomplete', reason: 'directory_rename' };

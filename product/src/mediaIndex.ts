@@ -5,6 +5,7 @@ import { observeCoverFolders, registerCoverOwner, type VerifiedCoverFolder } fro
 import { publishCoverReplacements } from './coverNavigation.ts';
 import { invalidateDirectoryPreviews } from './previewCache.ts';
 import { isReservedTrashPath } from './trashPaths.ts';
+import { sameEntryIdentity } from './fileIdentity.ts';
 
 type MediaDatabase = Pick<SQLiteDatabase, 'runAsync' | 'getAllAsync' | 'getFirstAsync'>;
 
@@ -122,7 +123,7 @@ export async function saveVerifiedAlbumCover(
   // The image was generated from the verified source. When that source cannot
   // be linked to the index, the JPEG can still belong to the verified album.
   const folders = await observeCoverFolders(rootId, parts.slice(0, -1), observeOwner);
-  if (!folders || folders.at(-1)?.identity !== ownerIdentity) {
+  if (!folders || !sameEntryIdentity(folders.at(-1)?.identity ?? null, ownerIdentity)) {
     reportDiagnostic('albumCover', 'ownerUnavailable');
     return false;
   }

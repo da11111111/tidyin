@@ -2,7 +2,7 @@ import { reportException } from './diagnostics.ts';
 import { libraryTraceKind, traceLibraryEvent } from './libraryInteractionTrace';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useTheme } from 'expo-router/react-navigation';
-import { useSQLiteContext } from 'expo-sqlite';
+import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { Image, StyleSheet, View } from 'react-native';
 
@@ -27,11 +27,66 @@ type PreviewSource = {
   enabled?: boolean;
   traceIndex?: number;
 };
+const previewKey = (rootId: string, address: string, item: PreviewItem, revision: number) =>
+  JSON.stringify([rootId, address, item.kind, item.stableIdentity, item.modifiedAt, item.sizeBytes, revision]);
+
+type PreviewItem = Pick<ScannedEntry, 'kind' | 'stableIdentity' | 'modifiedAt' | 'sizeBytes'>;
+
+async function resolvePreview(
+  db: SQLiteDatabase, rootId: string, address: string,
+  { kind, stableIdentity, modifiedAt, sizeBytes }: PreviewItem, signal: AbortSignal,
+): Promise<string | null> {
+  if (kind === 'folder') {
+    const started = performance.now();
+    const manual = stableIdentity ? await readAlbumCover(db, rootId, address, stableIdentity).catch((error) => { reportException('LibraryPreview', 'readCover', error); return null; }) : null;
+    if (signal.aborted) return null;
+    if (manual) return 'data:image/jpeg;base64,' + manual;
+    const album = await readAlbum((path) => readPreviewDirectory(db, rootId, path, signal),
+      rootId, address.split('/'), signal, () => {});
+    // Step 8: time spent finding the cover, for the scrolling measurement.
+    traceLibraryEvent('optimizationStep', { value: 8, duration: performance.now() - started, ready: !!album });
+    if (signal.aborted || !album?.item.stableIdentity) return null;
+    const { item, parent } = album;
+    return requestThumbnail([rootId, [...parent, item.name].join('/'), album.item.stableIdentity, item.kind === 'video', 0, item.modifiedAt, item.sizeBytes], signal);
+  }
+  if (!stableIdentity || (kind !== 'photo' && kind !== 'video')) return null;
+  return requestThumbnail([rootId, address, stableIdentity, kind === 'video', 0, modifiedAt, sizeBytes], signal);
+}
+
+/** Resolve the listed folders' covers before they scroll into view. One at a
+ * time, so cells on screen keep the other request slot. */
+export function usePreviewPrefetch(rootId: string, path: readonly string[], items: readonly ScannedEntry[], enabled: boolean) {
+  const db = useSQLiteContext();
+  const generation = useSyncExternalStore(subscribePreviewCache, previewCacheGeneration, previewCacheGeneration);
+  const folder = path.join('/');
+  useEffect(() => {
+    if (!enabled || !rootId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void (async () => {
+      for (const item of items) {
+        if (signal.aborted) return;
+        if (item.kind !== 'folder' || 'parentPath' in item) continue;
+        const address = folder ? `${folder}/${item.name}` : item.name;
+        const key = previewKey(rootId, address, item, 0);
+        if (peekPreviewCache(key)) continue;
+        try {
+          const uri = await resolvePreview(db, rootId, address, item, signal);
+          if (uri && !signal.aborted) putPreviewCache(key, { uri }, generation);
+        } catch (error) {
+          if (!signal.aborted) reportException('LibraryPreview', 'prefetch', error);
+        }
+      }
+    })();
+    return () => controller.abort();
+  }, [db, enabled, folder, generation, items, rootId]);
+}
+
 // Resolve each entry once. The list and the context preview share this data.
 export function useLibraryPreview({ rootId, address, item, revision = 0, enabled = true, traceIndex }: PreviewSource): PreviewData {
   const db = useSQLiteContext();
   const { kind, stableIdentity, modifiedAt, sizeBytes } = item;
-  const key = JSON.stringify([rootId, address, kind, stableIdentity, modifiedAt, sizeBytes, revision]);
+  const key = previewKey(rootId, address, item, revision);
   const generation = useSyncExternalStore(subscribePreviewCache, previewCacheGeneration, previewCacheGeneration);
   const [state, setState] = useState<PreviewData & { key: string; generation: number }>({ key, generation, ...(getPreviewCache(key) ?? { uri: null }) });
 
@@ -43,34 +98,15 @@ export function useLibraryPreview({ rootId, address, item, revision = 0, enabled
     const { signal } = controller;
     let settled = false;
     let resolved: PreviewData = { uri: null };
-    const publish = (patch: Partial<PreviewData>) => {
+    const publish = (uri: string | null) => {
       if (signal.aborted) return;
-      resolved = { ...resolved, ...patch };
+      resolved = { uri };
       setState({ key, generation, ...resolved });
     };
-    async function resolve() {
-      if (kind === 'folder') {
-        const manual = stableIdentity ? await readAlbumCover(db, rootId, address, stableIdentity).catch((error) => { reportException('LibraryPreview', 'readCover', error); return null; }) : null;
-        if (signal.aborted) return;
-        if (manual) {
-          publish({ uri: 'data:image/jpeg;base64,' + manual });
-          return;
-        }
-        const album = await readAlbum((path) => readPreviewDirectory(db, rootId, path, signal),
-          rootId, address.split('/'), signal, () => {});
-        if (signal.aborted || !album?.item.stableIdentity) return;
-        const { item, parent } = album;
-        const thumbnail = await requestThumbnail([rootId, [...parent, item.name].join('/'), album.item.stableIdentity, item.kind === 'video', 0, item.modifiedAt, item.sizeBytes], signal);
-        publish({ uri: thumbnail });
-      } else if (stableIdentity && (kind === 'photo' || kind === 'video')) {
-        const thumbnail = await requestThumbnail([rootId, address, stableIdentity, kind === 'video', 0, modifiedAt, sizeBytes], signal);
-        publish({ uri: thumbnail });
-      }
-    }
-    void resolve().then(() => {
+    void resolvePreview(db, rootId, address, { kind, stableIdentity, modifiedAt, sizeBytes }, signal).then(publish).then(() => {
       settled = true;
       if (!signal.aborted) traceLibraryEvent('previewResolveEnd', { index: traceIndex, itemKind: libraryTraceKind[kind], ready: !!resolved.uri });
-      if (!signal.aborted && (resolved.uri || resolved.counts)) putPreviewCache(key, resolved, generation);
+      if (!signal.aborted && resolved.uri) putPreviewCache(key, resolved, generation);
     }).catch((error) => { settled = true; if (!signal.aborted) reportException('LibraryPreview', 'preview', error); });
     return () => {
       if (!settled && !signal.aborted) traceLibraryEvent('previewResolveCancel', { index: traceIndex, itemKind: libraryTraceKind[kind] });
