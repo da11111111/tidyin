@@ -10,7 +10,7 @@ import { createZipFile, extractRarFiles, extractZipFile } from './importFiles';
 import { adTrigger } from './monetization';
 import { selectionPath } from './moveSelection';
 import { failureMessageKey } from './operationFailures';
-import { planRarGroup } from './rarVolumes';
+import { planRarGroup, sameRarSeries } from './rarVolumes';
 import { retireSources } from './retireSources';
 import { cancelArchive, rarHeaders, watchArchiveProgress } from './rootFiles';
 import type { ScannedEntry } from './scanPlan';
@@ -67,6 +67,7 @@ export function useArchiveActions(context: ArchiveContext, outcomes: TaskOutcome
     if (!/\.zip$/i.test(item.name)) {
       const candidates = new Map(listing.entries.flatMap((entry) => (
         entry.kind === 'archive' && /\.(rar|[r-z]\d{2})$/i.test(entry.name) && entry.stableIdentity
+          && sameRarSeries(item.name, entry.name)
           ? [[entry.name, { path: [...path, entry.name].join('/'), fingerprint: entry.stableIdentity }] as const]
           : []
       )));

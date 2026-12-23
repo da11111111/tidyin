@@ -112,7 +112,8 @@ async function performReadAndIndex(
   const root = await activeRootId();
   if (root) await adoptNetworkIdentitiesOnce(db, root, isNetworkRoot, observeFile)
     .catch((error) => { reportException('index', 'adoptNetworkIdentities', error); });
-  if (root) await restoreDetachedMarks(db, root)
+  // Organizing in the background runs this again after each folder it saves, below.
+  if (root && !options.background) await restoreDetachedMarks(db, root)
     .catch((error) => { reportException('index', 'restoreDetachedMarks', error); });
   requireActive(signal);
   if (options.background && (!root || root !== expectedRoot || await hasPendingRecovery(db, root, { background: true }))) {

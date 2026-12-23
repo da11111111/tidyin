@@ -2,11 +2,11 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from '
 import { useFocusEffect } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { Animated, Pressable, Text, useWindowDimensions, View, type HostInstance } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View, type HostInstance } from 'react-native';
 
 import type { PopoverAnchor } from './AnchoredPopover';
 import { readSetting, saveSetting } from './database';
-import { contextLongPressDelay, gridPreviewRadius } from './contextMenuLayout';
+import { contextLongPressDelay } from './contextMenuLayout';
 import { reportException } from './diagnostics.ts';
 import type { useLabels } from './labels';
 import { useLibraryContextOverlay, useLiftedPicture } from './LibraryContextOverlay';

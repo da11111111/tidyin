@@ -48,6 +48,13 @@ function numberVolume({ name, header }: RarVolume): NumberedVolume | undefined {
   };
 }
 
+const seriesName = (name: string) => name.replace(/(\.(part)?\d+)?\.(rar|[r-z]\d\d)$/i, '');
+
+/** Whether two files can be parts of one set, judged by name alone, so no other file needs opening. */
+export function sameRarSeries(selected: string, other: string) {
+  return seriesName(selected) === seriesName(other);
+}
+
 /** Plan the known volumes in the selected file's directory. The extractor also checks
  * any subsequent volume names requested by UnRAR.
  */

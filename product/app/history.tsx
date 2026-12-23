@@ -4,7 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
-import { ActionButton as Button, IconButton, ui, HeaderLine } from '../src/ui';
+import { IconButton, ui, HeaderLine } from '../src/ui';
 
 import { useLabels } from '../src/labels';
 import { useStatusCard } from '../src/StatusCard';
@@ -31,7 +31,6 @@ export default function History() {
   const { colors } = useTheme();
   const [root, setRoot] = useState<string | null>(null);
   const [rows, setRows] = useState<HistoryRow[]>([]);
-  const [more, setMore] = useState(false);
   const notices = useNotices(text);
   const { setNotice } = notices;
   const status = useStatusCard(combineStatus(undefined, notices.failures, notices.succeeded, text.backgroundOrganized), text);
@@ -41,9 +40,7 @@ export default function History() {
   const inFlight = useRef(false);
 
   async function reload(scope: string) {
-    const page = await getPlaybackHistory(db, scope, pageSize);
-    setRows(page);
-    setMore(false);
+    setRows(await getPlaybackHistory(db, scope, pageSize));
   }
 
   useFocusEffect(useCallback(() => {
@@ -58,14 +55,12 @@ export default function History() {
         setRoot(scope);
         setRecording(recordHistory);
         setRows(page);
-        setMore(false);
         setNotice('');
       }
     })().catch((error) => { reportException('history', 'load', error);
       if (active) {
         setRoot(null);
         setRows([]);
-        setMore(false);
         setNotice(text.readError);
       }
     });
@@ -152,11 +147,6 @@ export default function History() {
         </MediaCard> : null;
       }}
       ListEmptyComponent={<EmptyState symbol="clock" label={text.historyEmpty} />}
-      ListFooterComponent={more ? <Button title={text.more} onPress={() => perform(async (scope) => {
-        const page = await getPlaybackHistory(db, scope, pageSize, rows.length);
-        setRows((current) => [...current, ...page.filter((row) => !current.some((prior) => prior.id === row.id))]);
-        setMore(false);
-      })} /> : undefined}
       />
       </View>
       {status.panel}

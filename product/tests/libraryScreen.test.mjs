@@ -129,6 +129,7 @@ async function phone(t) {
     const run = query[key];
     query[key] = db[key] = async (...args) => {
       work.sql++;
+      if (globalThis.log) { const key = args[0].replace(/\s+/g, ' ').trim(); globalThis.log.set(key, (globalThis.log.get(key) ?? 0) + 1); }
       const result = await run(...args);
       if (key === 'getAllAsync') work.rows += result.length;
       return result;
@@ -387,4 +388,15 @@ test('pulling down after access was taken away does not keep the old list', asyn
   globalThis.device.readDirectoryChanges = globalThis.device.readDirectory;
   await p.screen.pull();
   assert.equal(p.screen.now.listing.status, 'needs_access');
+});
+
+test('organizing many folders looks for replaced favorites once per saved folder, not twice', async (t) => {
+  const p = await phone(t);
+  for (let i = 0; i < 20; i++) { p.add('f' + i, 'folder'); p.add('f' + i + '/photo'); }
+  globalThis.log = new Map();
+  (await p.launch()).close();
+  const looked = [...globalThis.log].filter(([key]) => key.startsWith('SELECT old.id AS old'))
+    .reduce((sum, [, count]) => sum + count, 0);
+  delete globalThis.log;
+  assert.ok(looked <= 30, 'looked ' + looked + ' times for 21 folders');
 });
