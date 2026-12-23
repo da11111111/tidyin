@@ -6,6 +6,8 @@ import SMBClient
 struct SmbFailure: Error {
     let kind: String
     let code: String
+    /// Which part of connecting it happened in: "connect", "signin" or "read"; empty when unknown.
+    var step = ""
 
     init(_ kind: String, _ code: String = "") {
         self.kind = kind
@@ -64,6 +66,22 @@ final class SmbLink {
     private var running: (SMBClient, () -> Void)?
     private var failed: [String: String]?
     private var failedAccount: SmbAccount?
+    private var stopped = false
+    private var step = ""
+    /// Told each time connecting moves on, so a screen can show it.
+    var onStep: ((String) -> Void)?
+
+    /// Whether the operation asked for was cancelled, even between two of its steps.
+    var wasCancelled: Bool {
+        guardLock.lock()
+        defer { guardLock.unlock() }
+        return stopped
+    }
+
+    private func enter(_ next: String) {
+        step = next
+        onStep?(next)
+    }
 
     /// Why the last operation failed, so a screen can say so; nil once one has worked.
     /// Only for the share asked about: a failed try at another one says nothing about it.
@@ -77,7 +95,7 @@ final class SmbLink {
     private func note(_ failure: SmbFailure?, _ account: SmbAccount) {
         guardLock.lock()
         failedAccount = failure == nil ? nil : account
-        failed = failure.map { ["reason": $0.kind, "code": $0.code] }
+        failed = failure.map { ["reason": $0.kind, "code": $0.code, "step": $0.step] }
         guardLock.unlock()
     }
 
@@ -105,6 +123,11 @@ final class SmbLink {
         let box = Box<T>()
         let done = DispatchSemaphore(value: 0)
         guardLock.lock()
+        if stopped {
+            guardLock.unlock()
+            client.session.disconnect()
+            throw SmbFailure("cancelled")
+        }
         running = (client, { box.offer(.failure(SmbFailure("cancelled"))); done.signal() })
         guardLock.unlock()
         defer {
@@ -132,10 +155,27 @@ final class SmbLink {
     }
 
     private func connected(to wanted: SmbAccount) throws -> SMBClient {
-        if let client, account == wanted { return client }
+        if let client, let account, account == wanted { return client }
+        // Signed in already, with no share opened yet: open it on the same connection.
+        if let client, let account, account.share.isEmpty, !wanted.share.isEmpty,
+           account.server == wanted.server, account.user == wanted.user, account.password == wanted.password {
+            enter("read")
+            do {
+                try wait(client, seconds: 12) { _ = try await client.connectShare(wanted.share) }
+                self.account = wanted
+                return client
+            } catch {
+                // These say something about the share or the person; anything else is tried on a new connection.
+                if ["cancelled", "shareMissing", "denied"].contains(SmbFailure.from(error).kind) { throw error }
+                tidyinDiagnostic("smb", "reuse", error)
+            }
+        }
         drop()
         let next = SMBClient(host: wanted.server)
         do {
+            enter("connect")
+            try wait(next, seconds: 12) { try await next.session.connect() }
+            enter("signin")
             try wait(next, seconds: 12) {
                 let response = try await next.login(
                     username: wanted.user.isEmpty ? nil : wanted.user,
@@ -144,8 +184,9 @@ final class SmbLink {
                 if !wanted.user.isEmpty, response.sessionFlags.rawValue & 0x0001 != 0 {
                     throw SmbFailure("auth", "guest")
                 }
-                if !wanted.share.isEmpty { try await next.connectShare(wanted.share) }
             }
+            enter("read")
+            if !wanted.share.isEmpty { try wait(next, seconds: 12) { _ = try await next.connectShare(wanted.share) } }
         } catch {
             next.session.disconnect()
             throw error
@@ -159,14 +200,19 @@ final class SmbLink {
     func run<T>(_ wanted: SmbAccount, stage: String, seconds: Double = 30,
                 _ action: @escaping (SMBClient) async throws -> T) throws -> T {
         try queue.sync {
+            guardLock.lock()
+            stopped = false
+            guardLock.unlock()
             for attempt in 1...2 {
+                step = ""
                 do {
                     let client = try connected(to: wanted)
                     let value = try wait(client, seconds: seconds) { try await action(client) }
                     note(nil, wanted)
                     return value
                 } catch {
-                    let failure = SmbFailure.from(error)
+                    var failure = SmbFailure.from(error)
+                    failure.step = step
                     note(failure, wanted)
                     tidyinDiagnostic("smb", stage, error)
                     DiagnosticStore.shared.append("smb", stage, failure.kind, nil,
@@ -184,6 +230,7 @@ final class SmbLink {
     /// Stops what is running now, from any thread.
     func cancel() {
         guardLock.lock()
+        stopped = true
         let current = running
         guardLock.unlock()
         current?.0.session.disconnect()

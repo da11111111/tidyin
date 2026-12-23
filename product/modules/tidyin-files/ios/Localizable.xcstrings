@@ -1,6 +1,10 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "smbStepConnect": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connecting"}},"ja": {"stringUnit": {"state": "translated","value": "接続中"}}}},
+    "smbStepSignin": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Signing in"}},"ja": {"stringUnit": {"state": "translated","value": "サインイン中"}}}},
+    "smbStepRead": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Loading"}},"ja": {"stringUnit": {"state": "translated","value": "読み込み中"}}}},
+    "smbFailedAt": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Failed while: {step}."}},"ja": {"stringUnit": {"state": "translated","value": "「{step}」で失敗しました。"}}}},
     "onThisDevice": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "This iPhone"}},"ja": {"stringUnit": {"state": "translated","value": "このiPhone"}}}},
     "filesShare": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "SMB through Files"}},"ja": {"stringUnit": {"state": "translated","value": "「ファイル」経由のSMB"}}}},
     "smbConnected": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connected"}},"ja": {"stringUnit": {"state": "translated","value": "接続中"}}}},
@@ -17,7 +21,6 @@
     "smbGuest": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connect as guest"}},"ja": {"stringUnit": {"state": "translated","value": "ゲストで接続"}}}},
     "smbRemember": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Save password"}},"ja": {"stringUnit": {"state": "translated","value": "パスワードを保存"}}}},
     "smbConnect": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connect"}},"ja": {"stringUnit": {"state": "translated","value": "接続する"}}}},
-    "smbConnecting": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connecting…"}},"ja": {"stringUnit": {"state": "translated","value": "接続しています…"}}}},
     "smbShares": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Shared folders"}},"ja": {"stringUnit": {"state": "translated","value": "共有フォルダ"}}}},
     "smbNoShares": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "No shared folders were found."}},"ja": {"stringUnit": {"state": "translated","value": "共有フォルダがありません。"}}}},
     "smbNoFolders": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "No folders inside"}},"ja": {"stringUnit": {"state": "translated","value": "中にフォルダはありません"}}}},

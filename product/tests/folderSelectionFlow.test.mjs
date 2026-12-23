@@ -24,3 +24,15 @@ test('the library picks, then reuses or organizes the picked folder', async () =
     'openFolder(previousRoot, selectedRoot', 'reuseSelectedDirectory(db,', 'optimizeSelectedDirectory(db,',
   ]);
 });
+
+test('the progress window is opened by the picker, follows the read count, and cannot be cancelled before a choice', async () => {
+  inOrder(await read('../src/useManagedFolderSwitch.ts'), [
+    'setOptimizationCancellable(false);',
+    "if (event.stage === 'select' && selectionWaiting) { beginFolderSelectionMeasurement(); setOptimization({}); }",
+    "event.stage === 'read' && event.request === 'settings'", 'setOptimization({ completed: event.completed, total: event.total });',
+    'if (request.signal.aborted) return;', 'setOptimizationCancellable(true);', 'openFolder(previous, root',
+  ]);
+  inOrder(await read('../src/FolderOptimizationModal.tsx'), [
+    'progress?.total && progress.completed !== undefined', 'visible={progress !== null}', 'percent === null', '{checking}', '{percent}%',
+  ]);
+});

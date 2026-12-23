@@ -355,7 +355,7 @@ final class FolderBookmark {
     }
 
     /// Opens a folder of the list again. The share is read before anything is switched.
-    func open(_ id: String) throws {
+    func openRecent(_ id: String) throws {
         guard var record = records.all().first(where: { $0.id == id }) else {
             throw tidyinGaveUp(FolderError.unavailable)
         }
@@ -387,6 +387,8 @@ final class FolderBookmark {
     func manage(_ record: FolderRecord, account: SmbAccount) throws {
         let path = try SmbShare.safe(record.path ?? "")
         _ = try share.browse.run(account, stage: "open", seconds: 120) { try await $0.listDirectory(path: path) }
+        // Cancelled while it was still being read: the managed folder stays as it was.
+        if share.browse.wasCancelled { throw SmbFailure("cancelled") }
         lock.lock()
         defer { lock.unlock() }
         try records.activate(record)

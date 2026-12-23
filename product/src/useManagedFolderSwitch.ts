@@ -7,7 +7,7 @@ import type { OptimizationProgress } from './FolderOptimizationModal';
 import { beginFolderSelectionMeasurement, cancelFolderSelectionMeasurement } from './folderSelectionPerformance';
 import { adTrigger } from './monetization';
 import { optimizeSelectedDirectory, reuseSelectedDirectory } from './optimizeSelectedDirectory';
-import { activeRootId, FolderFailure, smbLastFailure, watchDirectoryProgress } from './rootFiles';
+import { activeRootId, FolderFailure, smbCancel, smbLastFailure, watchDirectoryProgress, type ConnectStep } from './rootFiles';
 import { openFolder, pickFolder } from './selectFolder';
 import { handoffPartialSelection } from './selectionListing';
 
@@ -19,6 +19,7 @@ export function useManagedFolderSwitch() {
   const [optimization, setOptimization] = useState<OptimizationProgress | null>(null);
   const [cancellable, setOptimizationCancellable] = useState(false);
   const selectingFolder = useRef(false);
+  const connecting = useRef(false);
   const folderRequest = useRef<AbortController | null>(null);
   useFocusEffect(useCallback(() => () => {
     folderRequest.current?.abort();
@@ -26,8 +27,9 @@ export function useManagedFolderSwitch() {
     selectingFolder.current = false;
   }, []));
 
-  /** `connects`: the choice itself talks to a server, so progress is shown from the start. */
-  async function switchFolder(select: () => Promise<boolean>, connects = false) {
+  /** `share`: the choice itself talks to this server, so progress is shown from the start and can be
+   * cancelled. `step` is left out when the connection is already open. */
+  async function switchFolder(select: () => Promise<boolean>, share?: { server: string; step?: ConnectStep }) {
     if (selectingFolder.current) return;
     selectingFolder.current = true;
     setOptimizationCancellable(false);
@@ -37,14 +39,17 @@ export function useManagedFolderSwitch() {
     let selectionWaiting = true;
     const progress = watchDirectoryProgress((event) => {
       if (request.signal.aborted) return;
+      if (event.stage === 'connect' && selectionWaiting) setOptimization({ step: event.step, server: share?.server });
       if (event.stage === 'select' && selectionWaiting) { beginFolderSelectionMeasurement(); setOptimization({}); }
       if (event.stage === 'read' && event.request === 'settings' && event.total !== undefined && event.completed !== undefined) {
         setOptimization({ completed: event.completed, total: event.total });
       }
     });
-    if (connects) setOptimization({});
+    connecting.current = !!share;
+    if (share) { setOptimizationCancellable(true); setOptimization({ step: share.step, server: share.server }); }
     try {
-      const choice = await pickFolder({ activeRoot: activeRootId, select }, () => { selectionWaiting = false; });
+      const choice = await pickFolder({ activeRoot: activeRootId, select },
+        () => { selectionWaiting = false; connecting.current = false; });
       if (!choice) return;
       const { previous, root } = choice;
       if (!root) { cancelFolderSelectionMeasurement(); setFailure(new FolderFailure('access', '')); return; }
@@ -60,7 +65,7 @@ export function useManagedFolderSwitch() {
       if (result.listing.status !== 'complete' || (!result.indexed && !result.listing.partial)) {
         cancelFolderSelectionMeasurement();
         const shared = smbLastFailure();
-        setFailure(new FolderFailure(shared?.reason ?? 'access', shared?.code ?? ''));
+        setFailure(new FolderFailure(shared?.reason ?? 'access', shared?.code ?? '', shared?.step));
         return;
       }
       handoffPartialSelection(result.listing);
@@ -81,6 +86,8 @@ export function useManagedFolderSwitch() {
   }
 
   function cancel() {
+    // While connecting, the request to the server has to be stopped as well.
+    if (connecting.current) { connecting.current = false; smbCancel(); }
     cancelFolderSelectionMeasurement();
     folderRequest.current?.abort();
     folderRequest.current = null;

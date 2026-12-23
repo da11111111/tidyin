@@ -14,7 +14,7 @@ public final class TidyinFilesModule: Module {
     private func smbAnswer(_ stage: String, _ action: () throws -> [String: Any]) -> [String: Any] {
         do { return try action().merging(["status": "ok"]) { value, _ in value } }
         catch let failure as SmbFailure {
-            return ["status": "failed", "reason": failure.kind, "code": failure.code]
+            return ["status": "failed", "reason": failure.kind, "code": failure.code, "step": failure.step]
         }
         catch FolderError.requiresAccess { return ["status": "failed", "reason": "access", "code": ""] }
         catch {
@@ -91,6 +91,10 @@ public final class TidyinFilesModule: Module {
         Name("TidyinFiles")
 
         OnCreate {
+            // Only the link the screens wait for reports how far connecting has come.
+            self.bookmark.share.browse.onStep = { [weak self] step in
+                self?.sendEvent("onDirectoryProgress", ["stage": "connect", "step": step])
+            }
             LivePreviewView.leaseFor = { [weak self] scope, path, identity in
                 self?.mediaLease(scope: scope, path: path, identity: identity, operation: "livePreview")
             }
@@ -684,7 +688,7 @@ public final class TidyinFilesModule: Module {
         }.runOnQueue(bookmarkQueue)
 
         AsyncFunction("openRecentFolder") { (id: String) -> [String: Any] in
-            self.smbAnswer("openRecent") { try self.bookmark.open(id); return [:] }
+            self.smbAnswer("openRecent") { try self.bookmark.openRecent(id); return [:] }
         }.runOnQueue(smbQueue)
 
         AsyncFunction("removeRecentFolder") { (id: String) -> Bool in

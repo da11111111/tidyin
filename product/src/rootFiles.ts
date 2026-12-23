@@ -63,7 +63,7 @@ type RootFilesModule = {
   smbManage?: (server: string, user: string, password: string, share: string, path: string, remember: boolean) => Promise<SmbAnswer>;
   smbCancel?: () => void;
   isSharedRoot?: (rootId: string) => boolean;
-  smbLastFailure?: () => { reason: string; code: string } | null;
+  smbLastFailure?: () => { reason: string; code: string; step?: string } | null;
   probeRoot?: (check: ProbeCheck, attempts: number, intervalMs: number) => Promise<ProbeRow[]>;
   readDirectory: (segments: readonly string[]) => Promise<DirectoryListing>;
   readDirectoryWithProgress?: (segments: readonly string[], request: string) => Promise<DirectoryListing>;
@@ -158,7 +158,11 @@ export type RarInput = { path: string; fingerprint: string; retain?: 'false' };
 type RarHeader = 'standalone' | 'first' | 'continuation' | 'unreadable';
 type ImportProgress = { id: string; copied: number; total: number };
 type ArchiveProgress = { completed: number; total: number };
-export type DirectoryProgress = { stage: 'select' | 'read'; request?: string; completed?: number; total?: number };
+/** The parts of connecting to a share, in order. */
+export type ConnectStep = 'connect' | 'signin' | 'read';
+export type DirectoryProgress = {
+  stage: 'select' | 'read' | 'connect'; step?: ConnectStep; request?: string; completed?: number; total?: number;
+};
 
 export function watchDirectoryProgress(listener: (event: DirectoryProgress) => void) {
   return rootFiles?.addListener('onDirectoryProgress', listener);
@@ -277,7 +281,7 @@ export type RecentFolder = {
   /** A folder chosen in the Files app that turned out to be on a share. */
   network?: boolean;
 };
-export type SmbAnswer = { status: 'ok'; names?: string[] } | { status: 'failed'; reason: string; code: string };
+export type SmbAnswer = { status: 'ok'; names?: string[] } | { status: 'failed'; reason: string; code: string; step?: string };
 
 /** False on an installed app older than the managed folder screen. */
 export function folderScreenAvailable() { return !!rootFiles?.folderHistory; }
@@ -298,10 +302,12 @@ export function smbLastFailure() { return rootFiles?.smbLastFailure?.() ?? null;
 export class FolderFailure extends Error {
   readonly reason: string;
   readonly code: string;
-  constructor(reason: string, code: string) {
+  readonly step: string;
+  constructor(reason: string, code: string, step = '') {
     super(`Folder could not be opened: ${reason}`);
     this.reason = reason;
     this.code = code;
+    this.step = step;
   }
 }
 
@@ -318,7 +324,7 @@ async function switched(change: () => Promise<boolean>): Promise<boolean> {
 
 async function accepted(answer: Promise<SmbAnswer>) {
   const result = await answer;
-  if (result.status === 'failed') throw new FolderFailure(result.reason, result.code);
+  if (result.status === 'failed') throw new FolderFailure(result.reason, result.code, result.step);
   return true;
 }
 

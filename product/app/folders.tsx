@@ -53,7 +53,7 @@ export default function ManagedFolders() {
         if (error instanceof FolderFailure) failed = error;
         throw error;
       }
-    }, entry.kind === 'smb');
+    }, entry.kind === 'smb' ? { server: entry.server ?? '', step: 'connect' } : undefined);
     // Shown once the progress window has gone: an alert over it would be closed together with it.
     const failure = failed;
     if (failure) setTimeout(() => offer(entry, failure), 500);

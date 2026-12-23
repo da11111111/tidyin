@@ -35,7 +35,24 @@ test('the folder screens get one clearFailure for their whole life', async () =>
 // Connecting can take many seconds and sends no progress of its own.
 test('a choice that talks to a server shows progress from the start', async () => {
   const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
-  assert.match(await read('../src/useManagedFolderSwitch.ts'), /if \(connects\) setOptimization\(\{\}\);/);
-  assert.match(await read('../app/smb.tsx'), /manageShare\([^)]*\), true\)/);
-  assert.match(await read('../app/folders.tsx'), /\}, entry\.kind === 'smb'\);/);
+  assert.match(await read('../src/useManagedFolderSwitch.ts'), /if \(share\) \{ setOptimizationCancellable\(true\); setOptimization\(\{ step: share\.step, server: share\.server \}\); \}/);
+  assert.match(await read('../app/smb.tsx'), /manageShare\([^)]*\), \{ server: host \}\)/);
+  assert.match(await read('../app/folders.tsx'), /entry\.kind === 'smb' \? \{ server: entry\.server \?\? '', step: 'connect' \}/);
+});
+
+test('a failure says which part of connecting it happened in', () => {
+  assert.equal(smbFailureText({ reason: 'auth', code: '', step: 'signin' }, labels.ja),
+    '「サインイン中」で失敗しました。\nユーザー名かパスワードが違います。');
+  assert.equal(smbFailureText({ reason: 'auth', code: '', step: '' }, labels.ja), 'ユーザー名かパスワードが違います。');
+  assert.equal(smbFailureText({ reason: 'cancelled', code: '', step: 'connect' }, labels.ja), '');
+});
+
+test('the steps the native side reports are the ones the window knows, in the same order', async () => {
+  const reported = [...new Set([...module.matchAll(/enter\("([a-z]+)"\)/g)].map((match) => match[1]))];
+  assert.deepEqual(reported.sort(), ['connect', 'read', 'signin']);
+  const window = await readFile(new URL('../src/FolderOptimizationModal.tsx', import.meta.url), 'utf8');
+  assert.match(window, /\['connect', 'signin', 'read'\]/);
+  for (const key of ['smbStepConnect', 'smbStepSignin', 'smbStepRead']) {
+    assert.ok(labels.ja[key] && labels.en[key], key);
+  }
 });

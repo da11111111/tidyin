@@ -1,5 +1,9 @@
 {
   "ja": {
+    "smbStepConnect": "接続中",
+    "smbStepSignin": "サインイン中",
+    "smbStepRead": "読み込み中",
+    "smbFailedAt": "「{step}」で失敗しました。",
     "onThisDevice": "このiPhone",
     "filesShare": "「ファイル」経由のSMB",
     "smbConnected": "接続中",
@@ -16,7 +20,6 @@
     "smbGuest": "ゲストで接続",
     "smbRemember": "パスワードを保存",
     "smbConnect": "接続する",
-    "smbConnecting": "接続しています…",
     "smbShares": "共有フォルダ",
     "smbNoShares": "共有フォルダがありません。",
     "smbNoFolders": "中にフォルダはありません",
@@ -286,6 +289,10 @@
     "logError": "ログの操作を完了できませんでした。"
   },
   "en": {
+    "smbStepConnect": "Connecting",
+    "smbStepSignin": "Signing in",
+    "smbStepRead": "Loading",
+    "smbFailedAt": "Failed while: {step}.",
     "onThisDevice": "This iPhone",
     "filesShare": "SMB through Files",
     "smbConnected": "Connected",
@@ -302,7 +309,6 @@
     "smbGuest": "Connect as guest",
     "smbRemember": "Save password",
     "smbConnect": "Connect",
-    "smbConnecting": "Connecting…",
     "smbShares": "Shared folders",
     "smbNoShares": "No shared folders were found.",
     "smbNoFolders": "No folders inside",

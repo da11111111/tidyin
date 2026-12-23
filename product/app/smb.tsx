@@ -7,8 +7,8 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, Te
 import { reportException } from '../src/diagnostics.ts';
 import { FolderOptimizationModal } from '../src/FolderOptimizationModal';
 import { useLabels } from '../src/labels';
-import { manageShare, smbCancel, smbFolders, smbShares, type SmbAnswer } from '../src/rootFiles';
-import { smbFailureText } from '../src/smbText';
+import { manageShare, smbCancel, smbFolders, smbShares, watchDirectoryProgress, type ConnectStep, type SmbAnswer } from '../src/rootFiles';
+import { smbFailureText, stepLabels } from '../src/smbText';
 import { ActionButton, SettingsGroup, SettingsRow, SwitchRow, ui } from '../src/ui';
 import { useManagedFolderSwitch } from '../src/useManagedFolderSwitch';
 
@@ -27,9 +27,13 @@ export default function SmbScreen() {
   const [remember, setRemember] = useState(true);
   const [step, setStep] = useState<Step>({ at: 'form' });
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<{ reason: string; code: string } | null>(null);
+  const [failure, setFailure] = useState<{ reason: string; code: string; step?: string } | null>(null);
+  // Set while the connect button's request is running: the window shows how far it has come.
+  const [connecting, setConnecting] = useState<ConnectStep | null>(null);
   // Only the latest request may change the screen.
   const latest = useRef(0);
+  // Going back to the list of shares shows what was received, without connecting again.
+  const shares = useRef<string[]>([]);
   const { clearFailure } = folder;
 
   useFocusEffect(useCallback(() => {
@@ -40,7 +44,7 @@ export default function SmbScreen() {
     setStep({ at: 'form' });
     setFailure(null);
     clearFailure();
-    return () => { latest.current += 1; smbCancel(); setBusy(false); };
+    return () => { latest.current += 1; smbCancel(); setBusy(false); setConnecting(null); };
   }, [params.server, params.user, clearFailure]));
 
   const name = guest ? '' : user.trim();
@@ -64,20 +68,37 @@ export default function SmbScreen() {
     }
   }
 
-  const connect = () => ask(() => smbShares(host, name, secret), (names) => setStep({ at: 'shares', names }));
-  const browse = (share: string, path: string) => ask(() => smbFolders(host, name, secret, share, path),
-    (names) => setStep({ at: 'folders', share, path, names }));
-  const use = (share: string, path: string) => folder.switchFolder(
-    () => manageShare(host, name, secret, share, path, remember), true);
-
-  function back() {
+  async function connect() {
+    setConnecting('connect');
+    const progress = watchDirectoryProgress((event) => {
+      // A cancelled request must not reopen the window.
+      if (event.stage === 'connect' && event.step) setConnecting((current) => current && event.step!);
+    });
+    try {
+      await ask(() => smbShares(host, name, secret), (names) => { shares.current = names; setStep({ at: 'shares', names }); });
+    } finally {
+      progress?.remove();
+      setConnecting(null);
+    }
+  }
+  function stopWaiting() {
     latest.current += 1;
     smbCancel();
     setBusy(false);
+    setConnecting(null);
+  }
+  const browse = (share: string, path: string) => ask(() => smbFolders(host, name, secret, share, path),
+    (names) => setStep({ at: 'folders', share, path, names }));
+  // Already connected, so organizing starts at once; a step shows up only if it has to connect again.
+  const use = (share: string, path: string) => folder.switchFolder(
+    () => manageShare(host, name, secret, share, path, remember), { server: host });
+
+  function back() {
+    stopWaiting();
     setFailure(null);
     if (step.at === 'form') router.navigate('/folders');
     else if (step.at === 'shares') setStep({ at: 'form' });
-    else if (!step.path) void connect();
+    else if (!step.path) setStep({ at: 'shares', names: shares.current });
     else void browse(step.share, step.path.split('/').slice(0, -1).join('/'));
   }
 
@@ -94,8 +115,9 @@ export default function SmbScreen() {
 
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}
     style={{ backgroundColor: colors.background }}>
-    <FolderOptimizationModal progress={folder.optimization} title={text.optimizingFolder} checking={text.checkingFolder}
-      cancelLabel={text.cancel} onCancel={folder.cancellable ? folder.cancel : undefined} />
+    <FolderOptimizationModal title={text.optimizingFolder} checking={text.checkingFolder} cancelLabel={text.cancel}
+      progress={folder.optimization ?? (connecting ? { step: connecting, server: host } : null)}
+      onCancel={connecting ? stopWaiting : folder.cancellable ? folder.cancel : undefined} />
     <Pressable accessibilityRole="button" testID="smb.back" onPress={back} style={styles.back}>
       <SymbolView name="chevron.left" size={17} tintColor={colors.primary} />
       <Text style={{ color: colors.primary, fontSize: 16 }}>{step.at === 'form' ? text.managedFolder : text.smbConnection}</Text>
@@ -133,11 +155,12 @@ export default function SmbScreen() {
     {shownFailure?.reason === 'localNetwork' && <ActionButton title={text.smbOpenSettings}
       onPress={() => { void Linking.openSettings(); }} />}
 
-    {busy ? <View style={styles.busy}>
+    {busy && !connecting && <View style={styles.busy}>
       <ActivityIndicator />
-      <Text style={{ color: colors.text }}>{text.smbConnecting}</Text>
-      <ActionButton title={text.cancel} onPress={() => { latest.current += 1; smbCancel(); setBusy(false); }} />
-    </View> : step.at === 'form'
+      <Text style={{ color: colors.text }}>{text[stepLabels.read]}</Text>
+      <ActionButton title={text.cancel} onPress={stopWaiting} />
+    </View>}
+    {busy ? null : step.at === 'form'
       ? <ActionButton primary title={text.smbConnect} disabled={!host || (!guest && !name)} onPress={() => { void connect(); }} />
       : step.at === 'folders' && <ActionButton primary title={text.smbUseFolder}
           onPress={() => { void use(step.share, step.path); }} />}
