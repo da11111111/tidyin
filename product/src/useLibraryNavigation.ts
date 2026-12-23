@@ -15,14 +15,16 @@ import { sameEntryIdentity } from './fileIdentity.ts';
 import { activeRootId, observeFile, selectRoot, watchDirectoryProgress, type DirectoryListing } from './rootFiles';
 import { directorySwipeTarget, recordDirectoryVisit, sameDirectory, type DirectoryHistory } from './directoryNavigation';
 import { openLibraryMedia, type LibraryMediaSession } from './openLibraryMedia';
-import { readDirectorySnapshotIdentity } from './directorySnapshot';
+import { readDirectorySnapshot, readDirectorySnapshotIdentity } from './directorySnapshot';
+import { coverNewFolders } from './newFolderCovers';
+import { retryDirectoryPreviews } from './previewCache';
 import type { OptimizationProgress } from './FolderOptimizationModal';
 import { directoryVisitEpoch } from './directoryVisitEpoch';
 import { directoryBackgroundRefresh, shouldRefreshSelectedRoot } from './directoryBackgroundRefresh';
 import { reconcileCoverVisit, subscribeCoverReplacements } from './coverNavigation';
 import { openFolder, pickFolder } from './selectFolder';
 import { adTrigger } from './monetization';
-import { optimizeSelectedDirectory, resumeFolderScan, reuseSelectedDirectory } from './optimizeSelectedDirectory';
+import { folderScan, optimizeSelectedDirectory, resumeFolderScan, reuseSelectedDirectory } from './optimizeSelectedDirectory';
 import type { GridColumns } from './LibraryGridPopover';
 import type { useLabels } from './labels';
 
@@ -65,6 +67,7 @@ export function useLibraryNavigation({
   const lastMedia = useRef<LibraryMediaSession | null>(null);
   const [visits] = useState(createDirectoryVisitCache);
   const refreshedDirectories = useRef(new Set<string>());
+  const coverRun = useRef<AbortController | null>(null);
   // What each folder last showed, kept even once outdated: going back shows it at once.
   const shownResults = useRef(new Map<string, Parameters<typeof visits.remember>[1]>());
   const rememberVisit = useCallback((path: readonly string[], result: Parameters<typeof visits.remember>[1]) => {
@@ -336,6 +339,18 @@ export function useLibraryNavigation({
       setPartialAccess(partialAccessFor(next));
       setCachedListing(next.cached);
       setRecoveryPending(next.recoveryPending);
+      // A pull refresh reads only this folder; the ones that just appeared get their covers behind it.
+      if (force && !selecting && next.listing.status === 'complete' && next.indexed && !folderScan.running()) {
+        const { rootId, entries } = next.listing;
+        coverRun.current?.abort();
+        const { signal } = coverRun.current = new AbortController();
+        const failed = (error: unknown) => reportException('index', 'coverNewFolders', error);
+        void coverNewFolders({
+          rootId, path: segments, entries, signal, failed, ready: retryDirectoryPreviews,
+          saved: async (path) => (await readDirectorySnapshot(db, rootId, path))?.listing ?? null,
+          read: async (path) => (await refreshCachedDirectory(db, path, rootId, signal)).listing,
+        }).catch(failed);
+      }
       await rememberOpened(next.listing, segments);
     } catch (error) { failed = true; if (selecting) cancelFolderSelectionMeasurement(); reportException('index', 'refresh', error);
       if (!isCurrent()) return;

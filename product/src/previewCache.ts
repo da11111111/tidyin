@@ -1,6 +1,7 @@
 import { invalidateDirectoryVisits } from './directoryVisitEpoch.ts';
 
-export type PreviewData = { uri: string | null; counts?: { photos: number; videos: number } };
+/** durationMs: undefined until asked, null when it cannot be told. */
+export type PreviewData = { uri: string | null; durationMs?: number | null; counts?: { photos: number; videos: number } };
 
 // Display-only cache survives list remounts. Source access is still checked for
 // every actual operation. A generation prevents late work restoring cleared data.
@@ -48,6 +49,12 @@ export function clearPreviewCache() {
   generation++;
   epoch++;
   invalidateDirectoryVisits();
+  for (const listener of listeners) listener();
+}
+
+/** Contents were saved for folders that had none, so their covers can be looked up now. */
+export function retryDirectoryPreviews() {
+  generation++;
   for (const listener of listeners) listener();
 }
 

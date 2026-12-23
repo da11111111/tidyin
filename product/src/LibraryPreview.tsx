@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import { Animated, Image, StyleSheet, View } from 'react-native';
+import { Animated, Image, StyleSheet, Text, View } from 'react-native';
 import { useAppear } from './useAppear';
 
 import { readAlbum } from './albumCover';
@@ -12,7 +12,8 @@ import { ContextContents } from './ContextContents';
 import { readPreviewDirectory } from './previewDirectory';
 import { forgetPreview, getPreviewCache, lastPreview, peekPreviewCache, previewCacheGeneration, putPreviewCache, subscribePreviewCache, type PreviewData } from './previewCache';
 import { readAlbumCover } from './mediaIndex';
-import { getThumbnail } from './rootFiles';
+import { playbackTime } from './historyText';
+import { getThumbnail, getVideoDuration } from './rootFiles';
 import { createThumbnailRequests } from './thumbnailRequests';
 import type { FileKind, ScannedEntry } from './scanPlan';
 
@@ -94,7 +95,8 @@ export function useLibraryPreview({ rootId, address, item, revision = 0, enabled
 
   useEffect(() => {
     if (!enabled) return;
-    if (getPreviewCache(key)) return;
+    const known = getPreviewCache(key);
+    if (known && (kind !== 'video' || !known.uri || known.durationMs !== undefined)) return;
     traceLibraryEvent('previewResolveStart', { index: traceIndex, itemKind: libraryTraceKind[kind] });
     const controller = new AbortController();
     const { signal } = controller;
@@ -105,8 +107,19 @@ export function useLibraryPreview({ rootId, address, item, revision = 0, enabled
       resolved = { uri };
       setState({ key, generation, ...resolved });
     };
-    void resolvePreview(db, rootId, address, { kind, stableIdentity, modifiedAt, sizeBytes }, signal).then(publish).then(() => {
+    const picture = known ? Promise.resolve(known.uri)
+      : resolvePreview(db, rootId, address, { kind, stableIdentity, modifiedAt, sizeBytes }, signal);
+    // The picture shows first; a video's length follows it.
+    void picture.then(publish).then(async () => {
       settled = true;
+      if (kind !== 'video' || !stableIdentity || !resolved.uri || signal.aborted) return;
+      putPreviewCache(key, resolved, generation);
+      const durationMs = await getVideoDuration(rootId, address, stableIdentity, modifiedAt, sizeBytes)
+        .catch((error) => { reportException('LibraryPreview', 'duration', error); return null; });
+      if (signal.aborted) return;
+      resolved = { ...resolved, durationMs };
+      setState({ key, generation, ...resolved });
+    }).then(() => {
       if (!signal.aborted) traceLibraryEvent('previewResolveEnd', { index: traceIndex, itemKind: libraryTraceKind[kind], ready: !!resolved.uri });
       if (!signal.aborted && resolved.uri) putPreviewCache(key, resolved, generation);
       else if (!signal.aborted) forgetPreview(key);
@@ -133,6 +146,8 @@ type PreviewViewProps = {
   /** Smaller corners for a picture drawn very small. */
   radius?: number;
   grid?: boolean;
+  /** Where the card already writes the times itself. */
+  hideDuration?: boolean;
   onDisplayed?: () => void;
   displayVersion?: number;
   traceIndex?: number;
@@ -144,7 +159,7 @@ type PreviewViewProps = {
 
 const displayedPictures = new Set<string>();
 
-export function LibraryPreviewView({ item, data: { uri }, ratio, selected = false, reduceMotion = true, onDisplayed, displayVersion, traceIndex, contents, contentsOpacity, radius, grid }: PreviewViewProps) {
+export function LibraryPreviewView({ item, data: { uri, durationMs }, ratio, selected = false, reduceMotion = true, onDisplayed, displayVersion, traceIndex, contents, contentsOpacity, radius, grid, hideDuration }: PreviewViewProps) {
   const { colors } = useTheme();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
@@ -174,6 +189,9 @@ export function LibraryPreviewView({ item, data: { uri }, ratio, selected = fals
         onError={() => { traceLibraryEvent('previewImageError', { index: traceIndex, itemKind }); setFailedUri(uri); }} />}
       {item.kind === 'folder' && showImage && <View pointerEvents="none" style={[styles.folderBadge, { backgroundColor: colors.card }]}>
         <SymbolView name="folder.fill" size={14} tintColor={colors.text} />
+      </View>}
+      {grid && !hideDuration && item.kind === 'video' && !!durationMs && <View pointerEvents="none" style={styles.duration}>
+        <Text style={styles.durationText}>{playbackTime(durationMs)}</Text>
       </View>}
       {!!contents && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: contentsOpacity ?? 1 }]}>
         {/* The thumbnail file keeps the picture's shape; only the frame crops it. */}
@@ -205,6 +223,8 @@ const styles = StyleSheet.create({
   preview: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 12 },
   gridPreview: { borderRadius: 2 },
   folderShape: { width: '56%', height: '56%' },
+  duration: { position: 'absolute', right: 4, bottom: 4, borderRadius: 4, paddingHorizontal: 4, backgroundColor: 'rgba(0,0,0,0.6)' },
+  durationText: { color: '#fff', fontSize: 11, fontVariant: ['tabular-nums'] },
   folderBadge: { position: 'absolute', left: 4, bottom: 4, borderRadius: 6, padding: 3 },
   check: { position: 'absolute', right: 5, bottom: 5, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   smallCheck: { right: 2, bottom: 2, width: 15, height: 15, borderRadius: 8 },

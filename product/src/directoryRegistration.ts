@@ -1,3 +1,4 @@
+import { reportDiagnostic } from './diagnostics.ts';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { applyDirectoryScanInTransaction } from './directoryIndex.ts';
@@ -69,7 +70,11 @@ export async function recordDirectoryListing(
           },
         },
       );
-      if (result.status !== 'applied') throw new DeferredDirectoryRegistration();
+      if (result.status !== 'applied') {
+        // Without this the log cannot say why a folder never gets saved.
+        reportDiagnostic('directoryIndex', result.reason);
+        throw new DeferredDirectoryRegistration();
+      }
       await tx.runAsync(
         `INSERT INTO directory_snapshots (root_id, path, parent_id, label, directory_label, scanned_at)
          VALUES (?, ?, ?, ?, ?, ?)

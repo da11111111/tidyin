@@ -10,7 +10,7 @@ import { libraryStyles as styles } from './libraryStyles';
 import type { DirectoryListing } from './rootFiles';
 
 /** The name of the folder on screen, what it holds, and the way back. */
-export function LibraryBreadcrumb({ text, path, listing, loading, canReturn, screenMotion, swipedFrom, settleSwipe, chooseFolder, back }: {
+export function LibraryBreadcrumb({ text, path, listing, loading, canReturn, screenMotion, swipedFrom, settleSwipe, back }: {
   text: ReturnType<typeof useLabels>;
   path: readonly string[];
   listing: Extract<DirectoryListing, { status: 'complete' }>;
@@ -19,7 +19,6 @@ export function LibraryBreadcrumb({ text, path, listing, loading, canReturn, scr
   screenMotion: ScreenMotion | null;
   swipedFrom: string | null;
   settleSwipe: () => void;
-  chooseFolder: () => void;
   back: () => void;
 }) {
   const { colors } = useTheme();
@@ -40,12 +39,10 @@ export function LibraryBreadcrumb({ text, path, listing, loading, canReturn, scr
         style={styles.folderBack}>
         <SymbolView name="chevron.left" size={19} tintColor={colors.primary} />
       </Pressable>}>
-      {path.length === 0 ? <Pressable accessibilityRole="button" accessibilityLabel={text.chooseFolder}
-        disabled={loading} onPress={traceLibraryButton('buttonRoot', () => { chooseFolder(); })} style={styles.rootLabel}>
+      {path.length === 0 ? <View style={styles.rootLabel}>
         <SymbolView name="folder" size={20} tintColor={colors.text} />
         <Text numberOfLines={2} style={[styles.breadcrumbText, styles.rootName, { color: colors.text }]}>{listing.label}</Text>
-        <SymbolView name="chevron.right" size={13} tintColor={colors.text} />
-      </Pressable> : <Text numberOfLines={2} style={[styles.breadcrumbText, { color: colors.text }]}>
+      </View> : <Text numberOfLines={2} style={[styles.breadcrumbText, { color: colors.text }]}>
         {listing.directoryLabel || currentDirectoryName(listing.label, path)}
       </Text>}
       </DirectoryTitle>

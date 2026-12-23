@@ -203,6 +203,7 @@ async function performReadAndIndex(
   // A read may have indexed an entry under a new row; keep its favorites and history.
   if (!cached && indexed && listing.status === 'complete') await restoreDetachedMarks(db, listing.rootId)
     .catch((error) => { reportException('index', 'restoreDetachedMarks', error); });
-  if (!cached && indexed && listing.status === 'complete') listing = await addIndexedDates(db, listing, path).catch((error) => { reportException('index', 'addIndexedDates', error); return listing; });
+  // A listing that could not be saved still shows the dates already known, or it would sort by name.
+  if (!cached && listing.status === 'complete') listing = await addIndexedDates(db, listing, path).catch((error) => { reportException('index', 'addIndexedDates', error); return listing; });
   return { listing, indexed, recoveryPending, cached };
 }

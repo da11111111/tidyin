@@ -5,6 +5,9 @@
   "apple": {
     "modules": [
       "TidyinFilesModule"
+    ],
+    "appDelegateSubscribers": [
+      "TidyinOrientationSubscriber"
     ]
   }
 }

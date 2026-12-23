@@ -101,9 +101,8 @@ export function useTrashActions(context: TrashContext, runOperation: RunOperatio
       const moved = await trashSelected(db, selections);
       if (moved === 'blocked' || moved === 'pending') { setNotice(text.trashBlocked); return; }
 
-      let complete = moved === 'committed';
+      const complete = moved === 'committed';
       const permanent = networkDelete || permanentDelete;
-      if (permanent && !await purgeItems(db, plan.rootId, itemIDs)) complete = false;
       const refreshed = await readAndIndex(db, path, plan.rootId);
       showRefreshed(context, refreshed);
       if (complete) {
@@ -111,6 +110,9 @@ export function useTrashActions(context: TrashContext, runOperation: RunOperatio
         succeed();
       }
       else setNotice(permanent ? text.purgeFailed : text.trashBlocked);
+      // The entries are already out of the list. Removing them for good can take long,
+      // so it goes on behind the screen; anything left over is retried later.
+      if (permanent) removeForGood(plan.rootId, itemIDs);
     } catch (error) {
       reportException('index', 'confirmDelete', error);
       setNotice(permanentDelete ? text.purgeFailed : text.trashBlocked);
@@ -120,6 +122,11 @@ export function useTrashActions(context: TrashContext, runOperation: RunOperatio
       inFlightRef.current = false;
       setLoading(false);
     }
+  }
+
+  function removeForGood(rootId: string, itemIDs: readonly string[]) {
+    void purgeItems(db, rootId, itemIDs).then((done) => { if (!done) setNotice(text.purgeFailed); })
+      .catch((error) => { reportException('index', 'purgeDeleted', error); setNotice(text.purgeFailed); });
   }
 
   function restoreHere() {

@@ -168,6 +168,32 @@ test('delete: keeps the entries and says so when it cannot', async (t) => {
   }
 });
 
+test('delete: says so when removing for good fails, after showing the new list', async (t) => {
+  const view = await library(t, { native: { isNetworkRoot: async () => true, purgeTrashEntry: async () => false } });
+  await remove(view, [file('a'), file('b')]);
+  assert.equal(view.of('purgeTrashEntry').length, 2);
+  assert.equal(view.of('setListing').length, 1);
+  assert.deepEqual(view.notices(), ['purgeFailed']);
+  assert.equal(view.inFlight.current, false);
+});
+
+test('delete: the screen is free while entries are still being removed for good', async (t) => {
+  let finish;
+  const slow = new Promise((done) => { finish = done; });
+  const view = await library(t, { native: { isNetworkRoot: async () => true, purgeTrashEntry: () => slow } });
+  await remove(view, [file('a')]);
+  assert.equal(view.inFlight.current, false);
+  assert.equal(view.of('setLoading').at(-1)[0], false);
+  assert.equal(view.of('setLeavingPaths').at(-1)[0], null);
+  assert.equal(view.of('setListing').length, 1);
+  // Another delete may start meanwhile.
+  await remove(view, [file('b')]);
+  assert.equal(view.of('trashSelected').length, 2);
+  finish(false);
+  await settle();
+  assert.equal(view.notices().at(-1), 'purgeFailed');
+});
+
 test('delete: a file that changed since it was listed is left alone', async (t) => {
   const view = await library(t);
   await remove(view, [{ ...file('a'), expectedIdentity: 'another' }]);
