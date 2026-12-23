@@ -619,7 +619,8 @@
         "spec/DESIGN.md",
         "spec/REQUIREMENTS.md",
         "spec/UI_DESIGN.md",
-        "spec/TEST_SPEC.md"
+        "spec/TEST_SPEC.md",
+        "spec/addenda/folder-hierarchy.md"
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "local_checks_passed",
