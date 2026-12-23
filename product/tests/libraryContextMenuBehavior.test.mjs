@@ -79,7 +79,7 @@ function setup(t) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   t.mock.method(performance, 'now', () => clock);
   globalThis.requestAnimationFrame = (run) => run();
-  const seen = { overlay: null, locked: false, raised: null, ran: [] };
+  const seen = { overlay: null, locked: false, ran: [] };
   globalThis.fake = { overlay: {
     present: (next) => { seen.overlay = { ...next }; },
     update: (id, patch) => { if (seen.overlay?.id === id) Object.assign(seen.overlay, patch); },
@@ -95,7 +95,6 @@ function setup(t) {
     listViewportRef: { current: viewport }, listGeometryRevision: revision, previewIndex: 3, previewRadius: 2,
     pendingPresses, actions: [{ id: 'select', title: 's', symbol: 'x' }], dark: false,
     colors: { border: '', text: '' }, cancelLabel: 'c', executeAction: (id) => seen.ran.push(id),
-    setPreviewLayer: (index, active) => { seen.raised = active ? index : null; },
     setContextMenuOpen: (owner, open) => { seen.locked = open; },
   };
   const render = renderHook(() => useLibraryContextMenu(options));
@@ -197,4 +196,16 @@ test('a list that was laid out again between touch and recognition still opens t
   s.menu();
   assert.equal(s.seen.overlay.interactive, true);
   assert.equal(s.progress(), 1);
+});
+
+test('the item hides its picture only while the copy over the screen is moving', (t) => {
+  const s = setup(t);
+  const nativeEvent = s.press();
+  assert.deepEqual([s.menu().presented, s.menu().lifted], [true, false]);
+  s.wait(400);
+  s.menu().onContextLongPress({ nativeEvent });
+  assert.deepEqual([s.menu().presented, s.menu().lifted], [true, true]);
+  s.menu().onPressOut();
+  s.seen.overlay.onCancel();
+  assert.deepEqual([s.menu().presented, s.menu().lifted], [false, false]);
 });

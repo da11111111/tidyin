@@ -42,5 +42,5 @@ test('the list connects menu ownership to native scroll correction and cleanup',
   assert.match(entry, /const resetOverlay = useCallback\([\s\S]*?setOwnMenuLock\(false\)/);
   assert.match(entry, /useEffect\(\(\) => \(\) => \{[\s\S]*?setOwnMenuLock\(false\)/);
   assert.match(entry, /previousWindow\.current = \{ width, height: windowHeight \};\s*resetOverlay\(\)/);
-  assert.match(entry, /overlayPrepared\.current && \(listingStatus !== 'complete' \|\| selected \|\| loading\)/);
+  assert.match(entry, /phase\.current !== 'idle' && \(listingStatus !== 'complete' \|\| selected \|\| loading\)/);
 });

@@ -11,8 +11,8 @@ const corners = [
   { right: false, bottom: true, rotation: '270deg' },
 ] as const;
 
-// Shade around the live list preview. The preview itself is never remounted,
-// so the menu and the dimming can appear together without waiting for an image.
+// Shade around the lifted picture. The picture is mounted when the finger lands, so
+// the menu and the dimming can appear together without waiting for an image.
 export function ContextMenuShade({ target, frame, values, cornerRadius, onDismiss, dismissLabel }: {
   target: ContextRect; frame: ContextRect; cornerRadius: number; values: ContextPreviewAnimation; onDismiss: () => void; dismissLabel: string;
 }) {

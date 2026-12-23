@@ -6,8 +6,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Button, FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { useLabels } from '../src/labels';
-import { LibraryCell } from '../src/LibraryCell';
-import { MediaCard, MediaCellLayer, useGridColumns, useMediaMenuList } from '../src/MediaGrid';
+import { MediaCard, useGridColumns, useMediaMenuList } from '../src/MediaGrid';
 import { restoreDetachedMarks } from '../src/detachedMarks';
 import { getFavorites, setFavorite, type MediaRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
@@ -128,8 +127,7 @@ export default function Favorites() {
         {grid.control}
       </View>
       <View {...menu.frame} style={styles.grid}>
-        <MediaCellLayer.Provider value={menu.activeRow}>
-          <FlatList {...menu.list} key={grid.columns} numColumns={grid.columns} CellRendererComponent={LibraryCell}
+          <FlatList {...menu.list} key={grid.columns} numColumns={grid.columns}
             data={rows}
             keyExtractor={({ id }) => id}
             renderItem={({ item, index }) => <MediaCard rootId={root!} address={item.relative_path}
@@ -149,7 +147,6 @@ export default function Favorites() {
             ListEmptyComponent={error ? undefined : <EmptyState symbol="star" label={text.favoritesEmpty} />}
             ListFooterComponent={more ? <Button title={text.more} disabled={loading} onPress={() => { void showMore(); }} /> : undefined}
           />
-        </MediaCellLayer.Provider>
       </View>
       {status.panel}
     </View>

@@ -16,6 +16,7 @@ import type { useLabels } from './labels';
 import { libraryStyles as styles } from './libraryStyles';
 import type { PendingLibraryPresses } from './pendingLibraryPress';
 import type { ZipSelection } from './zipSelection';
+import { useLiftedPicture } from './LibraryContextOverlay';
 
 const aspectRatios = { 1: undefined, 2: 1, 3: 1, 4: 1 };
 type Entry = LibraryEntryItem;
@@ -37,8 +38,6 @@ export type LibraryEntryPresentationContext = {
   listGeometryRevision: { current: number };
   previewIndex: number;
   previewVisible: boolean;
-  previewActive: boolean;
-  setPreviewLayer: (index: number, active: boolean) => void;
   setContextMenuOpen: (owner: symbol, open: boolean) => void;
   pendingPresses: PendingLibraryPresses;
   text: ReturnType<typeof useLabels>;
@@ -55,8 +54,8 @@ export type LibraryEntryContext = LibraryEntryPresentationContext & LibraryEntry
 
 export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryContext }) {
   const { path, selected, selectedPaths, loading, listing, currentColumns, colors, dark, reduceMotion,
-    width, windowHeight, listViewportRef, listGeometryRevision, previewIndex, previewVisible, previewActive,
-    setPreviewLayer, setContextMenuOpen, pendingPresses, text, load, thumbnailDisplayed, measurementVersion } = ctx;
+    width, windowHeight, listViewportRef, listGeometryRevision, previewIndex, previewVisible,
+    setContextMenuOpen, pendingPresses, text, load, thumbnailDisplayed, measurementVersion } = ctx;
   const { canEdit, actions, executeAction, beginMove, playMedia } = createLibraryEntryActions(item, ctx);
   const folder = item.kind === 'folder';
   const parent = 'parentPath' in item ? item.parentPath : path;
@@ -89,27 +88,27 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     selectionTap.current = null;
   }, [marked, selected, previewIndex]);
 
-  const { expanded, lifted, contentsFade, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } = useLibraryContextMenu({
+  const { expanded, lifted, presented, overlayId, contentsFade, entryRef, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } = useLibraryContextMenu({
     loading, selected: !!selected, listingStatus: listing.status,
     width, windowHeight, reduceMotion, listViewportRef, listGeometryRevision, previewIndex,
-    setPreviewLayer, setContextMenuOpen, pendingPresses, actions, executeAction, dark, colors, cancelLabel: text.cancel,
+    setContextMenuOpen, pendingPresses, actions, executeAction, dark, colors, cancelLabel: text.cancel,
     previewRadius: currentColumns === 1 ? listPreviewRadius : gridPreviewRadius,
   });
   const preview = previewEnabled ? (
     <LibraryPreviewView item={item} data={displayedPreview}
       onDisplayed={previewVisible ? thumbnailDisplayed : undefined} displayVersion={measurementVersion}
       ratio={aspectRatios[currentColumns]} grid={currentColumns !== 1} photoLabel={text.photo} videoLabel={text.video}
-      selected={!!selected && !!marked} reduceMotion={reduceMotion} traceIndex={previewIndex}
-      lifted={lifted} contentsOpacity={contentsFade} contents={expanded && listing.status === 'complete' ? previewContents(listing.rootId, address, item) : undefined} />
+      selected={!!selected && !!marked} reduceMotion={reduceMotion} traceIndex={previewIndex} />
   ) : null;
+  // The copy that rises over the screen for the menu; it can show what the item holds.
+  useLiftedPicture(overlayId, presented && previewEnabled ? (
+    <LibraryPreviewView item={item} data={displayedPreview} lifted
+      ratio={aspectRatios[currentColumns]} grid={currentColumns !== 1} photoLabel={text.photo} videoLabel={text.video}
+      contentsOpacity={contentsFade} contents={expanded && listing.status === 'complete' ? previewContents(listing.rootId, address, item) : undefined} />
+  ) : null);
   const animatedPreview = preview && (
-    <View ref={entryRef} collapsable={false} style={[
-      currentColumns !== 1 && { width: '100%' }, previewActive && styles.previewLayer,
-    ]}>
-      {/* Keep the displayed image mounted and animate it through the shade's opening. */}
-      <Animated.View style={{ transform: [
-        { translateX: previewValues.x }, { translateY: previewValues.y }, { scale: previewValues.scale },
-      ] }}>{preview}</Animated.View>
+    <View ref={entryRef} collapsable={false} style={[currentColumns !== 1 && { width: '100%' }, lifted && { opacity: 0 }]}>
+      {preview}
     </View>
   );
   const content = currentColumns === 1
@@ -158,10 +157,10 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
       traceLibraryEvent('pressIn', { index: previewIndex, selected: !!marked, active: true, ready: canEdit });
     } : undefined} style={[currentColumns === 1 ? [row, styles.fileRow] : {
       width: (width - 8) / currentColumns, position: 'relative' as const,
-    }, currentColumns !== 1 && styles.gridCell, previewActive && styles.previewLayer, pulse,
+    }, currentColumns !== 1 && styles.gridCell, pulse,
       // With reduced motion the pulse is a fade, and nothing shrinks or slides.
       !reduceMotion && { opacity: motion.opacity, transform: [...motion.transform, ...(pulse.transform ?? [])] }]}>
-      <View collapsable={false} style={[styles.fileName, previewActive && styles.previewLayer]}>{entry}</View>
+      <View collapsable={false} style={styles.fileName}>{entry}</View>
       {/* A card has no button of its own; a long press opens its menu. */}
       {currentColumns === 1 && <View pointerEvents={selected ? 'none' : 'auto'}
         accessibilityElementsHidden={!!selected} importantForAccessibility={selected ? 'no-hide-descendants' : 'auto'}

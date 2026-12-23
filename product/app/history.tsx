@@ -17,8 +17,7 @@ import { openLibraryMedia } from '../src/openLibraryMedia';
 import { listPlaylist } from '../src/listPlaylist';
 import { failureText, type OpenFailure } from '../src/openFailure';
 import { limitHistory, readPlaybackSettings } from '../src/playbackSettings';
-import { LibraryCell } from '../src/LibraryCell';
-import { MediaCard, MediaCellLayer, useGridColumns, useMediaMenuList } from '../src/MediaGrid';
+import { MediaCard, useGridColumns, useMediaMenuList } from '../src/MediaGrid';
 import { activeRootId } from '../src/rootFiles';
 import { playbackTime } from '../src/historyText';
 import { EmptyState } from '../src/EmptyState';
@@ -126,8 +125,7 @@ export default function History() {
       </View>
       {!recording && <Text style={{ color: colors.text }}>{text.historyOff}</Text>}
       <View {...menu.frame} style={styles.grid}>
-      <MediaCellLayer.Provider value={menu.activeRow}>
-      <FlatList {...menu.list} key={grid.columns} numColumns={grid.columns} CellRendererComponent={LibraryCell} data={rows} keyExtractor={({ id }) => id} renderItem={({ item, index }) => {
+      <FlatList {...menu.list} key={grid.columns} numColumns={grid.columns} data={rows} keyExtractor={({ id }) => id} renderItem={({ item, index }) => {
         const watched = item.completed === 1;
         const length = item.duration_ms;
         const progress = watched ? 1 : length ? Math.min(1, item.position_ms / length) : 0;
@@ -159,7 +157,6 @@ export default function History() {
         setMore(false);
       })} /> : undefined}
       />
-      </MediaCellLayer.Provider>
       </View>
       {status.panel}
     </View>

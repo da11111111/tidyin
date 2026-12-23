@@ -13,6 +13,9 @@ import { createLibraryPressGate } from './libraryPressGate';
 import { animateContextPreview, createContextPreviewAnimation, setContextPreviewDestination } from './contextPreviewAnimation';
 import { createContextPreviewTimeline } from './contextPreviewTimeline';
 
+/** Where the lifted picture is: not there, drawn over the item but unseen, ready to move, or moving. */
+type LiftPhase = 'idle' | 'prepared' | 'ready' | 'lifted';
+
 type ContextMenuOptions = {
   loading: boolean;
   selected: boolean;
@@ -24,7 +27,6 @@ type ContextMenuOptions = {
   listGeometryRevision: { current: number };
   previewIndex: number;
   previewRadius: number;
-  setPreviewLayer: (index: number, active: boolean) => void;
   setContextMenuOpen: (owner: symbol, open: boolean) => void;
   actions: LibraryMenuAction[];
   executeAction: (id: LibraryMenuAction['id'], favoritedAt?: number) => void;
@@ -36,7 +38,7 @@ type ContextMenuOptions = {
 
 export function useLibraryContextMenu(options: ContextMenuOptions) {
   const { loading, selected, listingStatus, width, windowHeight, reduceMotion, listViewportRef,
-    listGeometryRevision, previewIndex, setPreviewLayer, setContextMenuOpen, actions, executeAction,
+    listGeometryRevision, previewIndex, setContextMenuOpen, actions, executeAction,
     dark, colors, cancelLabel, pendingPresses, previewRadius } = options;
   const [measurementGuard] = useState(() => createContextMeasurementGuard<ElementRef<typeof View> | null>());
   const [menuOwner] = useState(() => Symbol('library-context-menu'));
@@ -50,9 +52,10 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     set: (callback, delay) => setTimeout(callback, delay),
     clear: (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle),
   }));
-  const previewStarted = useRef(false);
-  const overlayPrepared = useRef(false);
-  const overlayReady = useRef(false);
+  const phase = useRef<LiftPhase>('idle');
+  // The same value for drawing; the ref is what callbacks read at once.
+  const [shownPhase, setShownPhase] = useState<LiftPhase>('idle');
+  const enterPhase = useCallback((next: LiftPhase) => { phase.current = next; setShownPhase(next); }, []);
   const animationVersion = useRef(0);
   const cancelPreviewTimer = useCallback(() => previewTimeline.cancel(), [previewTimeline]);
   const menuVersion = useRef(0);
@@ -66,8 +69,6 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
   const menuLocked = useRef(false);
   // While the menu is open the lifted thumbnail shows what the item holds.
   const [expanded, setExpanded] = useState(false);
-  // True from the moment the thumbnail starts to grow, not from the touch.
-  const [lifted, setLifted] = useState(false);
   // Its own value: a view that comes and goes must not share the one that lifts the thumbnail.
   const [contentsFade] = useState(() => new Animated.Value(0));
   // Started after the contents are on screen, so the whole fade is seen.
@@ -91,7 +92,7 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     const cancelled = pressGate.cancel(activePressToken.current);
     if (cancelled) traceLibraryEvent('pressCancel', { token: activePressToken.current ?? undefined,
       active: true, interactive: false, locked: menuLocked.current, index: previewIndex });
-    traceLibraryEvent('previewReset', { token: activePressToken.current ?? undefined, active: overlayPrepared.current,
+    traceLibraryEvent('previewReset', { token: activePressToken.current ?? undefined, active: phase.current !== 'idle',
       interactive: longPressActivated.current, locked: menuLocked.current, index: previewIndex });
     releasePendingPress();
     cancelPreviewTimer();
@@ -100,22 +101,18 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     ++animationVersion.current;
     pressedGeometry.current = null;
     pressStartedAt.current = null;
-    previewStarted.current = false;
-    overlayPrepared.current = false;
-    overlayReady.current = false;
+    enterPhase('idle');
     longPressActivated.current = false;
     pressGate.complete(activePressToken.current);
     previewValues.progress.stopAnimation();
     previewValues.progress.setValue(0);
-    setLifted(false);
     overlay.dismiss(overlayId);
     setOwnMenuLock(false);
-    setPreviewLayer(previewIndex, false);
   }, [cancelPreviewTimer, measurementGuard, overlay, overlayId, previewValues, previewIndex,
-    pressGate, releasePendingPress, setOwnMenuLock, setPreviewLayer]);
+    pressGate, releasePendingPress, setOwnMenuLock, enterPhase]);
   useEffect(() => () => {
     // The entry went away while its thumbnail was lifted: the menu would be left with nothing in it.
-    if (previewStarted.current) traceLibraryEvent('previewReset', { active: false, ready: false, locked: menuLocked.current, index: previewIndex });
+    if (phase.current === 'lifted') traceLibraryEvent('previewReset', { active: false, ready: false, locked: menuLocked.current, index: previewIndex });
     cancelPreviewTimer();
     releasePendingPress();
     measurementGuard.invalidate();
@@ -125,11 +122,10 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     pressGate.cancel(activePressToken.current, true);
     overlay.dismiss(overlayId);
     setOwnMenuLock(false);
-    setPreviewLayer(previewIndex, false);
   }, [cancelPreviewTimer, measurementGuard, overlay, overlayId, previewValues, previewIndex, pressGate,
-    releasePendingPress, setOwnMenuLock, setPreviewLayer]);
+    releasePendingPress, setOwnMenuLock]);
   useEffect(() => {
-    if (overlayPrepared.current && (listingStatus !== 'complete' || selected || loading)) resetOverlay();
+    if (phase.current !== 'idle' && (listingStatus !== 'complete' || selected || loading)) resetOverlay();
   }, [listingStatus, selected, loading, resetOverlay]);
   const previousWindow = useRef({ width, height: windowHeight });
   useEffect(() => {
@@ -138,13 +134,12 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     resetOverlay();
   }, [width, windowHeight, resetOverlay]);
   const startPrepared = (token: number) => {
-    if (token !== menuVersion.current || !overlayPrepared.current || !overlayReady.current || previewStarted.current) return;
+    if (token !== menuVersion.current || phase.current !== 'ready') return;
     // Reduced motion must not reveal the menu before the long press is recognized.
     if (reduceMotion && pressStartedAt.current !== null && !menuLocked.current) return;
     previewTimeline.schedule(pressStartedAt.current, menuLocked.current, (duration) => {
-      if (token !== menuVersion.current || !overlayPrepared.current) return;
-      previewStarted.current = true;
-      setLifted(true);
+      if (token !== menuVersion.current || phase.current === 'idle') return;
+      enterPhase('lifted');
       traceLibraryEvent('previewStart', { token: activePressToken.current ?? undefined,
         duration, active: true, interactive: menuLocked.current, value: 1, index: previewIndex });
       animateContextPreview(previewValues, 1, duration, reduceMotion);
@@ -155,14 +150,14 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     traceLibraryEvent('menuClose', { token: activePressToken.current ?? undefined, active: false,
       interactive: false, locked: menuLocked.current, index: previewIndex });
     traceLibraryEvent('previewClose', { token: activePressToken.current ?? undefined,
-      active: overlayPrepared.current, interactive: false, locked: menuLocked.current, duration: 100, index: previewIndex });
+      active: phase.current !== 'idle', interactive: false, locked: menuLocked.current, duration: 100, index: previewIndex });
     cancelPreviewTimer();
     measurementGuard.invalidate();
     ++menuVersion.current;
     const closing = ++animationVersion.current;
     longPressActivated.current = false;
     overlay.update(overlayId, { interactive: false });
-    if (!previewStarted.current) { resetOverlay(); return; }
+    if (phase.current !== 'lifted') { resetOverlay(); return; }
     Animated.timing(contentsFade, { toValue: 0, duration: reduceMotion ? 0 : 100, useNativeDriver: true }).start();
     animateContextPreview(previewValues, 0, 100, reduceMotion, () => {
       if (closing === animationVersion.current) resetOverlay();
@@ -181,9 +176,7 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     if (token !== menuVersion.current) return;
     const placement = contextPreviewPlacement(rect, viewport);
     setContextPreviewDestination(previewValues, placement);
-    setPreviewLayer(previewIndex, true);
-    overlayPrepared.current = true;
-    overlayReady.current = false;
+    enterPhase('prepared');
     traceLibraryEvent('previewPrepared', { token: activePressToken.current ?? undefined,
       x: rect.x, y: rect.y, targetY: rect.y, viewportY: viewport.y, width: rect.width, height: rect.height, active: true, interactive,
       ready: false, index: previewIndex, revision: listGeometryRevision.current });
@@ -191,8 +184,8 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
       id: overlayId, target: rect, radius: previewRadius, placement, values: previewValues, interactive, actions,
       dismissLabel: cancelLabel, background: dark ? '#252529' : '#F4F4F6', border: colors.border, text: colors.text,
       onReady: () => {
-        if (token !== menuVersion.current || !overlayPrepared.current) return;
-        overlayReady.current = true;
+        if (token !== menuVersion.current || phase.current === 'idle') return;
+        if (phase.current === 'prepared') enterPhase('ready');
         traceLibraryEvent('previewPrepared', { token: activePressToken.current ?? undefined,
           x: rect.x, y: rect.y, targetY: rect.y, viewportY: viewport.y, width: rect.width, height: rect.height, active: true,
           interactive: menuLocked.current, ready: true, index: previewIndex, revision: listGeometryRevision.current });
@@ -265,9 +258,7 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
             attempt: retries, revision: listGeometryRevision.current, active: true, cached: reusePress });
           if (reusePress) {
             overlay.dismiss(overlayId);
-            overlayPrepared.current = false;
-            overlayReady.current = false;
-            previewStarted.current = false;
+            enterPhase('idle');
             previewValues.progress.stopAnimation();
             previewValues.progress.setValue(0);
           }
@@ -285,21 +276,21 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
       }
       cancelPreviewTimer();
       setOwnMenuLock(true);
-      if (overlayPrepared.current) {
+      if (phase.current !== 'idle') {
         // Once recognized, the preview stays at its final size while the menu is open.
-        if (overlayReady.current && previewStarted.current && pressStartedAt.current !== null) {
+        if (phase.current === 'lifted' && pressStartedAt.current !== null) {
           previewValues.progress.stopAnimation();
           previewValues.progress.setValue(1);
         }
         overlay.update(overlayId, { interactive: true, actions, onAction: (id) => onMenuAction(token, id) });
         traceLibraryEvent('menuOpen', { token: activePressToken.current ?? undefined, active: true,
-          interactive: true, locked: menuLocked.current, ready: overlayReady.current,
+          interactive: true, locked: menuLocked.current, ready: (phase.current === 'ready' || phase.current === 'lifted'),
           cached: reusePress, index: previewIndex, revision: listGeometryRevision.current });
         startPrepared(token);
       } else {
         prepareOverlay(rect, viewport, token, true);
         traceLibraryEvent('menuOpen', { token: activePressToken.current ?? undefined, active: true,
-          interactive: true, locked: menuLocked.current, ready: overlayReady.current,
+          interactive: true, locked: menuLocked.current, ready: false,
           cached: false, index: previewIndex, revision: listGeometryRevision.current });
       }
     };
@@ -385,5 +376,6 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     traceLibraryEvent('itemPress', { index: previewIndex, token: activePressToken.current ?? undefined });
     action();
   };
-  return { expanded, lifted, contentsFade, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu };
+  // The item hides its own picture while the copy over the screen is the one that moves.
+  return { expanded, overlayId, presented: shownPhase !== 'idle', lifted: shownPhase === 'lifted', contentsFade, entryRef, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu };
 }

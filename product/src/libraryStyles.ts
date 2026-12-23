@@ -25,7 +25,6 @@ export const libraryStyles = StyleSheet.create({
   itemLabel: { fontSize: 14 },
   gridCell: { paddingHorizontal: 1, paddingBottom: 8 },
   gridItemLabel: { minWidth: 0, paddingTop: 2, paddingHorizontal: 2, textAlign: 'center' },
-  previewLayer: { position: 'relative', zIndex: 2, overflow: 'visible' },
   caption: { minWidth: 0, gap: 6 },
   rowAction: { minWidth: 44, minHeight: 44, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'center' },
   selectBox: { minHeight: 44, minWidth: 56, justifyContent: 'center', alignItems: 'center' },

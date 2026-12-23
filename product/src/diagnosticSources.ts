@@ -71,7 +71,6 @@ src/importJournal
 src/importRecovery
 src/labels
 src/language
-src/LibraryCell
 src/LibraryContextOverlay
 src/LibraryEntry
 src/LibraryGridPopover

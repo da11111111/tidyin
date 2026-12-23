@@ -9,8 +9,7 @@ import { readSetting, saveSetting } from './database';
 import { contextLongPressDelay, gridPreviewRadius } from './contextMenuLayout';
 import { reportException } from './diagnostics.ts';
 import type { useLabels } from './labels';
-import { LibraryCellLayer } from './LibraryCell';
-import { useLibraryContextOverlay } from './LibraryContextOverlay';
+import { useLibraryContextOverlay, useLiftedPicture } from './LibraryContextOverlay';
 import type { LibraryMenuAction } from './libraryEntryActions';
 import { gridColumns, LibraryGridPopover, type GridColumns } from './LibraryGridPopover';
 import { LibraryPreview, previewContents } from './LibraryPreview';
@@ -54,7 +53,7 @@ export function useGridColumns(db: SQLiteDatabase, text: ReturnType<typeof useLa
 
 const rootPath: readonly string[] = [];
 
-/** What the library's long-press menu needs from a grid: scroll locks, the raised row and visibility. */
+/** What the library's long-press menu needs from a grid: scroll locks and visibility. */
 export function useMediaMenuList<Item>(columns: GridColumns) {
   const list = useLibraryListScroll<Item>();
   const { cancel } = useLibraryContextOverlay();
@@ -64,10 +63,8 @@ export function useMediaMenuList<Item>(columns: GridColumns) {
   return {
     card: list,
     frame: { ref: list.listViewportRef, onLayout: list.onListLayout, collapsable: false },
-    activeRow: list.previewIndex === null ? null : Math.floor(list.previewIndex / columns),
     list: {
       ref: list.listRef,
-      extraData: list.previewIndex,
       scrollEnabled: !list.contextMenuOpen,
       scrollEventThrottle: 16,
       viewabilityConfig: list.viewabilityConfig,
@@ -81,15 +78,13 @@ export function useMediaMenuList<Item>(columns: GridColumns) {
   };
 }
 
-export const MediaCellLayer = LibraryCellLayer;
-
 /** One card, sized and labelled like a library card, with the library's long-press menu. */
 export function MediaCard({ rootId, address, item, columns, text, disabled, onPress, actions, onAction, menu, index, children }: {
   rootId: string; address: string; item: Pick<ScannedEntry, 'name' | 'kind' | 'stableIdentity' | 'displayName'>;
   columns: GridColumns; text: ReturnType<typeof useLabels>; disabled?: boolean;
   onPress: () => void; actions: LibraryMenuAction[]; onAction: (id: LibraryMenuAction['id']) => void;
   menu: Pick<ReturnType<typeof useLibraryListScroll>, 'listViewportRef' | 'listGeometryRevision' | 'pendingPresses'
-    | 'previewIndex' | 'setPreviewLayer' | 'setContextMenuOpen'>; index: number;
+    | 'setContextMenuOpen'>; index: number;
   /** Drawn along the bottom of the picture. */
   children?: ReactNode;
 }) {
@@ -97,32 +92,28 @@ export function MediaCard({ rootId, address, item, columns, text, disabled, onPr
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const name = item.displayName || item.name;
-  const { expanded, contentsFade, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } =
+  const { expanded, lifted, presented, overlayId, contentsFade, entryRef, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } =
     useLibraryContextMenu({
       loading: !!disabled, selected: false, listingStatus: 'complete', width, windowHeight: height, reduceMotion,
       listViewportRef: menu.listViewportRef, listGeometryRevision: menu.listGeometryRevision, pendingPresses: menu.pendingPresses,
-      previewIndex: index, setPreviewLayer: menu.setPreviewLayer, setContextMenuOpen: menu.setContextMenuOpen,
+      previewIndex: index, setContextMenuOpen: menu.setContextMenuOpen,
       actions, executeAction: onAction, dark, colors, cancelLabel: text.cancel, previewRadius: gridPreviewRadius,
     });
-  const raised = menu.previewIndex === index && libraryStyles.previewLayer;
-  return <View collapsable={false} style={[{ width: (width - 8) / columns }, libraryStyles.gridCell, raised]}>
-    <View collapsable={false} style={raised}>
+  const picture = (copy: boolean) => <>
+    <LibraryPreview rootId={rootId} address={address} item={item}
+      ratio={1} grid hideDuration={!!children} photoLabel={text.photo} videoLabel={text.video} lifted={copy}
+      contentsOpacity={contentsFade} contents={copy && expanded ? previewContents(rootId, address, item as ScannedEntry) : undefined} />
+    {children}
+  </>;
+  useLiftedPicture(overlayId, presented ? picture(true) : null);
+  return <View collapsable={false} style={[{ width: (width - 8) / columns }, libraryStyles.gridCell]}>
+    <View collapsable={false}>
       <Pressable accessibilityRole="button" accessibilityLabel={name} disabled={disabled} delayLongPress={contextLongPressDelay}
         onPressIn={onPressIn} onPressMove={onPressMove} onPressOut={onPressOut} onLongPress={onContextLongPress}
         onPress={() => runPressAction(onPress)}
         accessibilityActions={[{ name: 'menu', label: text.itemActions }]}
         onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'menu') openContextMenu(entryRef.current); }}>
-        <View ref={entryRef} collapsable={false} style={raised}>
-          {/* Keep the displayed image mounted and animate it through the shade's opening. */}
-          <Animated.View style={{ transform: [
-            { translateX: previewValues.x }, { translateY: previewValues.y }, { scale: previewValues.scale },
-          ] }}>
-            <LibraryPreview rootId={rootId} address={address} item={item}
-              ratio={1} grid hideDuration={!!children} photoLabel={text.photo} videoLabel={text.video}
-              contentsOpacity={contentsFade} contents={expanded ? previewContents(rootId, address, item as ScannedEntry) : undefined} />
-            {children}
-          </Animated.View>
-        </View>
+        <View ref={entryRef} collapsable={false} style={lifted && { opacity: 0 }}>{picture(false)}</View>
         <Text numberOfLines={1} style={[libraryStyles.itemLabel, libraryStyles.gridItemLabel, { color: colors.text }]}>{name}</Text>
       </Pressable>
     </View>

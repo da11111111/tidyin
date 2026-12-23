@@ -18,7 +18,6 @@ import { createLibraryEntryActionServices } from '../src/libraryEntryActionServi
 import { useLibraryContextOverlay } from '../src/LibraryContextOverlay';
 import { useLibraryListScroll } from '../src/useLibraryListScroll';
 import { partialAccessFor, useLibraryNavigation } from '../src/useLibraryNavigation';
-import { LibraryCell, LibraryCellLayer } from '../src/LibraryCell';
 import { useHighlightedEntry } from '../src/useHighlightedEntry';
 import { useReduceMotion } from '../src/useReduceMotion';
 import { FolderStack } from '../src/FolderStack';
@@ -77,7 +76,7 @@ export default function Library() {
   const { measurementVersion, beginDisplayMeasurement, thumbnailDisplayed } = measurements;
   const {
     listRef, listViewportRef, listGeometryRevision, pendingPresses, contextMenuOpen, setContextMenuOpen, isScrollLocked,
-    previewIndex, visibleIndices, viewabilityConfig, onViewableItemsChanged, setPreviewLayer,
+    visibleIndices, viewabilityConfig, onViewableItemsChanged,
     onListLayout, onListScroll, onListScrollBeginDrag, onListScrollEndDrag, onListMomentumScrollBegin, onListMomentumScrollEnd,
     resetScrollPosition, settleScrollPosition, clearScrollPositions, queueScrollPosition, restoreScrollPosition, restoreVersion,
   } = useLibraryListScroll<ScannedEntry | LibraryMatch>();
@@ -197,7 +196,7 @@ export default function Library() {
   const renderEntry = (item: ScannedEntry | LibraryMatch, index: number) => <LibraryEntry item={item} ctx={{
               highlighted: item === highlighted,
               entryActionServices, reflow, fading: leave.fading, path, expand, selected, selectedPaths, loading, listing, files, currentColumns, colors, dark, reduceMotion,
-              width, windowHeight, listViewportRef, listGeometryRevision, pendingPresses, previewIndex: index, previewVisible: visibleIndices.has(index), previewActive: previewIndex === index, setPreviewLayer, setContextMenuOpen,
+              width, windowHeight, listViewportRef, listGeometryRevision, pendingPresses, previewIndex: index, previewVisible: visibleIndices.has(index), setContextMenuOpen,
               text, selection, readOnly, setFilter, setMoving, setNotice,
               requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, load, rememberMedia,
               beginMediaReturn: () => beginDisplayMeasurement('mediaReturn', path),
@@ -278,9 +277,8 @@ export default function Library() {
           <View ref={listViewportRef} collapsable={false} style={{ flex: 1, marginHorizontal: -12 }} onLayout={onListLayout}>
           <FolderStack root={listing.status === 'complete' ? listing.rootId : ''} path={path} background={colors.background}
             nativeBack={nativeBack && swipesAllowed} onBack={goBack} onMotion={setScreenMotion} onSwiped={setSwipedFrom} onLeaving={setLeaving} render={() => <>
-          <LibraryCellLayer.Provider value={previewIndex === null ? null : Math.floor(previewIndex / currentColumns)}>
           <GestureFlatList ref={(list) => { listRef.current = list; }} simultaneousWith={directorySwipes} key={currentColumns} testID={`library.layout.${currentColumns}`} numColumns={currentColumns} data={files}
-            CellRendererComponent={LibraryCell} extraData={{ previewIndex, visibleIndices, highlighted }} scrollEnabled={!contextMenuOpen}
+            extraData={{ visibleIndices, highlighted }} scrollEnabled={!contextMenuOpen}
             onScrollToIndexFailed={onScrollToIndexFailed}
             initialNumToRender={8} maxToRenderPerBatch={8} windowSize={5}
             viewabilityConfig={viewabilityConfig} onViewableItemsChanged={onViewableItemsChanged}
@@ -294,7 +292,6 @@ export default function Library() {
             // Keep the last row reachable above the floating selection bar.
             contentContainerStyle={selected ? { paddingBottom: 80 } : undefined}
             ListEmptyComponent={expanding || listing.partial ? undefined : opening ? <DelayedSpinner /> : <EmptyState symbol="folder" label={text.emptyFolder} />} />
-          </LibraryCellLayer.Provider>
             </>} />
           <SelectionBar open={!!selected} count={selected?.length ?? 0} countLabel={text.itemCount} reduceMotion={reduceMotion} actions={[
             { symbol: 'folder', label: text.move, onPress: traceLibraryButton('buttonMove', () => setMoving(selected)) },

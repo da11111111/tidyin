@@ -17,7 +17,6 @@ const scroll = source('../src/libraryScrollCoordinator.ts');
 const library = source('../app/index.tsx');
 const preview = source('../src/LibraryPreview.tsx');
 const styles = source('../src/libraryStyles.ts');
-const cell = source('../src/LibraryCell.tsx');
 const shade = source('../src/ContextMenuShade.tsx');
 const host = source('../src/LibraryContextOverlay.tsx');
 const animation = source('../src/contextPreviewAnimation.ts');
@@ -28,17 +27,14 @@ test('keeps item labels at the native default size and centred under a card', ()
   assert.match(entry, /styles\.itemLabel, currentColumns !== 1 && styles\.gridItemLabel/);
 });
 
-test('raises only the active preview and its list cell above overlapping labels and actions', () => {
-  assert.match(library, /CellRendererComponent=\{LibraryCell\}/);
-  assert.match(library, /Math\.floor\(previewIndex \/ currentColumns\)/);
-  assert.match(cell, /activeRow === index && styles\.active/);
-  assert.match(cell, /zIndex: 2, overflow: 'visible'/);
-  assert.match(styles, /previewLayer: \{ position: 'relative', zIndex: 2, overflow: 'visible' \}/);
-  assert.match(entry, /currentColumns !== 1 && \{ width: '100%' \}, previewActive && styles\.previewLayer/);
-  assert.match(entry, /<View collapsable=\{false\} style=\{\[styles\.fileName, previewActive && styles\.previewLayer\]\}>\{entry\}<\/View>/);
+test('the lifted picture is drawn by the same window as the shade and the menu', () => {
+  assert.match(host, /<ContextMenuShade[^\n]*\n[^\n]*\n\s*<LiftedPicture overlay=\{overlay\} frame=\{frame\}>\{picture\}<\/LiftedPicture>/);
+  assert.match(host, /translateX: values\.x \}, \{ translateY: values\.y \}, \{ scale: values\.scale/);
+  // The item only hides its own picture meanwhile; nothing in the list moves or is raised.
+  assert.match(entry, /lifted && \{ opacity: 0 \}/);
+  assert.doesNotMatch(entry, /previewValues|previewLayer/);
   assert.match(entry, /<View style=\{\[styles\.fileRow, styles\.caption\]\}>\{animatedPreview\}\{label\}<\/View>/);
   assert.match(entry, /<>\{animatedPreview\}\{label\}<\/>/);
-  assert.match(menu, /setPreviewLayer\(previewIndex, false\)/);
 });
 
 test('opens the shared item menu from long press without force thresholds', () => {
@@ -118,13 +114,7 @@ test('measures the visible list and target in window coordinates and invalidates
 });
 
 test('keeps the filename unscaled and shares one progress value for preview and shade', () => {
-  const animated = entry.slice(entry.indexOf('const animatedPreview'), entry.indexOf('const content ='));
-  assert.match(animated, /<Animated\.View/);
-  assert.doesNotMatch(host, /\{overlay\.preview\}/);
-  assert.match(animated, /translateX: previewValues\.x/);
-  assert.match(animated, /scale: previewValues\.scale/);
-  assert.match(animated, /\{preview\}/);
-  assert.doesNotMatch(animated, /\{label\}/);
+  assert.match(host, /<Animated\.View pointerEvents="none"/);
   assert.match(animation, /scale: Animated\.add\(1, Animated\.multiply\(progress, scaleDelta\)\)/);
   assert.match(animation, /x: Animated\.multiply\(progress, xDelta\)/);
   assert.match(animation, /y: Animated\.multiply\(progress, yDelta\)/);
