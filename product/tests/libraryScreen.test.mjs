@@ -366,3 +366,25 @@ test('pulling down does not read through the contents of every folder below', as
   // The folder's own 204 rows are needed; the 4,000 photos below are not.
   assert.ok(p.work.rows <= 1500, `${p.work.rows} rows`);
 });
+
+test('pulling down while the share does not answer keeps the list on screen, without letting it be changed', async (t) => {
+  const p = await started(t);
+  await p.screen.open('work');
+  p.disk.down = true;
+  await p.screen.pull();
+  assert.deepEqual(p.screen.shown(), ['c']);
+  assert.deepEqual([p.screen.now.indexed, p.screen.now.cachedListing, p.screen.now.loading], [false, true, false]);
+  p.disk.down = false;
+  p.add('work/later');
+  await p.screen.pull();
+  assert.deepEqual([p.screen.shown(), p.screen.now.indexed], [['c', 'later'], true]);
+});
+
+test('pulling down after access was taken away does not keep the old list', async (t) => {
+  const p = await started(t);
+  await p.screen.open('work');
+  globalThis.device.readDirectory = async () => ({ status: 'needs_access' });
+  globalThis.device.readDirectoryChanges = globalThis.device.readDirectory;
+  await p.screen.pull();
+  assert.equal(p.screen.now.listing.status, 'needs_access');
+});

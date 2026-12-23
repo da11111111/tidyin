@@ -221,6 +221,14 @@ export function useLibraryNavigation({
     setOptimizationCancellable(!selecting);
     const isCurrent = () => requests.isCurrent(request.id);
     const previousPath = focusPath.current;
+    // Pulling down without an answer leaves what was there, with nothing that can be changed from it.
+    const pulled = force && !selecting && onScreen.status === 'complete' && sameDirectory(segments, previousPath);
+    const keepShown = () => {
+      setIndexed(false);
+      setPartialAccess(null);
+      setCachedListing(true);
+      setNotice(text.folderUnavailable);
+    };
     let selectionWaiting = selecting;
     const subscription = selecting ? watchDirectoryProgress((event) => {
       if (!isCurrent()) return;
@@ -317,6 +325,7 @@ export function useLibraryNavigation({
       });
       if (selecting && next.listing.status !== 'complete') cancelFolderSelectionMeasurement();
       if (!isCurrent()) return;
+      if (pulled && (next.listing.status === 'unavailable' || next.listing.status === 'incomplete')) { keepShown(); return; }
       if (next.listing.status === 'complete') {
         const key = JSON.stringify([next.listing.rootId, segments]);
         if (next.indexed && !next.listing.partial && !next.recoveryPending) {
@@ -357,6 +366,7 @@ export function useLibraryNavigation({
     } catch (error) { failed = true; if (selecting) cancelFolderSelectionMeasurement(); reportException('index', 'refresh', error);
       if (!isCurrent()) return;
       if (selecting && !selectionCommitted) setSelectionFailed(true);
+      else if (pulled) keepShown();
       else {
         focusPath.current = segments;
         setPath(segments);
@@ -377,7 +387,7 @@ export function useLibraryNavigation({
         }
       }
     }
-  }, [beginDisplayMeasurement, db, rememberVisit, text.folderPartial, params.rootChanged, params.savedFolder, clearScrollPositions, queueScrollPosition, inFlightRef, setNotice, requests, visits, forgetReturn, verifyBehind, rememberOpened, settleOpening]);
+  }, [beginDisplayMeasurement, db, rememberVisit, text.folderPartial, text.folderUnavailable, params.rootChanged, params.savedFolder, clearScrollPositions, queueScrollPosition, inFlightRef, setNotice, requests, visits, forgetReturn, verifyBehind, rememberOpened, settleOpening]);
 
   const cancelOptimization = useCallback(() => {
     cancelFolderSelectionMeasurement();
