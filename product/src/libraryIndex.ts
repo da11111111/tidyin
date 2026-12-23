@@ -107,10 +107,10 @@ export async function addIndexedDates(
 ): Promise<CompleteListing> {
   const rows = await db.getAllAsync<{ name: string; added_at: number }>(
     `SELECT name, added_at FROM items WHERE root_id = ? AND state = 'active'
-       AND (CASE WHEN ? = '' THEN parent_id IS NULL ELSE parent_id = (
+       AND parent_id IS (
          SELECT id FROM items WHERE root_id = ? AND relative_path = ? AND kind = 'folder' AND state = 'active'
-       ) END);`,
-    listing.rootId, path.join('/'), listing.rootId, path.join('/'),
+       ) AND (? = '' OR parent_id IS NOT NULL);`,
+    listing.rootId, listing.rootId, path.join('/'), path.join('/'),
   );
   const dates = new Map(rows.map(({ name, added_at }) => [name, added_at]));
   return { ...listing, entries: listing.entries.map((entry) => ({ ...entry, addedAt: dates.get(entry.name) ?? null })) };

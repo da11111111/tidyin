@@ -51,7 +51,8 @@ export async function withFolderSizes<T extends Extract<DirectoryListing, { stat
     `WITH RECURSIVE tree(name, id, size) AS (
        SELECT folder.name, folder.id, 0 FROM directory_snapshots AS snapshot
        CROSS JOIN items AS folder ON folder.root_id = snapshot.root_id AND folder.parent_id IS snapshot.parent_id
-       WHERE snapshot.root_id = ? AND snapshot.path = ? AND folder.kind = 'folder' AND folder.state = 'active'
+       -- The + keeps the kind index out, which would go through every folder of the library.
+       WHERE snapshot.root_id = ? AND snapshot.path = ? AND +folder.kind = 'folder' AND folder.state = 'active'
        UNION ALL
        SELECT tree.name, child.id, COALESCE(child.size_bytes, 0) FROM tree
        CROSS JOIN items AS child ON child.parent_id = tree.id
