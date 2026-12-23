@@ -499,6 +499,8 @@ final class FolderBookmark {
                     var entries = [[String: Any]]()
                     var skipped = 0
                     var kept = [String]()
+                    // Looked up once: resolving the folder again for every entry took seconds.
+                    let listedPaths = [directory.path, directory.resolvingSymlinksInPath().path]
                     var failureCounts = RootSelectionTrace.ChildFailureCounts()
                     var fallbackFailures = RootSelectionTrace.ChildFailureCounts()
                     var boundaryRejections = ChildBoundaryRejections()
@@ -531,7 +533,13 @@ final class FolderBookmark {
                         // Reject this child without exposing or indexing it. Requested paths
                         // still use the strict checkChildBoundary above.
                         let boundaryStart = times.mark()
-                        let boundary = childBoundary(child, in: directory)
+                        // Links were left out above, so a name lying directly in this folder cannot
+                        // lead elsewhere. Anything else gets the full check.
+                        let childName = child.lastPathComponent
+                        // Compared byte for byte: two spellings of a name can be two folders.
+                        let isDirect = childName != ".."
+                            && listedPaths.contains { child.path.utf8.elementsEqual("\($0)/\(childName)".utf8) }
+                        let boundary: ChildBoundaryAssessment = isDirect ? .valid : childBoundary(child, in: directory)
                         times.add("childBoundaryTime", since: boundaryStart)
                         guard boundary == .valid else {
                             boundaryRejections.record(boundary)

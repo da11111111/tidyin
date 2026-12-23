@@ -24,3 +24,12 @@ test('development builds check whether names alone tell folders from files', asy
   assert.match(source, /#if DEBUG(?:(?!#endif)[\s\S])*readdir\(stream\)(?:(?!#endif)[\s\S])*"typedUnknown"/);
   assert.match(source, /#if DEBUG\s+trace\.record\("listedFolders"/);
 });
+
+test('entries directly in the folder skip the slow check, and nothing else does', async () => {
+  const source = await readFile(new URL('../modules/tidyin-files/ios/FolderBookmark.swift', import.meta.url), 'utf8');
+  const loop = source.slice(source.indexOf('for (index, child) in children.enumerated()'));
+  // Only after links are gone: a link directly in the folder can lead anywhere.
+  assert.ok(loop.indexOf('if values.isLink') < loop.indexOf('let isDirect'));
+  assert.match(loop, /childName != "\.\."\s+&& listedPaths\.contains \{ child\.path\.utf8\.elementsEqual\("\\\(\$0\)\/\\\(childName\)"\.utf8\) \}/);
+  assert.match(source, /let listedPaths = \[directory\.path, directory\.resolvingSymlinksInPath\(\)\.path\]/);
+});
