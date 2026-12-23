@@ -24,10 +24,18 @@ test('the status card grows out of its mark and shrinks back into it', async () 
   assert.match(source, /if \(finished && !present\) setKept\(undefined\);/);
   // The circle holds for a moment, both on the way in and on the way out.
   assert.match(source, /to\(1, 200\), Animated\.delay\(HOLD\), to\(2, 280\)/);
-  assert.match(source, /to\(1, 260\), Animated\.delay\(HOLD\), to\(0, 200\)/);
+  assert.match(source, /to\(1, 200\), Animated\.delay\(CLOSE_HOLD\), to\(0, 150\)/);
   // The frame starts exactly the size of the mark, and nothing surrounds the lone mark.
   assert.match(source, /width: grow\(markSize, CARD_WIDTH\), height: grow\(markSize, CARD_HEIGHT\)/);
   assert.match(source, /inputRange: \[0, 1, 1\.01, 2\], outputRange: \[0, 0, 1, 1\]/);
   assert.match(source, /swap\.setValue\(0\);/);
   assert.match(source, /opacity: swap/);
+});
+
+test('the spinner and the result dot sit in the same place', async () => {
+  const source = await readFile(new URL('../src/StatusCard.tsx', import.meta.url), 'utf8');
+  // Both marks and every label take a slot of one size, so a shorter label cannot move the mark.
+  assert.match(source, /markSlot: \{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' \}/);
+  assert.match(source, /label: \{ width: LABEL_WIDTH, /);
+  assert.match(source, /const shift = \(LABEL_WIDTH \+ GAP\) \/ 2;/);
 });

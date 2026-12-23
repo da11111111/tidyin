@@ -11,8 +11,10 @@ const CARD_HEIGHT = 36;
 const RING = 24;
 const DOT = 12;
 const GAP = 6;
+const LABEL_WIDTH = 50;
 // How long the lone mark rests before the card opens, and after it closes.
 const HOLD = 250;
+const CLOSE_HOLD = 180;
 
 function ProgressRing({ percent }: { percent: number }) {
   const { colors } = useTheme();
@@ -114,15 +116,14 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
       Animated.timing(stage, { toValue, duration, easing: Easing.out(Easing.cubic), useNativeDriver: false });
     const animation = Animated.sequence(present
       ? [to(1, 200), Animated.delay(HOLD), to(2, 280)]
-      : [to(1, 260), Animated.delay(HOLD), to(0, 200)]);
+      : [to(1, 200), Animated.delay(CLOSE_HOLD), to(0, 150)]);
     animation.start(({ finished }) => { if (finished && !present) setKept(undefined); });
     return () => animation.stop();
   }, [present, stage]);
-  const [labelWidth, setLabelWidth] = useState(0);
   const markSize = drawn?.kind === 'running' ? RING : DOT;
   const grow = (from: number, to: number) => stage.interpolate({ inputRange: [0, 1, 2], outputRange: [from, from, to] });
   // The mark sits in the middle until the label makes room beside it.
-  const shift = (labelWidth + GAP) / 2;
+  const shift = (LABEL_WIDTH + GAP) / 2;
   // The spinner gives way to the result without a jump.
   const [swap] = useState(() => new Animated.Value(1));
   useLayoutEffect(() => {
@@ -142,15 +143,14 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
         width: grow(markSize, CARD_WIDTH), height: grow(markSize, CARD_HEIGHT), borderRadius: grow(markSize / 2, 10),
         opacity: stage.interpolate({ inputRange: [0, 1, 1.01, 2], outputRange: [0, 0, 1, 1] }) }]} />
       <Animated.View style={[styles.content, { opacity: swap }]}>
-        <Animated.View style={{ transform: [
+        <Animated.View style={[styles.markSlot, { transform: [
           { translateX: stage.interpolate({ inputRange: [0, 1, 2], outputRange: [shift, shift, 0] }) },
           { scale: stage.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 1, 1] }) },
-        ] }}>
+        ] }]}>
           {drawn.kind === 'running' ? <ProgressRing percent={drawn.percent} />
             : <View style={[styles.dot, drawn.kind === 'failed' && styles.failedDot]} />}
         </Animated.View>
         <Animated.Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}
-          onLayout={({ nativeEvent: { layout } }) => setLabelWidth(layout.width)}
           style={[styles.label, { color: colors.text,
             opacity: stage.interpolate({ inputRange: [0, 1.4, 2], outputRange: [0, 0, 1] }) }]}>{drawn.label}</Animated.Text>
       </Animated.View>
@@ -194,15 +194,16 @@ const styles = StyleSheet.create({
   slot: { width: CARD_WIDTH, height: CARD_HEIGHT, alignItems: 'center', justifyContent: 'center' },
   hidden: { opacity: 0 },
   card: { width: CARD_WIDTH, height: CARD_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 6 },
+    paddingHorizontal: 5 },
   frame: { position: 'absolute', borderWidth: StyleSheet.hairlineWidth },
-  content: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: GAP },
+  content: { flexDirection: 'row', alignItems: 'center', gap: GAP },
+  markSlot: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
   ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
   arc: { borderRadius: RING / 2, borderWidth: 2 },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: PlatformColor('systemGreen') },
   failedDot: { backgroundColor: PlatformColor('systemRed') },
   percent: { fontSize: 8, fontVariant: ['tabular-nums'] },
-  label: { flexShrink: 1, fontSize: 12 },
+  label: { width: LABEL_WIDTH, fontSize: 12, textAlign: 'center' },
   shade: { backgroundColor: 'rgba(0, 0, 0, 0.25)' },
   panel: { position: 'absolute', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
   body: { position: 'absolute', left: 0, top: 0, padding: 16, gap: 10 },
