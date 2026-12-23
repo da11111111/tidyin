@@ -2,6 +2,26 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-DELETE-BACKGROUND",
+      "decision": "削除の完了を待たずに他の操作ができるようにする。完全削除は裏で行う。",
+      "decision_date": "2026-12-23",
+      "grounds": "削除完了まで他の操作ができないのは重大だと利用者が指摘した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "一覧上で削除した時、削除完了まで待っていた。その間他の操作ができずクリティカル。　修正を"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-VIEW-SETTINGS-ORIENTATION",
       "decision": "フィルター条件とグリッドは保存する。動画のサムネイルに再生時間を表示する。写真・動画以外は横画面を禁止する。ヘッダーの管理フォルダ名は押せなくする。",
       "decision_date": "2026-12-23",
