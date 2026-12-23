@@ -10,6 +10,29 @@ enum FolderError: Error {
     case unavailable
 }
 
+/// Adds up what each per-item step of a listing takes. Release builds only run the step.
+private struct StepTimes {
+#if DEBUG
+    private var spent = [String: TimeInterval]()
+#endif
+
+    func mark() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    mutating func add(_ stage: String, since began: TimeInterval) {
+#if DEBUG
+        spent[stage, default: 0] += ProcessInfo.processInfo.systemUptime - began
+#endif
+    }
+
+    func report(to trace: RootSelectionTrace) {
+#if DEBUG
+        for (stage, total) in spent {
+            trace.record(stage, started: ProcessInfo.processInfo.systemUptime - total)
+        }
+#endif
+    }
+}
+
 final class FolderBookmark {
     private let lock = NSLock()
     private let manager = FileManager.default
@@ -429,6 +452,18 @@ final class FolderBookmark {
                     let probeStart = ProcessInfo.processInfo.systemUptime
                     let names = try? RootSelectionTrace.children(at: directory, keys: [])
                     trace.record("namesOnly", value: names.map { "count\($0.count)" }, started: probeStart)
+                    // Times another way of getting type, size and date: one stat per name.
+                    let statStart = ProcessInfo.processInfo.systemUptime
+                    let probeDirectory = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                    if probeDirectory >= 0 {
+                        var answered = 0
+                        for name in names ?? [] {
+                            var info = stat()
+                            if fstatat(probeDirectory, name.lastPathComponent, &info, AT_SYMLINK_NOFOLLOW) == 0 { answered += 1 }
+                        }
+                        close(probeDirectory)
+                        trace.record("statEach", value: "count\(answered)", started: statStart)
+                    }
 #endif
                     let children = try trace.measure("list") {
                         try RootSelectionTrace.children(at: directory, keys: Array(keys), trace: trace)
@@ -441,6 +476,7 @@ final class FolderBookmark {
                     var fallbackFailures = RootSelectionTrace.ChildFailureCounts()
                     var boundaryRejections = ChildBoundaryRejections()
                     var firstFailure: Error?
+                    var times = StepTimes()
                     let step = max(1, children.count / 100)
                     progress?(0, children.count)
                     try trace.measure("childProcessing") {
@@ -449,6 +485,7 @@ final class FolderBookmark {
                             if (index + 1) % step == 0 || index + 1 == children.count { progress?(index + 1, children.count) }
                         }
                         let values: (isDirectory: Bool, isRegular: Bool, isLink: Bool, metadata: URLResourceValues?)
+                        let typeStart = times.mark()
                         do {
                             values = try childType(child, directory: descriptor, keys: keys, failures: &fallbackFailures)
                         } catch {
@@ -457,11 +494,14 @@ final class FolderBookmark {
                             skipped += 1
                             continue
                         }
+                        times.add("childTypeTime", since: typeStart)
                         if values.isLink || (!values.isDirectory && !values.isRegular) { continue }
                         let optionalMetadata = values.metadata
                         // Reject this child without exposing or indexing it. Requested paths
                         // still use the strict checkChildBoundary above.
+                        let boundaryStart = times.mark()
                         let boundary = childBoundary(child, in: directory)
+                        times.add("childBoundaryTime", since: boundaryStart)
                         guard boundary == .valid else {
                             boundaryRejections.record(boundary)
                             if firstFailure == nil { firstFailure = DiagnosticFailure(stage: "boundary", cause: FolderError.invalidChild) }
@@ -479,13 +519,17 @@ final class FolderBookmark {
                             kind = "archive"
                         }
                         else { kind = "other" }
+                        let identityStart = times.mark()
                         let identity = ExclusiveMove.indexIdentity(directory: descriptor, name: child.lastPathComponent)
+                        times.add("childIdentityTime", since: identityStart)
+                        let nameStart = times.mark()
                         var entry: [String: Any] = ["name": child.lastPathComponent, "kind": kind,
                                                     "stableIdentity": identity.map { $0 as Any } ?? NSNull()]
                         if kind == "folder" {
                             entry["displayName"] = Self.displayName(child) { stage, error in
                                 fallbackFailures.add(child, stage: stage, error: error)
                             }
+                            times.add("childNameTime", since: nameStart)
                         }
                         if let date = optionalMetadata?.contentModificationDate {
                             entry["modifiedAt"] = (date.timeIntervalSince1970 * 1000).rounded()
@@ -494,6 +538,7 @@ final class FolderBookmark {
                         entries.append(entry)
                     }
                     }
+                    times.report(to: trace)
                     trace.record("listedItems", value: "count\(children.count)")
                     trace.recordChildFailures(failureCounts, total: failureCounts.total)
                     trace.recordBoundaryRejections(boundaryRejections)

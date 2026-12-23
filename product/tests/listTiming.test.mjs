@@ -10,3 +10,11 @@ test('development builds time a names-only listing ahead of the real one', async
   assert.ok(probe > 0 && real > probe);
   assert.match(source, /#if DEBUG(?:(?!#endif)[\s\S])*keys: \[\]\)(?:(?!#endif)[\s\S])*"namesOnly"/);
 });
+
+test('development builds also time a stat per name and each per-item step', async () => {
+  const source = await readFile(new URL('../modules/tidyin-files/ios/FolderBookmark.swift', import.meta.url), 'utf8');
+  assert.match(source, /#if DEBUG(?:(?!#endif)[\s\S])*fstatat\(probeDirectory(?:(?!#endif)[\s\S])*"statEach"/);
+  for (const stage of ['childTypeTime', 'childBoundaryTime', 'childIdentityTime', 'childNameTime']) {
+    assert.ok(source.includes(`times.add("${stage}"`), stage);
+  }
+});
