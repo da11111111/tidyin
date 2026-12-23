@@ -32,6 +32,8 @@ final class MediaPresentation: NSObject {
     private var pager: MediaPagerController?
     private var fullscreen = false
     private var closing = false
+    /// Why the viewer never appeared, for the screen that asked for it.
+    private(set) var failure: [String: String] = [:]
 
     init(lease: MediaLease, photoLeaseFor: @escaping (String, String?) -> MediaLease?,
          onClose: @escaping ([String: Any]) -> Void) {
@@ -43,6 +45,7 @@ final class MediaPresentation: NSObject {
     func present(from host: UIViewController, video: Bool, resumeMs: Double, options: [String: String]) async -> Bool {
         guard !closing, host.viewIfLoaded?.window != nil, host.presentedViewController == nil else {
             tidyinRefusal("openMedia", "hostBusy")
+            failure = ["reason": "busy"]
             return false
         }
         fullscreen = options["fullscreen"] == "true"
@@ -68,6 +71,7 @@ final class MediaPresentation: NSObject {
         pager.loadViewIfNeeded()
         guard await pager.prepareInitialPage() else {
             tidyinRefusal("openMedia", video ? "videoNotPlayable" : "photoNotReadable")
+            failure = pager.initialFailure
             return false
         }
         guard !closing, host.viewIfLoaded?.window != nil, host.presentedViewController == nil else {
@@ -134,10 +138,12 @@ final class MediaPresentation: NSObject {
         result["fullscreen"] = fullscreen
         if let action { result["action"] = action }
         let response = result
+        pager?.pause()
         ViewerOrientation.allowsRotation = false
         if let navigation {
             let host = navigation.presentingViewController
             navigation.dismiss(animated: animated) { [self] in
+                ViewerAudio.release()
                 ViewerOrientation.returnUpright(from: host)
                 onClose(response)
             }

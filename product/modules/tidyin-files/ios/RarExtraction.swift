@@ -62,7 +62,7 @@ enum RarExtraction {
                 let handler = ChunkSink(synchronousSink)
                 let pointer = Unmanaged.passUnretained(handler).toOpaque()
                 let status = tidyin_rar_read(handle, { context, bytes, count in
-                    guard let context, let bytes else { return count == 0 }
+                    guard let context, let bytes else { return tidyinGaveUp(count == 0) }
                     let state = Unmanaged<ChunkSink>.fromOpaque(context).takeUnretainedValue()
                     do {
                         try state.consume(Data(bytes: bytes, count: count))
@@ -110,7 +110,7 @@ enum RarExtraction {
                 try checkCancellation()
                 try paths.insert(entry.name, directory: entry.directory)
                 let (next, overflow) = total.addingReportingOverflow(entry.size)
-                guard !overflow else { throw Failure.insufficientCapacity }
+                guard !overflow else { throw tidyinGaveUp(Failure.insufficientCapacity) }
                 total = next
                 plan.append(entry)
                 // RAR_SKIP can expose a continuation header as a separate entry.
@@ -130,7 +130,7 @@ enum RarExtraction {
         var processed: UInt64 = 0
         for entry in plan {
             try checkCancellation()
-            guard try reader.next() == entry else { throw Failure.invalidArchive }
+            guard try reader.next() == entry else { throw tidyinGaveUp(Failure.invalidArchive) }
             if entry.directory {
                 try ArchiveOutput.createDirectory(entry.name, under: staging)
                 try reader.skip()
@@ -145,6 +145,6 @@ enum RarExtraction {
                 }
             }
         }
-        guard try reader.next() == nil else { throw Failure.invalidArchive }
+        guard try reader.next() == nil else { throw tidyinGaveUp(Failure.invalidArchive) }
     }
 }

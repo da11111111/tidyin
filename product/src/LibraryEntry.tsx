@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { traceLibraryEvent } from './libraryInteractionTrace';
 import type { useTheme } from 'expo-router/react-navigation';
-import { SymbolView } from 'expo-symbols';
 import { Animated, Pressable, Text, View, type HostInstance } from 'react-native';
 
 import { useLibraryContextMenu } from './useLibraryContextMenu';
@@ -16,15 +15,16 @@ import type { useLabels } from './labels';
 import { libraryStyles as styles } from './libraryStyles';
 import type { PendingLibraryPresses } from './pendingLibraryPress';
 import type { ZipSelection } from './zipSelection';
+import { useLiftedPicture } from './LibraryContextOverlay';
+import type { GridColumns } from './LibraryGridPopover';
 
-const aspectRatios = { 1: undefined, 2: 1, 3: 1, 4: 1 };
 type Entry = LibraryEntryItem;
 export type LibraryEntryPresentationContext = {
   expand: boolean;
   selected: readonly ZipSelection[] | null;
   selectedPaths: ReadonlySet<string>;
   loading: boolean;
-  currentColumns: 1 | 2 | 3 | 4;
+  currentColumns: GridColumns;
   colors: ReturnType<typeof useTheme>['colors'];
   dark: boolean;
   reduceMotion: boolean;
@@ -37,8 +37,6 @@ export type LibraryEntryPresentationContext = {
   listGeometryRevision: { current: number };
   previewIndex: number;
   previewVisible: boolean;
-  previewActive: boolean;
-  setPreviewLayer: (index: number, active: boolean) => void;
   setContextMenuOpen: (owner: symbol, open: boolean) => void;
   pendingPresses: PendingLibraryPresses;
   text: ReturnType<typeof useLabels>;
@@ -55,9 +53,9 @@ export type LibraryEntryContext = LibraryEntryPresentationContext & LibraryEntry
 
 export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryContext }) {
   const { path, selected, selectedPaths, loading, listing, currentColumns, colors, dark, reduceMotion,
-    width, windowHeight, listViewportRef, listGeometryRevision, previewIndex, previewVisible, previewActive,
-    setPreviewLayer, setContextMenuOpen, pendingPresses, text, load, thumbnailDisplayed, measurementVersion } = ctx;
-  const { canEdit, actions, executeAction, beginMove, playMedia } = createLibraryEntryActions(item, ctx);
+    width, windowHeight, listViewportRef, listGeometryRevision, previewIndex, previewVisible,
+    setContextMenuOpen, pendingPresses, text, load, thumbnailDisplayed, measurementVersion } = ctx;
+  const { canEdit, actions, executeAction, playMedia } = createLibraryEntryActions(item, ctx);
   const folder = item.kind === 'folder';
   const parent = 'parentPath' in item ? item.parentPath : path;
   const address = [...parent, item.name].join('/');
@@ -72,12 +70,11 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   const displayedPreview = previewData;
   const label = (
     <Text numberOfLines={1} testID={mediaKind ? undefined : `library.item.${item.name}`}
-      style={[styles.itemLabel, currentColumns !== 1 && styles.gridItemLabel, { color: colors.text }]}>
+      style={[styles.itemLabel, styles.gridItemLabel, { color: colors.text }]}>
       {prefix.length > 0 && <Text style={{ color: dark ? '#A3A3A3' : '#737373' }}>{prefix.join('/') + '/'}</Text>}
       {item.displayName || item.name}
     </Text>
   );
-  const row = [styles.row, { borderBottomColor: colors.border }];
   const marked = selectedPaths.has([...parent, item.name].join('/'));
   const selectionTap = useRef<{ start: number; expected: boolean; token: number } | null>(null);
   const selectionSequence = useRef(0);
@@ -89,34 +86,30 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     selectionTap.current = null;
   }, [marked, selected, previewIndex]);
 
-  const { expanded, contentsFade, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } = useLibraryContextMenu({
+  const { expanded, lifted, presented, overlayId, contentsFade, entryRef, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu } = useLibraryContextMenu({
     loading, selected: !!selected, listingStatus: listing.status,
     width, windowHeight, reduceMotion, listViewportRef, listGeometryRevision, previewIndex,
-    setPreviewLayer, setContextMenuOpen, pendingPresses, actions, executeAction, dark, colors, cancelLabel: text.cancel,
+    setContextMenuOpen, pendingPresses, actions, executeAction, dark, colors, cancelLabel: text.cancel,
   });
   const preview = previewEnabled ? (
     <LibraryPreviewView item={item} data={displayedPreview}
       onDisplayed={previewVisible ? thumbnailDisplayed : undefined} displayVersion={measurementVersion}
-      ratio={aspectRatios[currentColumns]} grid={currentColumns !== 1} photoLabel={text.photo} videoLabel={text.video}
-      selected={!!selected && !!marked} reduceMotion={reduceMotion} traceIndex={previewIndex}
-      contentsOpacity={contentsFade} contents={expanded && listing.status === 'complete' ? previewContents(listing.rootId, address, item) : undefined} />
+      ratio={1} grid photoLabel={text.photo} videoLabel={text.video}
+      selected={!!selected && !!marked} reduceMotion={reduceMotion} traceIndex={previewIndex} />
   ) : null;
+  // The copy that rises over the screen for the menu; it can show what the item holds.
+  useLiftedPicture(overlayId, presented && previewEnabled ? (
+    <LibraryPreviewView item={item} data={displayedPreview} lifted
+      ratio={1} grid photoLabel={text.photo} videoLabel={text.video}
+      contentsOpacity={contentsFade} contents={expanded && listing.status === 'complete' ? previewContents(listing.rootId, address, item) : undefined} />
+  ) : null);
   const animatedPreview = preview && (
-    <View ref={entryRef} collapsable={false} style={[
-      currentColumns !== 1 && { width: '100%' }, previewActive && styles.previewLayer,
-    ]}>
-      {/* Keep the displayed image mounted and animate it through the shade's opening. */}
-      <Animated.View style={{ transform: [
-        { translateX: previewValues.x }, { translateY: previewValues.y }, { scale: previewValues.scale },
-      ] }}>{preview}</Animated.View>
+    <View ref={entryRef} collapsable={false} style={[{ width: '100%' }, lifted && { opacity: 0 }]}>
+      {preview}
     </View>
   );
-  const content = currentColumns === 1
-    ? <View style={[styles.fileRow, styles.caption]}>{animatedPreview}{label}</View>
-    : <>{animatedPreview}{label}</>;
   const selecting = !!selected;
-  // A full-width row has less room to grow than a card.
-  const pulse = useAttentionPulse(!!ctx.highlighted, reduceMotion, currentColumns === 1 ? 1.04 : 1.12);
+  const pulse = useAttentionPulse(!!ctx.highlighted, reduceMotion, 1.12);
   const entry = (
     <Pressable accessibilityRole={selecting ? 'checkbox' : 'button'}
       accessibilityState={selecting ? { checked: !!marked, disabled: !canEdit } : { disabled: loading }}
@@ -124,7 +117,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
       testID={selecting ? undefined : mediaKind ? `library.media.${item.name}` : folder || 'parentPath' in item ? `library.folder.${item.name}` : undefined}
       disabled={selecting ? !canEdit : loading}
       style={styles.fileName} delayLongPress={contextLongPressDelay}
-      accessibilityActions={currentColumns !== 1 && !selecting ? [{ name: 'menu', label: text.itemActions }] : undefined}
+      accessibilityActions={!selecting ? [{ name: 'menu', label: text.itemActions }] : undefined}
       onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'menu') openContextMenu(entryRef.current); }}
       onPressIn={selecting ? () => {
         const token = ++selectionSequence.current;
@@ -147,7 +140,8 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
           ctx.closeSearch();
         });
       }}>
-      {content}
+      {animatedPreview}
+      {label}
     </Pressable>
   );
   const motion = useCellMotion({ reflow: ctx.reflow, id: address, index: previewIndex, columns: currentColumns,
@@ -155,29 +149,10 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   return (
     <Animated.View collapsable={false} onLayout={motion.onLayout} testID={ctx.highlighted ? 'library.highlight' : undefined} onTouchStart={selecting ? () => {
       traceLibraryEvent('pressIn', { index: previewIndex, selected: !!marked, active: true, ready: canEdit });
-    } : undefined} style={[currentColumns === 1 ? [row, styles.fileRow] : {
-      width: (width - 8) / currentColumns, position: 'relative' as const,
-    }, currentColumns !== 1 && styles.gridCell, previewActive && styles.previewLayer, pulse,
+    } : undefined} style={[{ width: (width - 8) / currentColumns, position: 'relative' as const }, styles.gridCell, pulse,
       // With reduced motion the pulse is a fade, and nothing shrinks or slides.
       !reduceMotion && { opacity: motion.opacity, transform: [...motion.transform, ...(pulse.transform ?? [])] }]}>
-      <View collapsable={false} style={[styles.fileName, previewActive && styles.previewLayer]}>{entry}</View>
-      {/* A card has no button of its own; a long press opens its menu. */}
-      {currentColumns === 1 && <View pointerEvents={selected ? 'none' : 'auto'}
-        accessibilityElementsHidden={!!selected} importantForAccessibility={selected ? 'no-hide-descendants' : 'auto'}
-        style={[styles.fileRow, selected && { opacity: 0 }]}>
-          {canEdit && <><Pressable accessibilityRole="button" testID={`library.rename.${item.name}`} disabled={loading}
-            onPress={() => executeAction('rename')} style={styles.rowAction}>
-            <Text style={{ color: colors.text }}>{text.rename}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" testID={`library.move.${item.name}`} disabled={loading}
-            onPress={beginMove} style={styles.rowAction}>
-            <Text style={{ color: colors.text }}>{text.move}</Text>
-          </Pressable></>}
-          <Pressable accessibilityLabel={text.itemActions} testID={`library.actions.${item.name}`} disabled={loading}
-            onPress={() => openContextMenu(entryRef.current)} style={styles.rowAction}>
-            <SymbolView name="ellipsis" size={20} tintColor={colors.text} />
-          </Pressable>
-      </View>}
+      <View collapsable={false} style={styles.fileName}>{entry}</View>
     </Animated.View>
   );
 }

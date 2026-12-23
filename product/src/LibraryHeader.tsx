@@ -6,7 +6,7 @@ import { Animated, Pressable, Text, TextInput, useWindowDimensions, View, type L
 import type { useLabels } from './labels';
 import { traceLibraryButton } from './libraryInteractionTrace';
 import { libraryStyles as styles } from './libraryStyles';
-import { IconButton, ui } from './ui';
+import { IconButton, ui, HeaderLine } from './ui';
 import { useAppear } from './useAppear';
 
 /** The title row: the name with the status card, or the search field. */
@@ -29,6 +29,7 @@ export function LibraryHeader({ status, text, searchOpen, setSearchOpen, query, 
   const { mounted: searching, progress } = useAppear(searchOpen, reduceMotion, 260, 200, { native: false });
   return (
     <View style={styles.header} {...status.header}>
+      <HeaderLine />
       {searching ? <>
         <Animated.View style={[styles.searchBar, { backgroundColor: colors.card, opacity: progress,
           marginLeft: progress.interpolate({ inputRange: [0, 1], outputRange: [width * 0.6, 0] }) }]}>

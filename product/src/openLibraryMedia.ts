@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { persistAlbumCover } from './albumCoverSave';
 import { currentIdentity, identityDifference, sameEntryIdentity } from './fileIdentity.ts';
 import { reportDiagnostic } from './diagnostics';
+import { describeOpenFailure, type OpenFailure } from './openFailure.ts';
 import { favoriteIndexedEntry, saveVerifiedAlbumCover, savePlayback } from './mediaIndex';
 import { limitHistory, readPlaybackSettings } from './playbackSettings';
 import { getCoverImage, observeFile, openScopedMedia } from './rootFiles';
@@ -12,6 +13,10 @@ export type LibraryMediaSource = LibraryMedia & {
   rootId: string; rootLabel?: string; dismissTitle: string; speedTitle?: string; cancelTitle?: string;
   coverTitle?: string; favoriteTitle?: string; autoPlay?: boolean; onCoverSaved?: () => void;
   onViewed?: (media: LibraryMedia) => void;
+  /** Told why just before the opening answers false. */
+  onFailure?: (failure: OpenFailure) => void;
+  /** What the viewer writes over a page it cannot show. */
+  unsupportedMessage?: string; unreadableMessage?: string;
 };
 export type LibraryMediaSession = { source: LibraryMediaSource; entries: readonly LibraryMedia[] };
 
@@ -35,6 +40,8 @@ export async function openLibraryMedia(
       : undefined;
     const result = await openOne(source.rootId, current, resumeFor(videos, current, settings.resumePlayback), {
       dismissTitle: source.dismissTitle,
+      unsupportedMessage: source.unsupportedMessage ?? '',
+      unreadableMessage: source.unreadableMessage ?? '',
       speedTitle: source.speedTitle ?? '',
       cancelTitle: source.cancelTitle ?? source.dismissTitle,
       autoPlay: String(source.autoPlay ?? settings.autoPlay),
@@ -65,6 +72,7 @@ export async function openLibraryMedia(
     });
     if (result.status !== 'closed') {
       reportDiagnostic('playbackRecord', 'viewerUnavailable');
+      source.onFailure?.(await describeOpenFailure(result, current.path, () => observeFile(source.rootId, current.path)));
       return false;
     }
     const paged = result.mediaIndex !== undefined && !!playlist[result.mediaIndex];

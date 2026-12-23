@@ -1,7 +1,11 @@
 export const contextTargetScale = 1.7;
 export const contextLongPressDelay = 400;
+// Nothing moves before the press is recognized: a finger about to scroll cannot be told apart
+// from one that will stay until then.
 export const contextPreviewStartDelay = 400;
 export const contextMenuWidth = 250;
+// The corner radii of the previews in LibraryPreview, for the shade around a lifted one.
+export const gridPreviewRadius = 2;
 
 export function contextPressStartDelay(start: number, now: number) {
   return Math.max(0, Math.min(contextPreviewStartDelay, contextPreviewStartDelay - (now - start)));

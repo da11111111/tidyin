@@ -66,13 +66,13 @@ final class StorePurchases {
     func purchase() async -> String {
         if paid { return "owned" }
         if product == nil { await loadProduct() }
-        guard let product else { return "unavailable" }
+        guard let product else { return tidyinGaveUp("unavailable") }
         do {
             let purchase = try await product.purchase()
             switch purchase {
             case .success(let result):
-                guard case .verified(let transaction) = result else { return "unverified" }
-                guard transaction.productID == productID, transaction.revocationDate == nil else { return "unverified" }
+                guard case .verified(let transaction) = result else { return tidyinGaveUp("unverified") }
+                guard transaction.productID == productID, transaction.revocationDate == nil else { return tidyinGaveUp("unverified") }
                 setPaid(true)
                 await transaction.finish()
                 return "owned"

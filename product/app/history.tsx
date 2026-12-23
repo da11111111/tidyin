@@ -4,7 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
-import { ActionButton as Button, IconButton, ui } from '../src/ui';
+import { ActionButton as Button, IconButton, ui, HeaderLine } from '../src/ui';
 
 import { useLabels } from '../src/labels';
 import { useStatusCard } from '../src/StatusCard';
@@ -14,11 +14,13 @@ import { libraryStyles } from '../src/libraryStyles';
 import { restoreDetachedMarks } from '../src/detachedMarks';
 import { clearPlayback, getPlaybackHistory, type HistoryRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
+import { listPlaylist } from '../src/listPlaylist';
+import { failureText, type OpenFailure } from '../src/openFailure';
 import { limitHistory, readPlaybackSettings } from '../src/playbackSettings';
-import { LibraryCell } from '../src/LibraryCell';
-import { MediaCard, MediaCellLayer, useGridColumns, useMediaMenuList } from '../src/MediaGrid';
+import { MediaCard, useGridColumns, useMediaMenuList } from '../src/MediaGrid';
 import { activeRootId } from '../src/rootFiles';
 import { playbackTime } from '../src/historyText';
+import { EmptyState } from '../src/EmptyState';
 
 const pageSize = 30;
 
@@ -79,11 +81,14 @@ export default function History() {
 
   function open(item: HistoryRow) {
     perform(async (scope) => {
+      let failure: OpenFailure | undefined;
       const opened = await openLibraryMedia(db, {
         rootId: scope, path: item.relative_path, identity: item.provider_id,
         kind: 'video', dismissTitle: text.closeViewer, speedTitle: text.speed, cancelTitle: text.cancel,
-      });
-      if (!opened) setNotice(text.mediaUnavailable);
+        unsupportedMessage: text.mediaUnsupported, unreadableMessage: text.mediaUnreadable,
+        onFailure: (why) => { failure = why; },
+      }, listPlaylist(rows));
+      if (!opened) setNotice(failureText(text, failure));
       else await reload(scope);
     });
   }
@@ -110,6 +115,7 @@ export default function History() {
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
       <View style={libraryStyles.noticeHeader} {...status.header}>
+        <HeaderLine />
         <Text accessibilityRole="header" testID="screen.history" style={[ui.heading, { color: colors.text }]}>
           {text.history}
         </Text>
@@ -120,8 +126,7 @@ export default function History() {
       </View>
       {!recording && <Text style={{ color: colors.text }}>{text.historyOff}</Text>}
       <View {...menu.frame} style={styles.grid}>
-      <MediaCellLayer.Provider value={menu.activeRow}>
-      <FlatList {...menu.list} key={grid.columns} numColumns={grid.columns} CellRendererComponent={LibraryCell} data={rows} keyExtractor={({ id }) => id} renderItem={({ item, index }) => {
+      <FlatList {...menu.list} key={grid.columns} numColumns={grid.columns} data={rows} keyExtractor={({ id }) => id} renderItem={({ item, index }) => {
         const watched = item.completed === 1;
         const length = item.duration_ms;
         const progress = watched ? 1 : length ? Math.min(1, item.position_ms / length) : 0;
@@ -146,14 +151,13 @@ export default function History() {
           </View>
         </MediaCard> : null;
       }}
-      ListEmptyComponent={<Text style={{ color: colors.text }}>{text.historyEmpty}</Text>}
+      ListEmptyComponent={<EmptyState symbol="clock" label={text.historyEmpty} />}
       ListFooterComponent={more ? <Button title={text.more} onPress={() => perform(async (scope) => {
         const page = await getPlaybackHistory(db, scope, pageSize, rows.length);
         setRows((current) => [...current, ...page.filter((row) => !current.some((prior) => prior.id === row.id))]);
         setMore(false);
       })} /> : undefined}
       />
-      </MediaCellLayer.Provider>
       </View>
       {status.panel}
     </View>

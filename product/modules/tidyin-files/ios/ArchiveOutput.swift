@@ -9,7 +9,7 @@ enum ArchiveOutput {
     private static func openDirectory(_ segments: ArraySlice<String>, under root: URL) throws -> Int32 {
         let directories = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
         var fd = open(root.path, directories)
-        guard fd >= 0 else { throw fileSystemError() }
+        guard fd >= 0 else { throw tidyinGaveUp(fileSystemError()) }
         for segment in segments {
             if mkdirat(fd, segment, mode_t(0o700)) != 0 && errno != EEXIST {
                 let failure = fileSystemError()
@@ -33,7 +33,7 @@ enum ArchiveOutput {
             return !trimmed.isEmpty && trimmed != "." && trimmed != ".."
                 && !segment.contains("\\") && !segment.contains(":")
                 && !segment.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 })
-        }) else { throw Failure.invalidEntry }
+        }) else { throw tidyinGaveUp(Failure.invalidEntry) }
         return segments
     }
 
@@ -56,20 +56,20 @@ enum ArchiveOutput {
         defer { close(parent) }
         let fd = openat(parent, address[address.count - 1],
                         O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
-        guard fd >= 0 else { throw fileSystemError() }
+        guard fd >= 0 else { throw tidyinGaveUp(fileSystemError()) }
         let destination = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { tidyinCleanup("extract", "closeOutput") { try destination.close() } }
         var written: UInt64 = 0
         try withoutActuallyEscaping(checkCancellation) { check in
             try decode { chunk in
                 try check()
-                guard UInt64(chunk.count) <= bytes - written else { throw Failure.unexpectedSize }
+                guard UInt64(chunk.count) <= bytes - written else { throw tidyinGaveUp(Failure.unexpectedSize) }
                 try destination.write(contentsOf: chunk)
                 written += UInt64(chunk.count)
             }
         }
         try checkCancellation()
-        guard written == bytes else { throw Failure.unexpectedSize }
+        guard written == bytes else { throw tidyinGaveUp(Failure.unexpectedSize) }
         try destination.synchronize()
     }
 }

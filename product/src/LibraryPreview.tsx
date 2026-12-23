@@ -16,6 +16,7 @@ import { playbackTime } from './historyText';
 import { getThumbnail, getVideoDuration } from './rootFiles';
 import { createThumbnailRequests } from './thumbnailRequests';
 import type { FileKind, ScannedEntry } from './scanPlan';
+import { gridPreviewRadius } from './contextMenuLayout';
 
 const symbols: Record<FileKind, SFSymbol> = {
   folder: 'folder', photo: 'photo', video: 'play.rectangle', archive: 'archivebox', other: 'doc',
@@ -138,13 +139,16 @@ export function useLibraryPreview({ rootId, address, item, revision = 0, enabled
 type PreviewViewProps = {
   item: ScannedEntry;
   data: PreviewData;
-  ratio?: number;
+  ratio: number;
   photoLabel: string;
   videoLabel: string;
   selected?: boolean;
   reduceMotion?: boolean;
   /** Smaller corners for a picture drawn very small. */
   radius?: number;
+  /** True while the item is lifted for its menu. A plain flag: a view that comes and goes must not
+   * share the animated value that lifts the thumbnail. */
+  lifted?: boolean;
   grid?: boolean;
   /** Where the card already writes the times itself. */
   hideDuration?: boolean;
@@ -159,7 +163,7 @@ type PreviewViewProps = {
 
 const displayedPictures = new Set<string>();
 
-export function LibraryPreviewView({ item, data: { uri, durationMs }, ratio, selected = false, reduceMotion = true, onDisplayed, displayVersion, traceIndex, contents, contentsOpacity, radius, grid, hideDuration }: PreviewViewProps) {
+export function LibraryPreviewView({ item, data: { uri, durationMs }, ratio, selected = false, reduceMotion = true, onDisplayed, displayVersion, traceIndex, contents, contentsOpacity, lifted, radius, grid, hideDuration }: PreviewViewProps) {
   const { colors } = useTheme();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
@@ -175,14 +179,14 @@ export function LibraryPreviewView({ item, data: { uri, durationMs }, ratio, sel
     if (showImage && loadedUri === uri) onDisplayed?.();
   }, [showImage, loadedUri, uri, onDisplayed, displayVersion]);
   return (
-    <Animated.View accessible={false} style={[styles.preview, { backgroundColor: folderShape && !contents ? 'transparent' : colors.card },
+    <Animated.View accessible={false} style={[styles.preview, { backgroundColor: folderShape && !lifted && !contents ? 'transparent' : colors.card },
       // A chosen card steps back a little.
       grid && { transform: [{ scale: check.progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.93] }) }] },
       grid && styles.gridPreview,
-      ratio ? { aspectRatio: ratio, width: '100%' } : { width: 38, height: 38 },
+      { aspectRatio: ratio, width: '100%' },
       radius !== undefined && { borderRadius: radius }]}>
       {/* A picture shown before needs no icon behind it while a rebuilt row decodes it again. */}
-      {(!showImage || (loadedUri !== uri && !displayedPictures.has(uri))) && <SymbolView name={folderShape ? 'folder.fill' : symbols[item.kind]} size={grid ? 28 : 20}
+      {(!showImage || (loadedUri !== uri && !displayedPictures.has(uri))) && !(folderShape && (lifted || contents)) && <SymbolView name={folderShape ? 'folder.fill' : symbols[item.kind]} size={grid ? 28 : 20}
           style={folderShape && styles.folderShape} tintColor={folderShape ? colors.primary : colors.text} />}
       {showImage && <Image accessible={false} source={{ uri }} style={StyleSheet.absoluteFill} fadeDuration={0}
         onLoad={() => { traceLibraryEvent('previewImageLoad', { index: traceIndex, itemKind }); setLoadedUri(uri); displayedPictures.add(uri); }}
@@ -200,9 +204,9 @@ export function LibraryPreviewView({ item, data: { uri, durationMs }, ratio, sel
         {contents}
       </Animated.View>}
       {selected && <View pointerEvents="none" style={[styles.selectionBorder, grid && styles.gridPreview, { borderColor: colors.primary }]} />}
-      {check.mounted && <Animated.View pointerEvents="none" style={[styles.check, !grid && styles.smallCheck,
+      {check.mounted && <Animated.View pointerEvents="none" style={[styles.check,
         { backgroundColor: colors.primary, transform: [{ scale: check.progress }] }]}>
-        <SymbolView name="checkmark" size={grid ? 13 : 9} tintColor="#fff" />
+        <SymbolView name="checkmark" size={13} tintColor="#fff" />
       </Animated.View>}
     </Animated.View>
   );
@@ -216,7 +220,7 @@ export function LibraryPreview({ rootId, address, item, revision, enabled, ...vi
 /** The contents of one item, with thumbnails for the entries of a folder. */
 export function previewContents(rootId: string, address: string, item: ScannedEntry) {
   return <ContextContents rootId={rootId} address={address} item={item} tile={(path, entry) =>
-    <LibraryPreview rootId={rootId} address={path} item={entry} ratio={16 / 9} radius={3} photoLabel="" videoLabel="" />} />;
+    <LibraryPreview rootId={rootId} address={path} item={entry} ratio={1} radius={gridPreviewRadius} photoLabel="" videoLabel="" />} />;
 }
 
 const styles = StyleSheet.create({
@@ -227,6 +231,5 @@ const styles = StyleSheet.create({
   durationText: { color: '#fff', fontSize: 11, fontVariant: ['tabular-nums'] },
   folderBadge: { position: 'absolute', left: 4, bottom: 4, borderRadius: 6, padding: 3 },
   check: { position: 'absolute', right: 5, bottom: 5, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  smallCheck: { right: 2, bottom: 2, width: 15, height: 15, borderRadius: 8 },
   selectionBorder: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderWidth: 3, borderRadius: 12 },
 });

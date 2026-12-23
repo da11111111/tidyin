@@ -7,17 +7,22 @@ import { useLabels } from '../src/labels';
 import { useLanguage } from '../src/language';
 import { libraryStyles } from '../src/libraryStyles';
 import { ScreenBackButton } from '../src/ScreenBackButton';
-import { SettingsGroup, SettingsRow, ui } from '../src/ui';
+import { SettingsGroup, SettingsRow, ui, HeaderLine } from '../src/ui';
 
 export default function CommerceNotice() {
   const text = useLabels();
   const { language } = useLanguage();
   const { colors } = useTheme();
   const router = useRouter();
-  return <View style={[libraryStyles.page, { backgroundColor: colors.background }]}>
-    <ScrollView contentContainerStyle={{ paddingBottom: 16, gap: 12 }}>
-      <ScreenBackButton destination="/settings" label={text.settings} testID="commerceNotice.back" />
-      <Text accessibilityRole="header" testID="screen.commerceNotice" style={[ui.heading, { color: colors.text }]}>{text.commerceNotice}</Text>
+  return <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={ui.screenTop}>
+      <View style={libraryStyles.noticeHeader}>
+        <HeaderLine />
+        <ScreenBackButton destination="/settings" label={text.settings} testID="commerceNotice.back" />
+        <Text accessibilityRole="header" testID="screen.commerceNotice" style={[ui.heading, { color: colors.text }]}>{text.commerceNotice}</Text>
+      </View>
+    </View>
+    <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16, gap: 12 }}>
       <SettingsGroup>
         {commerceNotice(language).map((item) => <View key={item.title} style={{ paddingHorizontal: 14, paddingVertical: 10, gap: 4 }}>
           <Text accessibilityRole="header" style={[ui.muted, { color: colors.text }]}>{item.title}</Text>

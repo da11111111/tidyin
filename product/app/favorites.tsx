@@ -6,16 +6,18 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Button, FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { useLabels } from '../src/labels';
-import { LibraryCell } from '../src/LibraryCell';
-import { MediaCard, MediaCellLayer, useGridColumns, useMediaMenuList } from '../src/MediaGrid';
+import { MediaCard, useGridColumns, useMediaMenuList } from '../src/MediaGrid';
 import { restoreDetachedMarks } from '../src/detachedMarks';
 import { getFavorites, setFavorite, type MediaRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
+import { listPlaylist } from '../src/listPlaylist';
+import { failureText, type OpenFailure } from '../src/openFailure';
 import { activeRootId } from '../src/rootFiles';
 import { useStatusCard } from '../src/StatusCard';
 import { combineStatus } from '../src/statusSummary';
-import { ui } from '../src/ui';
+import { ui, HeaderLine } from '../src/ui';
 import { useNotices } from '../src/useNotices';
+import { EmptyState } from '../src/EmptyState';
 
 const pageSize = 50;
 
@@ -103,11 +105,14 @@ export default function Favorites() {
       return;
     }
     setLoading(true);
+    let failure: OpenFailure | undefined;
     void openLibraryMedia(db, {
       rootId: root, path: item.relative_path, identity: item.provider_id, kind: item.kind,
       dismissTitle: text.closeViewer, speedTitle: text.speed, cancelTitle: text.cancel,
       coverTitle: text.setCover, favoriteTitle: text.addFavorite,
-    }).then((opened) => { if (!opened) fail(); })
+      unsupportedMessage: text.mediaUnsupported, unreadableMessage: text.mediaUnreadable,
+      onFailure: (why) => { failure = why; },
+    }, listPlaylist(rows)).then((opened) => { if (!opened) setNotice(failureText(text, failure)); })
       .catch((error) => { reportException('favorites', 'open', error); fail(); })
       .finally(() => setLoading(false));
   }
@@ -115,6 +120,7 @@ export default function Favorites() {
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
       <View style={[ui.screenTitle, styles.titleRow]} {...status.header}>
+        <HeaderLine />
         <Text accessibilityRole="header" testID="screen.favorites" style={[ui.heading, styles.title, { color: colors.text }]}>
           {text.favorites}
         </Text>
@@ -122,8 +128,7 @@ export default function Favorites() {
         {grid.control}
       </View>
       <View {...menu.frame} style={styles.grid}>
-        <MediaCellLayer.Provider value={menu.activeRow}>
-          <FlatList {...menu.list} key={grid.columns} numColumns={grid.columns} CellRendererComponent={LibraryCell}
+          <FlatList {...menu.list} key={grid.columns} numColumns={grid.columns}
             data={rows}
             keyExtractor={({ id }) => id}
             renderItem={({ item, index }) => <MediaCard rootId={root!} address={item.relative_path}
@@ -140,10 +145,9 @@ export default function Favorites() {
                   openFolder: item.relative_path.split('/').slice(0, -1).join('/') || '/', returnTo: 'favorites', highlight: item.name } });
                 else void remove(item);
               }} />}
-            ListEmptyComponent={error ? undefined : <Text style={{ color: colors.text }}>{text.favoritesEmpty}</Text>}
+            ListEmptyComponent={error ? undefined : <EmptyState symbol="star" label={text.favoritesEmpty} />}
             ListFooterComponent={more ? <Button title={text.more} disabled={loading} onPress={() => { void showMore(); }} /> : undefined}
           />
-        </MediaCellLayer.Provider>
       </View>
       {status.panel}
     </View>

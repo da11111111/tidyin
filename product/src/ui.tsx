@@ -70,10 +70,18 @@ export function SwitchRow({ title, value, disabled, onChange }: {
   </View>;
 }
 
+/** The line under a screen's title row. It is laid over the row, so it moves nothing, and reaches
+ * both edges through the 16pt the screens keep at their sides. */
+export function HeaderLine() {
+  const { colors } = useTheme();
+  return <View pointerEvents="none" style={[styles.headerLine, { backgroundColor: colors.border }]} />;
+}
+
 export const ui = StyleSheet.create({
   page: { flex: 1, padding: 16, gap: 12 },
-  heading: { fontSize: 18, fontWeight: '600' },
-  // Tab screens put their title at the same place.
+  heading: { fontSize: 16, fontWeight: '600' },
+  // A screen's title row, held above whatever scrolls under it.
+  screenTop: { paddingHorizontal: 16, paddingTop: 8 },
   screenTitle: { minHeight: 44, justifyContent: 'center' },
   muted: { fontSize: 13 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -81,6 +89,7 @@ export const ui = StyleSheet.create({
   divider: { borderBottomWidth: StyleSheet.hairlineWidth },
 });
 const styles = StyleSheet.create({
+  headerLine: { position: 'absolute', left: -16, right: -16, bottom: 0, height: 1 },
   action: { minHeight: 44, justifyContent: 'center', alignItems: 'center', borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   actionText: { fontSize: 15, fontWeight: '600', textAlign: 'center' },

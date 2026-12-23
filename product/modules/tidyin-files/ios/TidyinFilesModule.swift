@@ -9,8 +9,21 @@ import UniformTypeIdentifiers
 public final class TidyinFilesModule: Module {
     let bookmark = FolderBookmark()
     private let bookmarkQueue = DispatchQueue(label: "tidyin.bookmark", qos: .userInitiated)
+    // Waiting for a server must not hold up anything else.
+    private let smbQueue = DispatchQueue(label: "tidyin.smb.requests", qos: .userInitiated)
+    private func smbAnswer(_ stage: String, _ action: () throws -> [String: Any]) -> [String: Any] {
+        do { return try action().merging(["status": "ok"]) { value, _ in value } }
+        catch let failure as SmbFailure {
+            return ["status": "failed", "reason": failure.kind, "code": failure.code, "step": failure.step]
+        }
+        catch FolderError.requiresAccess { return ["status": "failed", "reason": "access", "code": ""] }
+        catch {
+            tidyinDiagnostic("smb", stage, error)
+            return ["status": "failed", "reason": "unknown", "code": String((error as NSError).code)]
+        }
+    }
     private func mediaLease(scope: String, path: String, identity: String?, operation: String) -> MediaLease? {
-        do { return try bookmark.mediaLease(scope: scope, path: path, expected: identity) }
+        do { return try bookmark.mediaLease(scope: scope, path: path, expected: identity, operation: operation) }
         catch { tidyinDiagnostic(operation, "access", error); return nil }
     }
     private let thumbnailStore = ThumbnailStore()
@@ -31,13 +44,13 @@ public final class TidyinFilesModule: Module {
             [scope, path, identity, String(video), String(timeMs), String(modified), String(size)]
                 .map { "\($0.utf8.count):\($0)" }.joined()
         }
-        guard !identity.isEmpty, (try? RelativeFileAddress(path)) != nil else { return nil }
+        guard !identity.isEmpty, (try? RelativeFileAddress(path)) != nil else { return tidyinGaveUp(nil) }
         guard let active = diagnosticOptional("thumbnail", "activeRoot", { try bookmark.activeRootID() }) ?? nil else {
             thumbnailStore.invalidate(scope: scope)
             if thumbnailScope == scope { thumbnailScope = nil }
             return nil
         }
-        guard active == scope else { return nil }
+        guard active == scope else { return tidyinGaveUp(nil) }
         thumbnailScope = scope
         // A display cache hit needs no remote file access. A miss still
         // obtains and verifies the actual source before generating anything.
@@ -47,18 +60,15 @@ public final class TidyinFilesModule: Module {
             } catch { tidyinDiagnostic("thumbnail", "cacheLookup", error) }
         }
         guard let lease = mediaLease(scope: scope, path: path, identity: identity, operation: "thumbnail") else { return nil }
-        let actual = diagnosticOptional("thumbnail", "sourceAttributes") {
-            try lease.url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-        }
-        let modified = (actual?.contentModificationDate?.timeIntervalSince1970).map { ($0 * 1000).rounded() } ?? -1
-        let key = cacheKey(modified, Double(actual?.fileSize ?? -1))
+        let actual = lease.revision()
+        let key = cacheKey(actual?.modified ?? -1, Double(actual?.size ?? -1))
         do { return try thumbnailStore.thumbnail(lease: lease, scope: scope, path: path, key: key, video: video, timeMs: timeMs)?.absoluteString }
         catch { tidyinDiagnostic("thumbnail", "generate", error); return nil }
     }
     private func videoDuration(scope: String, path: String, identity: String, revision: [String: Double]) -> Double? {
-        guard !identity.isEmpty, (try? RelativeFileAddress(path)) != nil else { return nil }
+        guard !identity.isEmpty, (try? RelativeFileAddress(path)) != nil else { return tidyinGaveUp(nil) }
         guard let active = diagnosticOptional("thumbnail", "activeRoot", { try bookmark.activeRootID() }) ?? nil,
-              active == scope else { return nil }
+              active == scope else { return tidyinGaveUp(nil) }
         let key = [identity, String(revision["modifiedAt"] ?? -1), String(revision["sizeBytes"] ?? -1)].joined(separator: "|")
         do {
             if let hit = try thumbnailStore.cachedDuration(scope: scope, path: path, key: key) { return hit }
@@ -81,6 +91,10 @@ public final class TidyinFilesModule: Module {
         Name("TidyinFiles")
 
         OnCreate {
+            // Only the link the screens wait for reports how far connecting has come.
+            self.bookmark.share.browse.onStep = { [weak self] step in
+                self?.sendEvent("onDirectoryProgress", ["stage": "connect", "step": step])
+            }
             LivePreviewView.leaseFor = { [weak self] scope, path, identity in
                 self?.mediaLease(scope: scope, path: path, identity: identity, operation: "livePreview")
             }
@@ -197,7 +211,7 @@ public final class TidyinFilesModule: Module {
         Function("recordDiagnostic") { (operation: String, stage: String, category: String, nativeCode: Int?) in
             guard operation.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
                   stage.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
-                  ["unspecified", "type", "range", "error", "unknown"].contains(category) else { return }
+                  ["unspecified", "type", "range", "error", "unknown"].contains(category) else { return tidyinGaveUp(()) }
             NSLog("[tidyin-diag] operation=%@ stage=%@ type=javascript category=%@ code=%@", operation, stage,
                   category, nativeCode.map(String.init) ?? "none")
             DiagnosticStore.shared.append(operation, stage, category, nativeCode)
@@ -208,14 +222,14 @@ public final class TidyinFilesModule: Module {
             guard operation.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
                   stage.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
                   ["unspecified", "type", "range", "error", "unknown"].contains(category),
-                  let context = ScriptDiagnosticContext(reason: reason, source: source, line: line) else { return }
+                  let context = ScriptDiagnosticContext(reason: reason, source: source, line: line) else { return tidyinGaveUp(()) }
             DiagnosticStore.shared.append(operation, stage, category, nativeCode, scriptContext: context)
             if operation == "runtime" && stage == "fatal" { DiagnosticStore.shared.flushForFatal() }
         }
         Function("recordPerformance") { (stage: String, elapsedMs: Int, count: Int, cached: Bool) in
             let allowed = ["bridgeRoundTrip", "bridgeAndQueue", "cacheLookup", "dbRecovery", "dbIndex",
                            "refreshTotal", "selectionToDisplay"]
-            guard allowed.contains(stage), elapsedMs >= 0, count >= -1 else { return }
+            guard allowed.contains(stage), elapsedMs >= 0, count >= -1 else { return tidyinGaveUp(()) }
             let value = "count\(count < 0 ? 0 : count)" + (cached ? "Cached" : "Fresh")
             DiagnosticStore.shared.append("folderPerformance", stage, "success", nil,
                                           elapsedMs: elapsedMs, value: value)
@@ -331,7 +345,7 @@ public final class TidyinFilesModule: Module {
             guard let url = Bundle.main.url(forResource: "TidyinFilesStrings", withExtension: "bundle"),
                   let bundle = Bundle(url: url),
                   let localized = bundle.url(forResource: language == "ja" ? "ja" : "en", withExtension: "lproj"),
-                  let strings = Bundle(url: localized) else { return nil }
+                  let strings = Bundle(url: localized) else { return tidyinGaveUp(nil) }
             let key = "showDescendants"
             let label = strings.localizedString(forKey: key, value: nil, table: "Localizable")
             return label == key ? nil : label
@@ -341,6 +355,7 @@ public final class TidyinFilesModule: Module {
         AsyncFunction("probeRoot") { (check: String, attempts: Int, intervalMs: Int, promise: Promise) in
             guard ["all", "url", "access", "attributes", "list", "bookmark", "resolve"].contains(check),
                   (1...3).contains(attempts), (0...3000).contains(intervalMs) else {
+                _ = tidyinGaveUp(())
                 promise.reject("ERR_PROBE_OPTIONS", "Invalid folder diagnostics options")
                 return
             }
@@ -348,6 +363,7 @@ public final class TidyinFilesModule: Module {
                 guard self.selection == nil,
                       let parent = self.appContext?.utilities?.currentViewController(),
                       parent.presentedViewController == nil else {
+                    _ = tidyinGaveUp(())
                     promise.reject("ERR_PICKER_UNAVAILABLE", "The folder picker is unavailable")
                     return
                 }
@@ -383,6 +399,7 @@ public final class TidyinFilesModule: Module {
                 guard self.selection == nil,
                       let parent = self.appContext?.utilities?.currentViewController(),
                       parent.presentedViewController == nil else {
+                    _ = tidyinGaveUp(())
                     promise.reject("ERR_PICKER_UNAVAILABLE", "The folder picker is unavailable")
                     return
                 }
@@ -424,6 +441,7 @@ public final class TidyinFilesModule: Module {
                 guard self.selection == nil, self.media == nil,
                       let parent = self.appContext?.utilities?.currentViewController(),
                       parent.presentedViewController == nil else {
+                    _ = tidyinGaveUp(())
                     promise.reject("ERR_PICKER_UNAVAILABLE", "The file picker is unavailable")
                     return
                 }
@@ -514,7 +532,10 @@ public final class TidyinFilesModule: Module {
         }.runOnQueue(importQueue)
         AsyncFunction("readDirectory") { (segments: [String]) -> [String: Any] in
             do { return try self.bookmark.read(segments: segments) }
-            catch FolderError.requiresAccess { return ["status": "needs_access"] }
+            catch FolderError.requiresAccess {
+                tidyinRefusal("readDirectory", "needsAccess")
+                return ["status": "needs_access"]
+            }
             catch let failure as DiagnosticFailure {
                 tidyinDiagnostic("readDirectory", "read", failure)
                 // Attribute lookup on a child is distinct from resolving the saved root.
@@ -535,7 +556,10 @@ public final class TidyinFilesModule: Module {
         // Describes only the names not in `known`. The app reads everything if this fails.
         AsyncFunction("readDirectoryChanges") { (segments: [String], known: [String]) -> [String: Any] in
             do { return try self.bookmark.read(segments: segments, known: Set(known.map { Data($0.utf8) })) }
-            catch FolderError.requiresAccess { return ["status": "needs_access"] }
+            catch FolderError.requiresAccess {
+                tidyinRefusal("readDirectory", "needsAccess")
+                return ["status": "needs_access"]
+            }
             catch { tidyinDiagnostic("readDirectory", "changes", error); return ["status": "incomplete"] }
         }
 
@@ -545,7 +569,10 @@ public final class TidyinFilesModule: Module {
                     self.sendEvent("onDirectoryProgress", ["stage": "read", "request": request,
                         "completed": completed, "total": total])
                 }
-            } catch FolderError.requiresAccess { return ["status": "needs_access"] }
+            } catch FolderError.requiresAccess {
+                tidyinRefusal("readDirectory", "needsAccess")
+                return ["status": "needs_access"]
+            }
             catch { tidyinDiagnostic("readDirectory", "read", error); return ["status": "incomplete"] }
         }
 
@@ -575,7 +602,7 @@ public final class TidyinFilesModule: Module {
                       let host = self.appContext?.utilities?.currentViewController() else {
                     tidyinRefusal("openMedia", !AppSecurity.shared.canPresentContent ? "locked"
                         : self.media != nil ? "viewerOpen" : self.selection != nil ? "pickerOpen" : "noHost")
-                    promise.resolve(["status": "unavailable"])
+                    promise.resolve(["status": "unavailable", "reason": "busy"])
                     return
                 }
                 var photoOptions = options
@@ -591,7 +618,7 @@ public final class TidyinFilesModule: Module {
                 if !(await presentation.present(from: host, video: video, resumeMs: resumeMs, options: photoOptions)) {
                     if self.media === presentation {
                         self.media = nil
-                        promise.resolve(["status": "unavailable"])
+                        promise.resolve(["status": "unavailable"].merging(presentation.failure) { status, _ in status })
                     }
                 }
             }
@@ -604,7 +631,7 @@ public final class TidyinFilesModule: Module {
                                                appropriateFor: nil, create: false)
                     .appendingPathComponent("SQLite/tidyin.db")
                 let values = try database.resourceValues(forKeys: [.isExcludedFromBackupKey])
-                guard let excluded = values.isExcludedFromBackup else { return "unknown" }
+                guard let excluded = values.isExcludedFromBackup else { return tidyinGaveUp("unknown") }
                 return excluded ? "excluded" : "eligible"
             } catch { tidyinDiagnostic("backup", "policy", error); return "unknown" }
         }
@@ -613,7 +640,7 @@ public final class TidyinFilesModule: Module {
             do {
                 let attributes = try FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())
                 guard let total = attributes[.systemSize] as? NSNumber,
-                      let free = attributes[.systemFreeSize] as? NSNumber else { return nil }
+                      let free = attributes[.systemFreeSize] as? NSNumber else { return tidyinGaveUp(nil) }
                 return ["total": total.doubleValue, "free": free.doubleValue,
                         "cache": Double(try self.thumbnailStore.cacheBytes())]
             } catch { tidyinDiagnostic("storage", "read", error); return nil }
@@ -655,8 +682,76 @@ public final class TidyinFilesModule: Module {
 
         Function("appTrashAvailable") { true }
 
+        AsyncFunction("folderHistory") { () -> [[String: Any]] in
+            do { return try self.bookmark.history() }
+            catch { tidyinDiagnostic("folderHistory", "list", error); return [] }
+        }.runOnQueue(bookmarkQueue)
+
+        AsyncFunction("openRecentFolder") { (id: String) -> [String: Any] in
+            self.smbAnswer("openRecent") { try self.bookmark.openRecent(id); return [:] }
+        }.runOnQueue(smbQueue)
+
+        AsyncFunction("removeRecentFolder") { (id: String) -> Bool in
+            do { try self.bookmark.records.remove(id); return true }
+            catch { tidyinDiagnostic("folderHistory", "remove", error); return false }
+        }.runOnQueue(bookmarkQueue)
+
+        AsyncFunction("smbShares") { (server: String, user: String, password: String) -> [String: Any] in
+            self.smbAnswer("shares") {
+                let account = SmbAccount(server: server, user: user, password: password, share: "")
+                let shares = try self.bookmark.share.browse.run(account, stage: "shares") { try await $0.listShares() }
+                // Disk shares only, without the administrative ones whose names end in "$".
+                return ["names": shares.filter { $0.type.rawValue & 0x0FFFFFFF == 0 && !$0.name.hasSuffix("$") }
+                    .map { $0.name }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }]
+            }
+        }.runOnQueue(smbQueue)
+
+        AsyncFunction("smbFolders") { (server: String, user: String, password: String,
+                                      share: String, path: String) -> [String: Any] in
+            self.smbAnswer("folders") {
+                let account = SmbAccount(server: server, user: user, password: password, share: share)
+                let folder = try SmbShare.safe(path)
+                let files = try self.bookmark.share.browse.run(account, stage: "folders", seconds: 120) {
+                    try await $0.listDirectory(path: folder)
+                }
+                return ["names": files.filter { $0.isDirectory && SmbShare.visible($0) }
+                    .map { $0.name }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }]
+            }
+        }.runOnQueue(smbQueue)
+
+        AsyncFunction("smbManage") { (server: String, user: String, password: String,
+                                     share: String, path: String, remember: Bool) -> [String: Any] in
+            self.smbAnswer("manage") {
+                let folder = try SmbShare.safe(path)
+                let record = FolderRecord(
+                    id: FolderRecord.smbID(server: server, user: user, share: share, path: folder), kind: "smb",
+                    label: folder.split(separator: "/").last.map(String.init) ?? share,
+                    used: Date().timeIntervalSince1970 * 1000, server: server, user: user, share: share,
+                    path: folder, remember: remember)
+                let account = SmbAccount(server: server, user: user, password: password, share: share)
+                // Kept only once it has worked, so a mistyped one does not replace the saved one.
+                try self.bookmark.manage(record, account: account)
+                self.bookmark.records.keepPassword(password, for: record.id, remember: remember)
+                return [:]
+            }
+        }.runOnQueue(smbQueue)
+
+        Function("smbCancel") { () -> Void in self.bookmark.share.browse.cancel() }
+
+        Function("isSharedRoot") { (scope: String) -> Bool in
+            diagnosticOptional("smb", "isShared") { try self.bookmark.managedShare(scope) != nil } ?? false
+        }
+
+        Function("smbLastFailure") { () -> [String: String]? in
+            let active = diagnosticOptional("smb", "lastFailure") { try self.bookmark.managedShare() }
+            guard let record = active ?? nil, let server = record.server, let share = record.share else { return nil }
+            return self.bookmark.share.browse.lastFailure(server: server, share: share)
+        }
+
         AsyncFunction("isNetworkRoot") { (scope: String) -> Bool in
-            do { return try self.bookmark.withSelectedRoot(matching: scope) { ExclusiveMove.isNetworkLocation($0) } }
+            do {
+                if try self.bookmark.managedShare(scope) != nil { return true }
+                return try self.bookmark.withSelectedRoot(matching: scope) { ExclusiveMove.isNetworkLocation($0) } }
             catch {
                 tidyinDiagnostic("isNetworkRoot", "access", error)
                 return false
@@ -664,8 +759,13 @@ public final class TidyinFilesModule: Module {
         }
         AsyncFunction("keepsNoTrash") { (scope: String) -> Bool in
             do {
+                if try self.bookmark.managedShare(scope) != nil { return true }
                 return try self.bookmark.withSelectedRoot(matching: scope) {
-                    ExclusiveMove.isNetworkLocation($0) || !AppTrash.sharesVolume($0)
+                    let network = ExclusiveMove.isNetworkLocation($0)
+                    let shared = AppTrash.sharesVolume($0)
+                    DiagnosticStore.shared.append("keepsNoTrash", "decided", "probe", nil,
+                        value: network ? "network" : shared ? "sameVolume" : "otherVolume")
+                    return network || !shared
                 }
             } catch {
                 tidyinDiagnostic("keepsNoTrash", "access", error)
@@ -674,6 +774,10 @@ public final class TidyinFilesModule: Module {
         }
         AsyncFunction("observeFile") { (scope: String, path: String) -> [String: Any] in
             do {
+                if let record = try self.bookmark.managedShare(scope) {
+                    let found = try self.bookmark.share.entry(record, path: path, link: self.bookmark.share.browse)
+                    return (found.map { FileEvidence.present($0.identity) } ?? .absent).result
+                }
                 let address = try RelativeFileAddress(path)
                 return try self.bookmark.withSelectedRoot(matching: scope) {
                     ExclusiveMove.observe(root: $0, address: address).result
@@ -689,7 +793,15 @@ public final class TidyinFilesModule: Module {
             let from = try RelativeFileAddress(source)
             let to = try RelativeFileAddress(destination)
             try self.bookmark.withSelectedRoot(matching: scope) {
-                try ExclusiveMove.move(root: $0, source: from, destination: to, expected: expected)
+                do { try ExclusiveMove.move(root: $0, source: from, destination: to, expected: expected) }
+                catch {
+                    // A refused move to or from the app trash is most likely about the volume.
+                    let inApp = AppTrash.holds(from.segments) || AppTrash.holds(to.segments)
+                    DiagnosticStore.shared.append("moveExclusive", inApp ? "appTrashRefused" : "folderRefused", "probe", nil,
+                        value: ExclusiveMove.isNetworkLocation($0) ? "network"
+                            : AppTrash.sharesVolume($0) ? "sameVolume" : "otherVolume")
+                    throw error
+                }
             }
             self.invalidateThumbnails(scope: scope, path: source)
             self.invalidateThumbnails(scope: scope, path: destination)
