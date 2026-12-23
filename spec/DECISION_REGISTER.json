@@ -2663,6 +2663,28 @@
       "git_status": "uncommitted",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-SMB-ARCHIVE",
+      "decision_date": "2026-12-24",
+      "decision": "SMB接続の共有フォルダでもZIP・RAR・連番分割RARの解凍とZIP作成を行う。端末内で処理して結果だけを共有へ1回書き、公開を確かめた後に元のファイルを完全削除する（F08の共有フォルダの扱い）。削除するのは処理で読んだファイルのうち変わっていないものだけで、後から増えたファイルは残す。共有での選択・名前変更・移動・削除の操作は今回は変えない。",
+      "grounds": "ユーザーの指示。このアプリは整理が目的で、解凍は必須。書き込みはSSDへの負担が少ない形にする。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "zip rar 連番rar 解凍　これはマスト",
+          "いや消すべきでは",
+          "ssdのアクセスもほどほどにね。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "uncommitted",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
     }
   ]
 }
