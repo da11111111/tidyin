@@ -2,6 +2,28 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-24-FOLDER-ROW",
+      "decision_date": "2026-12-24",
+      "decision": "ライブラリの操作ボタンをフォルダ名の枠の横に置き、件数は名前の下にする。この行はスクロールに追従して隠れ、戻る。",
+      "grounds": "一覧を広く使うという利用者の指示。モックの案Aを利用者が選んだ。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "フォルダ名のよこスペースあけてそこに設置しよう",
+          "A",
+          "いや閉じる開くはスクロールに追従"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
       "id": "DEC-2026-12-23-HEADER-LINE",
       "decision_date": "2026-12-23",
       "decision": "全画面の見出し行の下に端から端まで1ptの線を引き、高さをそろえる。戻るのある画面は「‹」と見出しを1行にする。見出し行はどの画面でも上に固定する。",
