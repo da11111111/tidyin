@@ -11,6 +11,8 @@ export type TrashRow = {
   expires_at: number;
   elapsed_ms: number;
   state: 'held' | 'purge_pending';
+  /** A folder counts everything in it. Null when no size was recorded. */
+  size_bytes: number | null;
 };
 
 export type SavedRestore = {

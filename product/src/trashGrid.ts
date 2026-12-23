@@ -13,7 +13,7 @@ export function trashPreviewSource(
   item: Pick<TrashRow, 'kind' | 'original_locator' | 'trash_locator' | 'fingerprint' | 'state'>,
   member?: TrashMediaMember | null,
 ) {
-  if (item.state !== 'held' || !/^\.tidyin-trash-[a-f0-9]{32}\//.test(item.trash_locator)) return null;
+  if (item.state !== 'held' || !/^\.tidyin-(?:app)?trash-[a-f0-9]{32}\//.test(item.trash_locator)) return null;
   const parts = item.trash_locator.split('/');
   if (parts.length !== 2 || !parts[1] || parts[1] === '.' || parts[1] === '..' || !item.fingerprint) return null;
   if (item.kind === 'photo' || item.kind === 'video') {

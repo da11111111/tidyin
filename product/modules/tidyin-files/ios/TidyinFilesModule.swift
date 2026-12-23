@@ -651,6 +651,8 @@ public final class TidyinFilesModule: Module {
             return self.thumbnailStore.imageData(lease: lease, video: video, timeMs: timeMs)?.base64EncodedString()
         }.runOnQueue(thumbnailQueue)
 
+        Function("appTrashAvailable") { true }
+
         AsyncFunction("isNetworkRoot") { (scope: String) -> Bool in
             do { return try self.bookmark.withSelectedRoot(matching: scope) { ExclusiveMove.isNetworkLocation($0) } }
             catch {
