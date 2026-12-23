@@ -122,7 +122,8 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
     if (layout.x !== cardPlace.x || layout.y !== cardPlace.y) setCardPlace({ x: layout.x, y: layout.y });
   }}>
     {/* Opens from the middle and closes back: the card keeps its size and is uncovered. */}
-    <Animated.View style={[styles.reveal, { width: appear.interpolate({ inputRange: [0, 1], outputRange: [0, CARD_WIDTH] }) }]}>
+    <Animated.View style={[styles.reveal, { width: appear.interpolate({ inputRange: [0, 1], outputRange: [0, CARD_WIDTH] }),
+      height: appear.interpolate({ inputRange: [0, 1], outputRange: [0, CARD_HEIGHT] }) }]}>
       <Pressable testID={drawn.kind === 'failed' ? 'library.notice' : undefined} accessibilityRole={opens ? 'button' : 'text'} disabled={!opens} onPress={() => setOpen(true)}
         accessibilityLabel={drawn.kind === 'running' ? `${drawn.label} ${drawn.percent}%` : drawn.label}
         style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -169,9 +170,9 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
 }
 
 const styles = StyleSheet.create({
-  slot: { width: CARD_WIDTH, height: CARD_HEIGHT, alignItems: 'center' },
+  slot: { width: CARD_WIDTH, height: CARD_HEIGHT, alignItems: 'center', justifyContent: 'center' },
   hidden: { opacity: 0 },
-  reveal: { overflow: 'hidden', alignItems: 'center' },
+  reveal: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   card: { width: CARD_WIDTH, height: CARD_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingHorizontal: 6, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
   content: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },

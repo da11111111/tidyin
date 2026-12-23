@@ -30,6 +30,7 @@ test('the status card unrolls and folds away, and fades when its mark changes', 
 test('the status card opens from its middle and closes back into it', async () => {
   const source = await readFile(new URL('../src/StatusCard.tsx', import.meta.url), 'utf8');
   // Both the narrowing window and the card inside it are centred, so both edges move.
-  assert.match(source, /slot: \{[^}]*alignItems: 'center'/);
-  assert.match(source, /reveal: \{ overflow: 'hidden', alignItems: 'center' \}/);
+  assert.match(source, /slot: \{[^}]*alignItems: 'center', justifyContent: 'center'/);
+  assert.match(source, /reveal: \{ overflow: 'hidden', alignItems: 'center', justifyContent: 'center' \}/);
+  assert.match(source, /height: appear\.interpolate\(\{ inputRange: \[0, 1\], outputRange: \[0, CARD_HEIGHT\] \}\)/);
 });
