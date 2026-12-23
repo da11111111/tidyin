@@ -21,7 +21,9 @@ type RefreshOptions = {
   /** Ask the provider only about what is new since the saved listing. */
   changesOnly?: boolean;
   initialListing?: Extract<DirectoryListing, { status: 'complete' }>;
-  onListing?: (listing: Extract<Awaited<ReturnType<typeof readPublicDirectory>>, { status: 'complete' }>) => void;
+  /** `unsized` is the list the sizes were added to. */
+  onListing?: (listing: Extract<Awaited<ReturnType<typeof readPublicDirectory>>, { status: 'complete' }>,
+    unsized?: DirectoryListing) => void;
   scannedListing?: DirectoryListing;
   background?: boolean;
   planned?: boolean;
@@ -37,7 +39,18 @@ export function readAndIndex(
 ) {
   const previous = refreshes.get(db) ?? Promise.resolve();
   const result = measurePerformance('refreshTotal', () => previous.then(async () => {
-    const read = await performReadAndIndex(db, path, expectedRoot, options);
+    // Adding up folder sizes walks every file below, so the sizes of the first frame are reused.
+    let first: { listing: DirectoryListing; sizedListing: Extract<DirectoryListing, { status: 'complete' }> } | undefined;
+    const onListing = options.onListing;
+    const read = await performReadAndIndex(db, path, expectedRoot, onListing ? { ...options,
+      onListing: (sizedListing, listing) => {
+        // A partial list shown from memory comes without sizes, so it is not reused.
+        if (listing) first = { listing, sizedListing };
+        onListing(sizedListing);
+      },
+    } : options);
+    // A saved list means nothing was written since, so the sizes cannot have changed.
+    if (first && read.cached && read.listing === first.listing) return { ...read, listing: first.sizedListing };
     // After indexing, so a first visit carries the sizes it has just recorded.
     return read.listing.status === 'complete' ? { ...read, listing: await sized(db, read.listing, path) } : read;
   }));
@@ -151,7 +164,7 @@ async function performReadAndIndex(
   }
   // A partial provider response cannot establish that missing indexed items were deleted.
   // The first frame already needs the sizes, or a size order would jump once they arrive.
-  if (listing.status === 'complete' && options.onListing) options.onListing(await sized(db, listing, path));
+  if (listing.status === 'complete' && options.onListing) options.onListing(await sized(db, listing, path), listing);
   requireActive(signal);
   if (listing.status === 'complete' && listing.partial) {
     if (options.background) return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: false, cached: false };

@@ -29,6 +29,9 @@ type ExpandedListing = {
   complete: boolean;
 };
 
+// While the files below a folder are being read.
+const redrawEvery = 200;
+
 export function useLibraryResults({ db, path, listing, indexed, leavingPaths }: ResultsContext) {
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -87,8 +90,12 @@ export function useLibraryResults({ db, path, listing, indexed, leavingPaths }: 
     async function scan(source: Extract<DirectoryListing, { status: 'complete' }>) {
       let entries: VisibleMedia[] = [];
       let partial = false;
+      let drawn = 0;
+      // Each redraw goes through everything found so far, so batches are gathered for a moment.
       const publish = (complete: boolean) => {
-        if (!signal.aborted) setExpanded({ source, order, entries, partial, complete, editable: new Set(editable) });
+        if (signal.aborted || (!complete && Date.now() - drawn < redrawEvery)) return;
+        drawn = Date.now();
+        setExpanded({ source, order, entries, partial, complete, editable: new Set(editable) });
       };
       try {
         for await (const batch of descendantMedia(async (folderPath) => {

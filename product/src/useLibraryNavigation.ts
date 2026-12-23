@@ -349,6 +349,7 @@ export function useLibraryNavigation({
         void coverNewFolders({
           rootId, path: segments, entries, signal, failed, ready: retryDirectoryPreviews,
           saved: async (path) => (await readDirectorySnapshot(db, rootId, path))?.listing ?? null,
+          known: async (path) => !!await readDirectorySnapshotIdentity(db, rootId, path),
           read: async (path) => (await refreshCachedDirectory(db, path, rootId, signal)).listing,
         }).catch(failed);
       }

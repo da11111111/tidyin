@@ -1,12 +1,17 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { readDirectorySnapshot } from './directorySnapshot';
-import { previewCacheGeneration } from './previewCache';
+import { holdsDirectoryContents, previewCacheGeneration } from './previewCache';
 import type { DirectoryListing } from './rootFiles';
 
 // Share only in-flight requests. Completed provider results are not cached here.
 const pending = new Map<string, { promise: Promise<DirectoryListing>; consumers: Set<AbortSignal> }>();
 const completed = new Map<string, DirectoryListing>();
+holdsDirectoryContents((root, path) => {
+  const key = JSON.stringify([previewCacheGeneration(), root, path]);
+  // Saying so for a read still running moves to a new generation, so its answer is not kept.
+  return completed.delete(key) || pending.has(key);
+});
 let running = 0;
 const waiting: (() => void)[] = [];
 

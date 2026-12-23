@@ -91,8 +91,9 @@ export function optimizeSelectedDirectory(db: SQLiteDatabase, rootId: string, op
           ? { useCache: true, indexOnly: true, background, signal, expectedDirectoryIdentity: plan.identity ?? undefined }
           : { scannedListing: plan.listing, signal, planned: true, background,
             expectedDirectoryIdentity: plan.identity ?? undefined, expectedIndexRevision: plan.revision }));
-        // One at a time, so a thumbnail for the screen waits for one image at most.
-        if (background && indexed.indexed && !signal.aborted) await prepareCover(db, rootId, plan.path);
+        // One at a time, so a thumbnail for the screen waits for one image at most. Only for a folder
+        // saved just now: resuming would otherwise ask for every cover again at each start.
+        if (background && !plan.cached && indexed.indexed && !signal.aborted) await prepareCover(db, rootId, plan.path);
         return indexed;
       },
     }, signal, ready, progress);
