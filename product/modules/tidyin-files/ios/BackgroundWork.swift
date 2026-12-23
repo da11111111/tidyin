@@ -12,7 +12,7 @@ final class BackgroundWork {
 
     func begin(kind: String, title: String, subtitle: String) -> String? {
         guard token == nil, ["import", "compress", "extract"].contains(kind),
-              UIApplication.shared.applicationState == .active else { return nil }
+              UIApplication.shared.applicationState == .active else { return tidyinGaveUp(nil) }
         let id = UUID().uuidString
         token = id
         percent = 0
@@ -39,7 +39,7 @@ final class BackgroundWork {
                 task.expirationHandler = { [weak self] in Task { @MainActor in self?.expire(id) } }
             }
         }
-        guard registered else { return false }
+        guard registered else { return tidyinGaveUp(false) }
         let request = BGContinuedProcessingTaskRequest(identifier: identifier, title: title, subtitle: subtitle)
         request.strategy = .fail
         do { try BGTaskScheduler.shared.submit(request); return true }

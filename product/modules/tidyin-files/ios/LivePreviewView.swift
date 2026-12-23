@@ -47,7 +47,7 @@ final class LivePreviewView: ExpoView {
         let leaseFor = Self.leaseFor
         // Looking the file up on SMB may block, so it stays off the main thread.
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let lease = leaseFor?(root, path, identity) else { return }
+            guard let lease = leaseFor?(root, path, identity) else { return tidyinGaveUp(()) }
             let image = kind == "photo" ? Self.decode(lease.url) : nil
             DispatchQueue.main.async {
                 guard let self, self.request == token else { return }
@@ -62,7 +62,7 @@ final class LivePreviewView: ExpoView {
         var failure: NSError?
         // A file on a share has to be coordinated before it can be read, as the thumbnails do.
         NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &failure) { coordinated in
-            guard let source = CGImageSourceCreateWithURL(coordinated as CFURL, nil) else { return }
+            guard let source = CGImageSourceCreateWithURL(coordinated as CFURL, nil) else { return tidyinGaveUp(()) }
             let settings: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,

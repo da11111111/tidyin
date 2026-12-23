@@ -47,19 +47,24 @@ final class FolderBookmark {
 
     // Failing to remember only means organizing that folder again, never a failed selection.
     private func remember(_ bookmark: Data) {
-        guard let folder = try? knownFolders() else { return }
-        try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? bookmark.write(to: folder.appendingPathComponent(scopeIdentifier(bookmark)),
+        guard let folder = diagnosticOptional("knownFolders", "locate", { try knownFolders() }) else { return }
+        _ = diagnosticOptional("knownFolders", "create") { try manager.createDirectory(at: folder, withIntermediateDirectories: true) }
+        do { try bookmark.write(to: folder.appendingPathComponent(scopeIdentifier(bookmark)),
                             options: [.atomic, .completeFileProtection])
+        } catch { tidyinDiagnostic("knownFolders", "write", error) }
     }
 
     private func knownBookmark(for url: URL) -> Data? {
-        guard let folder = try? knownFolders() else { return nil }
-        let files = (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        guard let folder = diagnosticOptional("knownFolders", "locate", { try knownFolders() }) else { return nil }
+        let files = diagnosticOptional("knownFolders", "list", ignoreMissing: true) {
+            try manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        } ?? []
         for file in files {
             var stale = false
-            guard let saved = try? Data(contentsOf: file),
-                  let resolved = try? URL(resolvingBookmarkData: saved, bookmarkDataIsStale: &stale),
+            guard let saved = diagnosticOptional("knownFolders", "readSaved", { try Data(contentsOf: file) }),
+                  let resolved = diagnosticOptional("knownFolders", "resolveSaved", {
+                      try URL(resolvingBookmarkData: saved, bookmarkDataIsStale: &stale)
+                  }),
                   !stale, resolved.standardizedFileURL == url.standardizedFileURL,
                   resolved.startAccessingSecurityScopedResource() else { continue }
             resolved.stopAccessingSecurityScopedResource()
@@ -170,7 +175,7 @@ final class FolderBookmark {
         catch CocoaError.fileReadNoSuchFile { return nil }
         var stale = false
         let root = try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
-        guard !stale else { throw FolderError.requiresAccess }
+        guard !stale else { throw tidyinGaveUp(FolderError.requiresAccess) }
         let selection = Selection(root: root, id: scopeIdentifier(bookmark), securityScoped: true)
         restoredSelection = selection
         return selection
@@ -232,7 +237,7 @@ final class FolderBookmark {
         defer { lock.unlock() }
         try trace.measure("access") {
             try diagnosticStep("access") {
-                guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
+                guard url.startAccessingSecurityScopedResource() else { throw tidyinGaveUp(FolderError.requiresAccess) }
             }
         }
         var ownsScope = true
@@ -302,7 +307,7 @@ final class FolderBookmark {
                 let bookmark: Data
                 do {
                     try trace.measure("access") {
-                        guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
+                        guard url.startAccessingSecurityScopedResource() else { throw tidyinGaveUp(FolderError.requiresAccess) }
                     }
                     defer {
                         url.stopAccessingSecurityScopedResource()
@@ -345,14 +350,14 @@ final class FolderBookmark {
 
     private func selectedChild(_ segment: String, in parent: URL, root: URL, trace: RootSelectionTrace) throws -> URL {
         guard !segment.isEmpty, segment != ".", segment != "..",
-              !segment.contains("/"), !segment.contains("\0") else { throw FolderError.invalidChild }
+              !segment.contains("/"), !segment.contains("\0") else { throw tidyinGaveUp(FolderError.invalidChild) }
         var error: NSError?
         var child: Result<URL, Error>?
         NSFileCoordinator().coordinate(readingItemAt: parent, options: .withoutChanges, error: &error) { directory in
             child = Result {
                 let entries = try RootSelectionTrace.children(at: directory, keys: [.isDirectoryKey, .isSymbolicLinkKey])
                 let matches = entries.filter { $0.lastPathComponent.utf8.elementsEqual(segment.utf8) }
-                guard matches.count == 1, let match = matches.first else { throw FolderError.invalidChild }
+                guard matches.count == 1, let match = matches.first else { throw tidyinGaveUp(FolderError.invalidChild) }
                 trace.inspectTarget(root: root, target: match)
                 try trace.targetAttributes(match, requireNonSymlink: true)
                 try checkChildBoundary(match, in: directory)
@@ -360,7 +365,7 @@ final class FolderBookmark {
             }
         }
         if let error { throw DiagnosticFailure(stage: "coordinate", cause: error) }
-        guard let child else { throw DiagnosticFailure(stage: "coordinate", cause: FolderError.unavailable) }
+        guard let child else { throw tidyinGaveUp(DiagnosticFailure(stage: "coordinate", cause: FolderError.unavailable)) }
         return try child.get()
     }
 
@@ -401,10 +406,12 @@ final class FolderBookmark {
         }
         let name = child.lastPathComponent
         guard directory >= 0, !name.isEmpty, name != ".", name != "..",
-              !name.contains("/"), !name.contains("\0") else { throw FolderError.invalidChild }
+              !name.contains("/"), !name.contains("\0") else { throw tidyinGaveUp(FolderError.invalidChild) }
         var info = stat()
         guard fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+            let code = Int(errno)
+            tidyinRefusal("FolderBookmark", "childStat")
+            throw NSError(domain: NSPOSIXErrorDomain, code: code)
         }
         let type = info.st_mode & mode_t(S_IFMT)
         return (type == mode_t(S_IFDIR), type == mode_t(S_IFREG), type == mode_t(S_IFLNK), metadata)
@@ -422,7 +429,7 @@ final class FolderBookmark {
                       trace: RootSelectionTrace) throws -> [String: Any] {
         lock.lock()
         defer { lock.unlock() }
-        guard let selection = try diagnosticStep("resolve", { try currentSelection() }) else { return ["status": "unselected"] }
+        guard let selection = try diagnosticStep("resolve", { try currentSelection() }) else { return tidyinGaveUp(["status": "unselected"]) }
         let root = selection.root
         guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
             releaseSession()
@@ -594,9 +601,9 @@ final class FolderBookmark {
                 }
             }
             if let error { throw DiagnosticFailure(stage: "coordinate", cause: error) }
-            guard listing != nil else { throw FolderError.unavailable }
+            guard listing != nil else { throw tidyinGaveUp(FolderError.unavailable) }
         }
-        guard let listing else { throw DiagnosticFailure(stage: "coordinate", cause: FolderError.unavailable) }
+        guard let listing else { throw tidyinGaveUp(DiagnosticFailure(stage: "coordinate", cause: FolderError.unavailable)) }
         let collected = try listing.get()
         var result: [String: Any] = ["status": "complete", "label": Self.displayName(root),
                                      "rootId": selection.id, "entries": collected.entries]
@@ -630,7 +637,7 @@ final class FolderBookmark {
     func withSelectedRoot<T>(matching scope: String, _ body: (URL) throws -> T) throws -> T {
         lock.lock()
         defer { lock.unlock() }
-        guard let selection = try currentSelection(), selection.id == scope else { throw FolderError.requiresAccess }
+        guard let selection = try currentSelection(), selection.id == scope else { throw tidyinGaveUp(FolderError.requiresAccess) }
         let root = selection.root
         guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
             releaseSession()
@@ -650,7 +657,7 @@ final class FolderBookmark {
     func activeRootID() throws -> String? {
         lock.lock()
         defer { lock.unlock() }
-        guard let selection = try currentSelection() else { return nil }
+        guard let selection = try currentSelection() else { return tidyinGaveUp(nil) }
         if selection.securityScoped {
             guard selection.root.startAccessingSecurityScopedResource() else { releaseSession(); return nil }
             selection.root.stopAccessingSecurityScopedResource()
@@ -665,7 +672,7 @@ final class FolderBookmark {
             let trace = RootSelectionTrace("validateDirectory", includeEnvironment: false)
             var target = root
             if !segments.isEmpty {
-                guard let identity else { return false }
+                guard let identity else { return tidyinGaveUp(false) }
                 let address = try RelativeFileAddress(segments.joined(separator: "/"))
                 // openParent walks each component with O_NOFOLLOW. Never trust a
                 // joined URL without checking its filesystem identity first.
@@ -684,7 +691,7 @@ final class FolderBookmark {
             }
             let boundary = root.resolvingSymlinksInPath().standardizedFileURL.pathComponents
             let resolved = target.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-            guard resolved.starts(with: boundary) else { throw FolderError.invalidChild }
+            guard resolved.starts(with: boundary) else { throw tidyinGaveUp(FolderError.invalidChild) }
             let values = try target.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isReadableKey])
             return values.isDirectory == true && values.isSymbolicLink == false && values.isReadable == true
         }
@@ -693,7 +700,7 @@ final class FolderBookmark {
     func mediaLease(scope: String, path: String, expected: String?) throws -> MediaLease {
         lock.lock()
         defer { lock.unlock() }
-        guard let selection = try currentSelection(), selection.id == scope else { throw FolderError.requiresAccess }
+        guard let selection = try currentSelection(), selection.id == scope else { throw tidyinGaveUp(FolderError.requiresAccess) }
         let root = selection.root
         guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
             releaseSession()
@@ -702,10 +709,10 @@ final class FolderBookmark {
         do {
             let address = try RelativeFileAddress(path)
             guard case .present(let fingerprint) = ExclusiveMove.observe(root: root, address: address),
-                  expected == nil || expected == fingerprint else { throw FolderError.invalidChild }
+                  expected == nil || expected == fingerprint else { throw tidyinGaveUp(FolderError.invalidChild) }
             let url = address.url(in: root)
             let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-            guard info.isRegularFile == true, info.isSymbolicLink == false else { throw FolderError.invalidChild }
+            guard info.isRegularFile == true, info.isSymbolicLink == false else { throw tidyinGaveUp(FolderError.invalidChild) }
             return MediaLease(url: url, root: root, scoped: selection.securityScoped)
         } catch {
             if selection.securityScoped { root.stopAccessingSecurityScopedResource() }

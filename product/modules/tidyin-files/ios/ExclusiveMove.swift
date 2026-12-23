@@ -31,7 +31,7 @@ enum AppTrash {
     static func sharesVolume(_ root: URL) -> Bool {
         var mine = stat()
         var other = stat()
-        guard stat(directory.path, &mine) == 0, stat(root.path, &other) == 0 else { return true }
+        guard stat(directory.path, &mine) == 0, stat(root.path, &other) == 0 else { return tidyinGaveUp(true) }
         return mine.st_dev == other.st_dev
     }
 
@@ -47,7 +47,7 @@ struct RelativeFileAddress {
         let parts = value.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         guard !parts.isEmpty, parts.allSatisfy({
             !$0.isEmpty && $0 != "." && $0 != ".." && !$0.contains("\0")
-        }) else { throw ExclusiveMoveError.invalidPath }
+        }) else { throw tidyinGaveUp(ExclusiveMoveError.invalidPath) }
         segments = parts
     }
 
@@ -64,7 +64,7 @@ struct RelativeFileAddress {
     func openParent(in root: URL) throws -> Int32 {
         let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
         var directory = open(base(root).path, flags)
-        guard directory >= 0 else { throw fileSystemError() }
+        guard directory >= 0 else { throw tidyinGaveUp(fileSystemError()) }
         for segment in segments.dropLast() {
             let next = openat(directory, segment, flags)
             let failure = next < 0 ? fileSystemError() : nil
@@ -152,7 +152,7 @@ enum ExclusiveMove {
     static func observe(root: URL, address: RelativeFileAddress) -> FileEvidence {
         guard let directory = diagnosticOptional("observeFile", "openParent", ignoreMissing: true, {
             try address.openParent(in: root)
-        }) else { return .unknown }
+        }) else { return tidyinGaveUp(.unknown) }
         defer { close(directory) }
         return observe(directory: directory, name: address.name, includeFolders: true)
     }
@@ -160,7 +160,7 @@ enum ExclusiveMove {
     static func indexIdentity(directory: Int32, name: String) -> String? {
         guard directory >= 0, case .present(let fingerprint) = observe(
             directory: directory, name: name, includeFolders: true
-        ) else { return nil }
+        ) else { return tidyinGaveUp(nil) }
         return fingerprint
     }
 

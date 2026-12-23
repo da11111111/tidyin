@@ -92,14 +92,14 @@ enum VerifiedFileCopy {
         }
         let flags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC
         let leftFD = openat(left, first.name, flags)
-        guard leftFD >= 0 else { throw fileSystemError() }
+        guard leftFD >= 0 else { throw tidyinGaveUp(fileSystemError()) }
         let input = FileHandle(fileDescriptor: leftFD, closeOnDealloc: true)
         let rightFD = openat(right, second.name, flags)
-        guard rightFD >= 0 else { throw fileSystemError() }
+        guard rightFD >= 0 else { throw tidyinGaveUp(fileSystemError()) }
         let candidate = FileHandle(fileDescriptor: rightFD, closeOnDealloc: true)
         var a = stat(), b = stat()
-        guard fstat(leftFD, &a) == 0, fstat(rightFD, &b) == 0 else { throw fileSystemError() }
-        guard isRegular(a), isRegular(b) else { throw FileCopyError.unsafeFile }
+        guard fstat(leftFD, &a) == 0, fstat(rightFD, &b) == 0 else { throw tidyinGaveUp(fileSystemError()) }
+        guard isRegular(a), isRegular(b) else { throw tidyinGaveUp(FileCopyError.unsafeFile) }
         var identical = a.st_size == b.st_size
         while identical {
             let lhs = try input.read(upToCount: bufferSize) ?? Data()
@@ -148,11 +148,11 @@ enum VerifiedFileCopy {
     ) throws -> VerifiedCopy {
         try checkCancellation()
         let inputFD = open(source.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard inputFD >= 0 else { throw fileSystemError() }
+        guard inputFD >= 0 else { throw tidyinGaveUp(fileSystemError()) }
         let input = FileHandle(fileDescriptor: inputFD, closeOnDealloc: true)
         var original = stat()
-        guard fstat(inputFD, &original) == 0 else { throw fileSystemError() }
-        guard isRegular(original), original.st_size >= 0 else { throw FileCopyError.unsafeFile }
+        guard fstat(inputFD, &original) == 0 else { throw tidyinGaveUp(fileSystemError()) }
+        guard isRegular(original), original.st_size >= 0 else { throw tidyinGaveUp(FileCopyError.unsafeFile) }
         let size = UInt64(original.st_size)
 
         let parent = try temporary.openParent(in: root)

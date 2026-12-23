@@ -197,7 +197,7 @@ final class Monetization: NSObject, FullScreenContentDelegate {
         finish("failed")
     }
     func privacy(host: UIViewController?) async -> Bool {
-        guard privacyRequired, let host, host.presentedViewController == nil, AppSecurity.shared.canPresentContent else { return false }
+        guard privacyRequired, let host, host.presentedViewController == nil, AppSecurity.shared.canPresentContent else { return tidyinGaveUp(false) }
         do {
             try await ConsentForm.presentPrivacyOptionsForm(from: host)
             ad = nil
@@ -209,7 +209,7 @@ final class Monetization: NSObject, FullScreenContentDelegate {
     }
     func report(reason: String, heading: String, host: UIViewController?) -> Bool {
         guard let response = UserDefaults.standard.string(forKey: responseKey),
-              let host, host.presentedViewController == nil, AppSecurity.shared.canPresentContent else { return false }
+              let host, host.presentedViewController == nil, AppSecurity.shared.canPresentContent else { return tidyinGaveUp(false) }
         let sheet = UIActivityViewController(activityItems: ["\(heading)\n\(reason)\n\(response)"], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = host.view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.midY, width: 1, height: 1)

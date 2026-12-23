@@ -101,7 +101,7 @@ final class AppSecurity {
         return state()
     }
     func screenReady() async -> Bool {
-        guard locked else { return true }
+        guard locked else { return tidyinGaveUp(true) }
         for window in screenCover.windows where window.rootViewController?.presentedViewController != nil {
             window.rootViewController?.dismiss(animated: false)
         }
@@ -118,7 +118,7 @@ final class AppSecurity {
         return false
     }
     private func finishUnlock(generation: Int) -> String {
-        guard generation == backgroundGeneration, UIApplication.shared.applicationState == .active else { return "cancelled" }
+        guard generation == backgroundGeneration, UIApplication.shared.applicationState == .active else { return tidyinGaveUp("cancelled") }
         locked = false
         lastActivity = TrashPurge.continuousClockMs()
         startIdleTimer()
@@ -127,7 +127,7 @@ final class AppSecurity {
         return "ok"
     }
     func unlockPin(_ pin: String) async -> String {
-        guard started, enabled, locked else { return "unavailable" }
+        guard started, enabled, locked else { return tidyinGaveUp("unavailable") }
         let generation = backgroundGeneration
         let vault = self.vault
         do {
@@ -136,14 +136,14 @@ final class AppSecurity {
         } catch { tidyinDiagnostic("security", "unlockPin", error); return "unavailable" }
     }
     func unlockBiometric(_ reason: String) async -> String {
-        guard started, enabled, locked, biometric else { return "unavailable" }
+        guard started, enabled, locked, biometric else { return tidyinGaveUp("unavailable") }
         let generation = backgroundGeneration
         let context = LAContext()
         context.localizedFallbackTitle = ""
-        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return "unavailable" }
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return tidyinGaveUp("unavailable") }
         do {
             guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) else {
-                return "invalid"
+                return tidyinGaveUp("invalid")
             }
             // The system prompt can finish just before the application becomes active.
             for _ in 0..<30 where UIApplication.shared.applicationState == .inactive {
@@ -157,7 +157,7 @@ final class AppSecurity {
         } catch { tidyinDiagnostic("security", "biometric", error); return "unavailable" }
     }
     func createPin(_ pin: String) async -> String {
-        guard started, !enabled, !locked, UIApplication.shared.applicationState == .active else { return "unavailable" }
+        guard started, !enabled, !locked, UIApplication.shared.applicationState == .active else { return tidyinGaveUp("unavailable") }
         let generation = backgroundGeneration
         let vault = self.vault
         do {
@@ -174,7 +174,7 @@ final class AppSecurity {
         } catch { tidyinDiagnostic("security", "createPin", error); return "unavailable" }
     }
     func changePin(_ current: String, _ next: String) async -> String {
-        guard started, enabled, !locked, UIApplication.shared.applicationState == .active else { return "unavailable" }
+        guard started, enabled, !locked, UIApplication.shared.applicationState == .active else { return tidyinGaveUp("unavailable") }
         let vault = self.vault
         do {
             return try await vault.perform {
@@ -184,7 +184,7 @@ final class AppSecurity {
         } catch { tidyinDiagnostic("security", "changePin", error); return "unavailable" }
     }
     func disablePin(_ pin: String) async -> String {
-        guard started, enabled, !locked, UIApplication.shared.applicationState == .active else { return "unavailable" }
+        guard started, enabled, !locked, UIApplication.shared.applicationState == .active else { return tidyinGaveUp("unavailable") }
         let vault = self.vault
         do {
             let result = try await vault.perform {
@@ -201,20 +201,20 @@ final class AppSecurity {
         } catch { tidyinDiagnostic("security", "disablePin", error); return "unavailable" }
     }
     func recover(_ reason: String) async -> String {
-        guard started, recoveryRequired, locked else { return "unavailable" }
+        guard started, recoveryRequired, locked else { return tidyinGaveUp("unavailable") }
         let generation = backgroundGeneration
         let context = LAContext()
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return "unavailable" }
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return tidyinGaveUp("unavailable") }
         do {
-            guard try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) else { return "invalid" }
+            guard try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) else { return tidyinGaveUp("invalid") }
             for _ in 0..<30 where UIApplication.shared.applicationState == .inactive {
                 try await Task.sleep(nanoseconds: 100_000_000)
             }
-            guard generation == backgroundGeneration, UIApplication.shared.applicationState == .active else { return "cancelled" }
+            guard generation == backgroundGeneration, UIApplication.shared.applicationState == .active else { return tidyinGaveUp("cancelled") }
             let vault = self.vault
             let exists = try await vault.perform { try vault.state().enabled }
             guard !exists, generation == backgroundGeneration,
-                  UIApplication.shared.applicationState == .active else { return "unavailable" }
+                  UIApplication.shared.applicationState == .active else { return tidyinGaveUp("unavailable") }
             UserDefaults.standard.set(false, forKey: "tidyin.appLockExpected")
             recoveryRequired = false; enabled = false; biometric = false; locked = false
             lockScreenReady = false; screenCover.uncover()
@@ -227,7 +227,7 @@ final class AppSecurity {
     }
     func setBiometric(_ next: Bool, _ pin: String) async -> String {
         guard started, enabled, !locked, UIApplication.shared.applicationState == .active,
-              !next || biometricAvailable() else { return "unavailable" }
+              !next || biometricAvailable() else { return tidyinGaveUp("unavailable") }
         let vault = self.vault
         do {
             let result = try await vault.perform {
@@ -240,7 +240,7 @@ final class AppSecurity {
         } catch { tidyinDiagnostic("security", "setBiometric", error); return "unavailable" }
     }
     func setIdle(_ seconds: Double, _ pin: String) async -> String {
-        guard started, enabled, !locked, UIApplication.shared.applicationState == .active else { return "unavailable" }
+        guard started, enabled, !locked, UIApplication.shared.applicationState == .active else { return tidyinGaveUp("unavailable") }
         let vault = self.vault
         do {
             let result = try await vault.perform {

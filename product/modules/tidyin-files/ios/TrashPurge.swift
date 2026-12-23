@@ -45,7 +45,7 @@ enum TrashPurge {
             }
         }
         if let error { tidyinDiagnostic("purgeTrash", "coordinate", error) }
-        guard let result else { return error == nil ? .unchanged : .pending }
+        guard let result else { return tidyinGaveUp(error == nil ? .unchanged : .pending) }
         do {
             if try result.get() { return .removed }
             return error == nil ? .unchanged : .pending
@@ -103,14 +103,14 @@ enum TrashPurge {
         var removed = false
         do {
             for (entry, expected) in checked.reversed() {
-                guard entry.segments.first == container else { throw Failure.unknownContents }
+                guard entry.segments.first == container else { throw tidyinGaveUp(Failure.unknownContents) }
                 let parent = try entry.openParent(in: root)
                 defer { close(parent) }
                 guard ExclusiveMove.sameEntry(ExclusiveMove.indexIdentity(directory: parent, name: entry.name), expected) else {
-                    throw Failure.unknownContents
+                    throw tidyinGaveUp(Failure.unknownContents)
                 }
                 let flags = expected.hasPrefix("folder:") ? AT_REMOVEDIR : 0
-                guard unlinkat(parent, entry.name, flags) == 0 else { throw fileSystemError() }
+                guard unlinkat(parent, entry.name, flags) == 0 else { throw tidyinGaveUp(fileSystemError()) }
                 removed = true
             }
         } catch {

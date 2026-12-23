@@ -31,13 +31,13 @@ public final class TidyinFilesModule: Module {
             [scope, path, identity, String(video), String(timeMs), String(modified), String(size)]
                 .map { "\($0.utf8.count):\($0)" }.joined()
         }
-        guard !identity.isEmpty, (try? RelativeFileAddress(path)) != nil else { return nil }
+        guard !identity.isEmpty, (try? RelativeFileAddress(path)) != nil else { return tidyinGaveUp(nil) }
         guard let active = diagnosticOptional("thumbnail", "activeRoot", { try bookmark.activeRootID() }) ?? nil else {
             thumbnailStore.invalidate(scope: scope)
             if thumbnailScope == scope { thumbnailScope = nil }
             return nil
         }
-        guard active == scope else { return nil }
+        guard active == scope else { return tidyinGaveUp(nil) }
         thumbnailScope = scope
         // A display cache hit needs no remote file access. A miss still
         // obtains and verifies the actual source before generating anything.
@@ -56,9 +56,9 @@ public final class TidyinFilesModule: Module {
         catch { tidyinDiagnostic("thumbnail", "generate", error); return nil }
     }
     private func videoDuration(scope: String, path: String, identity: String, revision: [String: Double]) -> Double? {
-        guard !identity.isEmpty, (try? RelativeFileAddress(path)) != nil else { return nil }
+        guard !identity.isEmpty, (try? RelativeFileAddress(path)) != nil else { return tidyinGaveUp(nil) }
         guard let active = diagnosticOptional("thumbnail", "activeRoot", { try bookmark.activeRootID() }) ?? nil,
-              active == scope else { return nil }
+              active == scope else { return tidyinGaveUp(nil) }
         let key = [identity, String(revision["modifiedAt"] ?? -1), String(revision["sizeBytes"] ?? -1)].joined(separator: "|")
         do {
             if let hit = try thumbnailStore.cachedDuration(scope: scope, path: path, key: key) { return hit }
@@ -197,7 +197,7 @@ public final class TidyinFilesModule: Module {
         Function("recordDiagnostic") { (operation: String, stage: String, category: String, nativeCode: Int?) in
             guard operation.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
                   stage.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
-                  ["unspecified", "type", "range", "error", "unknown"].contains(category) else { return }
+                  ["unspecified", "type", "range", "error", "unknown"].contains(category) else { return tidyinGaveUp(()) }
             NSLog("[tidyin-diag] operation=%@ stage=%@ type=javascript category=%@ code=%@", operation, stage,
                   category, nativeCode.map(String.init) ?? "none")
             DiagnosticStore.shared.append(operation, stage, category, nativeCode)
@@ -208,14 +208,14 @@ public final class TidyinFilesModule: Module {
             guard operation.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
                   stage.range(of: "^[A-Za-z0-9]{1,40}$", options: .regularExpression) != nil,
                   ["unspecified", "type", "range", "error", "unknown"].contains(category),
-                  let context = ScriptDiagnosticContext(reason: reason, source: source, line: line) else { return }
+                  let context = ScriptDiagnosticContext(reason: reason, source: source, line: line) else { return tidyinGaveUp(()) }
             DiagnosticStore.shared.append(operation, stage, category, nativeCode, scriptContext: context)
             if operation == "runtime" && stage == "fatal" { DiagnosticStore.shared.flushForFatal() }
         }
         Function("recordPerformance") { (stage: String, elapsedMs: Int, count: Int, cached: Bool) in
             let allowed = ["bridgeRoundTrip", "bridgeAndQueue", "cacheLookup", "dbRecovery", "dbIndex",
                            "refreshTotal", "selectionToDisplay"]
-            guard allowed.contains(stage), elapsedMs >= 0, count >= -1 else { return }
+            guard allowed.contains(stage), elapsedMs >= 0, count >= -1 else { return tidyinGaveUp(()) }
             let value = "count\(count < 0 ? 0 : count)" + (cached ? "Cached" : "Fresh")
             DiagnosticStore.shared.append("folderPerformance", stage, "success", nil,
                                           elapsedMs: elapsedMs, value: value)
@@ -331,7 +331,7 @@ public final class TidyinFilesModule: Module {
             guard let url = Bundle.main.url(forResource: "TidyinFilesStrings", withExtension: "bundle"),
                   let bundle = Bundle(url: url),
                   let localized = bundle.url(forResource: language == "ja" ? "ja" : "en", withExtension: "lproj"),
-                  let strings = Bundle(url: localized) else { return nil }
+                  let strings = Bundle(url: localized) else { return tidyinGaveUp(nil) }
             let key = "showDescendants"
             let label = strings.localizedString(forKey: key, value: nil, table: "Localizable")
             return label == key ? nil : label
@@ -341,6 +341,7 @@ public final class TidyinFilesModule: Module {
         AsyncFunction("probeRoot") { (check: String, attempts: Int, intervalMs: Int, promise: Promise) in
             guard ["all", "url", "access", "attributes", "list", "bookmark", "resolve"].contains(check),
                   (1...3).contains(attempts), (0...3000).contains(intervalMs) else {
+                _ = tidyinGaveUp(())
                 promise.reject("ERR_PROBE_OPTIONS", "Invalid folder diagnostics options")
                 return
             }
@@ -348,6 +349,7 @@ public final class TidyinFilesModule: Module {
                 guard self.selection == nil,
                       let parent = self.appContext?.utilities?.currentViewController(),
                       parent.presentedViewController == nil else {
+                    _ = tidyinGaveUp(())
                     promise.reject("ERR_PICKER_UNAVAILABLE", "The folder picker is unavailable")
                     return
                 }
@@ -383,6 +385,7 @@ public final class TidyinFilesModule: Module {
                 guard self.selection == nil,
                       let parent = self.appContext?.utilities?.currentViewController(),
                       parent.presentedViewController == nil else {
+                    _ = tidyinGaveUp(())
                     promise.reject("ERR_PICKER_UNAVAILABLE", "The folder picker is unavailable")
                     return
                 }
@@ -424,6 +427,7 @@ public final class TidyinFilesModule: Module {
                 guard self.selection == nil, self.media == nil,
                       let parent = self.appContext?.utilities?.currentViewController(),
                       parent.presentedViewController == nil else {
+                    _ = tidyinGaveUp(())
                     promise.reject("ERR_PICKER_UNAVAILABLE", "The file picker is unavailable")
                     return
                 }
@@ -514,7 +518,10 @@ public final class TidyinFilesModule: Module {
         }.runOnQueue(importQueue)
         AsyncFunction("readDirectory") { (segments: [String]) -> [String: Any] in
             do { return try self.bookmark.read(segments: segments) }
-            catch FolderError.requiresAccess { return ["status": "needs_access"] }
+            catch FolderError.requiresAccess {
+                tidyinRefusal("readDirectory", "needsAccess")
+                return ["status": "needs_access"]
+            }
             catch let failure as DiagnosticFailure {
                 tidyinDiagnostic("readDirectory", "read", failure)
                 // Attribute lookup on a child is distinct from resolving the saved root.
@@ -535,7 +542,10 @@ public final class TidyinFilesModule: Module {
         // Describes only the names not in `known`. The app reads everything if this fails.
         AsyncFunction("readDirectoryChanges") { (segments: [String], known: [String]) -> [String: Any] in
             do { return try self.bookmark.read(segments: segments, known: Set(known.map { Data($0.utf8) })) }
-            catch FolderError.requiresAccess { return ["status": "needs_access"] }
+            catch FolderError.requiresAccess {
+                tidyinRefusal("readDirectory", "needsAccess")
+                return ["status": "needs_access"]
+            }
             catch { tidyinDiagnostic("readDirectory", "changes", error); return ["status": "incomplete"] }
         }
 
@@ -545,7 +555,10 @@ public final class TidyinFilesModule: Module {
                     self.sendEvent("onDirectoryProgress", ["stage": "read", "request": request,
                         "completed": completed, "total": total])
                 }
-            } catch FolderError.requiresAccess { return ["status": "needs_access"] }
+            } catch FolderError.requiresAccess {
+                tidyinRefusal("readDirectory", "needsAccess")
+                return ["status": "needs_access"]
+            }
             catch { tidyinDiagnostic("readDirectory", "read", error); return ["status": "incomplete"] }
         }
 
@@ -604,7 +617,7 @@ public final class TidyinFilesModule: Module {
                                                appropriateFor: nil, create: false)
                     .appendingPathComponent("SQLite/tidyin.db")
                 let values = try database.resourceValues(forKeys: [.isExcludedFromBackupKey])
-                guard let excluded = values.isExcludedFromBackup else { return "unknown" }
+                guard let excluded = values.isExcludedFromBackup else { return tidyinGaveUp("unknown") }
                 return excluded ? "excluded" : "eligible"
             } catch { tidyinDiagnostic("backup", "policy", error); return "unknown" }
         }
@@ -613,7 +626,7 @@ public final class TidyinFilesModule: Module {
             do {
                 let attributes = try FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())
                 guard let total = attributes[.systemSize] as? NSNumber,
-                      let free = attributes[.systemFreeSize] as? NSNumber else { return nil }
+                      let free = attributes[.systemFreeSize] as? NSNumber else { return tidyinGaveUp(nil) }
                 return ["total": total.doubleValue, "free": free.doubleValue,
                         "cache": Double(try self.thumbnailStore.cacheBytes())]
             } catch { tidyinDiagnostic("storage", "read", error); return nil }

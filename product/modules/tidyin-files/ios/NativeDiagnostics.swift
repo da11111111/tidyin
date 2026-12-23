@@ -117,6 +117,14 @@ func tidyinFailed<T>(_ operation: String, _ stage: String, _ value: T, code: Int
     return value
 }
 
+/// Records the file and line that gave up, and hands the answer back unchanged.
+/// Only source positions are written, never a value from the failing call.
+func tidyinGaveUp<T>(_ value: T, file: String = #fileID, line: Int = #line) -> T {
+    let name = String(file.split(separator: "/").last?.dropLast(6) ?? "unknown").filter { $0.isLetter || $0.isNumber }
+    tidyinRefusal(String(name.prefix(40)), "line\(line)")
+    return value
+}
+
 func tidyinDiagnostic(_ operation: String, _ stage: String, _ error: Error) {
     let failure = error as? DiagnosticFailure
     let resolvedStage = failure?.stage ?? stage

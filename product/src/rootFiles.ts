@@ -117,7 +117,7 @@ export async function configureThumbnailQuality(quality: string) {
 }
 export async function clearThumbnailCache() {
   const result = await (rootFiles?.clearThumbnailCache() ?? Promise.resolve(false));
-  await forgetThumbnailIdentities().catch(() => {});
+  await forgetThumbnailIdentities().catch((error) => reportException('thumbnailCache', 'forget', error));
   clearPreviewCache();
   return result;
 }

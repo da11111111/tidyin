@@ -130,7 +130,7 @@ final class MediaPagerController: UIViewController, UIScrollViewDelegate, UIGest
     func prepareInitialPage() async -> Bool {
         view.layoutIfNeeded()
         let page = makePage(index)
-        guard let lease = initialLease, await page.load(lease: lease) else { return false }
+        guard let lease = initialLease, await page.load(lease: lease) else { return tidyinGaveUp(false) }
         initialLease = nil
         loadNeighbours(around: index)
         return true
@@ -389,14 +389,14 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
 
     private func loadPhoto(_ url: URL) async -> Bool {
         let image = await Task.detached(priority: .userInitiated) { MediaPageController.decode(url) }.value
-        guard !released, let image else { return false }
+        guard !released, let image else { return tidyinGaveUp(false) }
         imageView.image = image
         fit()
         return true
     }
 
     nonisolated private static func decode(_ url: URL) -> UIImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return tidyinGaveUp(nil) }
         let count = CGImageSourceGetCount(source)
         let animated = (CGImageSourceGetType(source) as String?) == "com.compuserve.gif" && count > 1
         let settings: [CFString: Any] = [
@@ -464,7 +464,7 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
             await Task.detached { MediaProbe.report("openMedia", url: url) }.value
             return false
         }
-        guard !released else { return false }
+        guard !released else { return tidyinGaveUp(false) }
         let item = AVPlayerItem(asset: asset)
         // A video can also fail after it was judged playable, such as when a share stops answering.
         itemStatus = item.observe(\.status) { item, _ in
@@ -485,7 +485,7 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
                 let _: Bool = await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
             }
         }
-        guard !released else { return false }
+        guard !released else { return tidyinGaveUp(false) }
         let controller = AVPlayerViewController()
         controller.player = player
         controller.allowsPictureInPicturePlayback = false

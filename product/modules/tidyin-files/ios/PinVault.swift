@@ -55,12 +55,12 @@ final class PinVault {
         var result: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess else { throw Failure.keychain(status) }
-        guard let data = result as? Data else { throw Failure.invalidRecord }
+        guard status == errSecSuccess else { throw tidyinGaveUp(Failure.keychain(status)) }
+        guard let data = result as? Data else { throw tidyinGaveUp(Failure.invalidRecord) }
         let record: Record
         do { record = try JSONDecoder().decode(Record.self, from: data) }
         catch { tidyinDiagnostic("security", "decodePinRecord", error); throw Failure.invalidRecord }
-        guard record.salt.count == 32, record.verifier.count == 32, record.failures >= 0 else { throw Failure.invalidRecord }
+        guard record.salt.count == 32, record.verifier.count == 32, record.failures >= 0 else { throw tidyinGaveUp(Failure.invalidRecord) }
         return record
     }
     private func save(_ record: Record) throws {
@@ -71,11 +71,11 @@ final class PinVault {
             item[kSecValueData as String] = data
             item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             let added = SecItemAdd(item as CFDictionary, nil)
-            guard added == errSecSuccess else { throw Failure.keychain(added) }
+            guard added == errSecSuccess else { throw tidyinGaveUp(Failure.keychain(added)) }
         } else if status != errSecSuccess { throw Failure.keychain(status) }
     }
     private func derive(_ pin: String, salt: Data) throws -> Data {
-        guard valid(pin) else { throw Failure.invalidRecord }
+        guard valid(pin) else { throw tidyinGaveUp(Failure.invalidRecord) }
         var key = Data(count: 32)
         let result = key.withUnsafeMutableBytes { output in
             salt.withUnsafeBytes { input in
@@ -87,14 +87,14 @@ final class PinVault {
                 }
             }
         }
-        guard result == kCCSuccess else { throw Failure.derivation(result) }
+        guard result == kCCSuccess else { throw tidyinGaveUp(Failure.derivation(result)) }
         return key
     }
     private func valid(_ pin: String) -> Bool {
         !pin.isEmpty
     }
     private func equal(_ lhs: Data, _ rhs: Data) -> Bool {
-        guard lhs.count == rhs.count else { return false }
+        guard lhs.count == rhs.count else { return tidyinGaveUp(false) }
         return zip(lhs, rhs).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
     }
     func state() throws -> (enabled: Bool, biometric: Bool, idleSeconds: Double) {
@@ -103,17 +103,17 @@ final class PinVault {
         return (record != nil, record?.biometric ?? false, [0.0, 60.0, 300.0, 900.0].contains(stored) ? stored : 300)
     }
     func create(_ pin: String) throws -> Check {
-        guard valid(pin), try read() == nil else { return .invalid }
+        guard valid(pin), try read() == nil else { return tidyinGaveUp(.invalid) }
         var salt = Data(count: 32)
         let random = salt.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }
-        guard random == errSecSuccess else { throw Failure.keychain(random) }
+        guard random == errSecSuccess else { throw tidyinGaveUp(Failure.keychain(random)) }
         try save(Record(salt: salt, verifier: try derive(pin, salt: salt), failures: 0,
                         untilWall: 0, untilUptime: 0, lastUptime: 0, biometric: false, idleSeconds: 300))
         return .ok
     }
     func check(_ pin: String) throws -> Check {
-        guard var record = try read(), valid(pin) else { return .invalid }
-        guard let clock = TrashPurge.continuousClockMs() else { throw Failure.clock }
+        guard var record = try read(), valid(pin) else { return tidyinGaveUp(.invalid) }
+        guard let clock = TrashPurge.continuousClockMs() else { throw tidyinGaveUp(Failure.clock) }
         let uptime = clock / 1000
         let wall = Date().timeIntervalSince1970
         if record.failures >= attempts {
@@ -147,13 +147,13 @@ final class PinVault {
     }
     func remove() throws {
         let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess else { throw Failure.keychain(status) }
+        guard status == errSecSuccess else { throw tidyinGaveUp(Failure.keychain(status)) }
     }
     func replace(_ pin: String) throws -> Check {
-        guard valid(pin), var record = try read() else { return .invalid }
+        guard valid(pin), var record = try read() else { return tidyinGaveUp(.invalid) }
         var salt = Data(count: 32)
         let random = salt.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }
-        guard random == errSecSuccess else { throw Failure.keychain(random) }
+        guard random == errSecSuccess else { throw tidyinGaveUp(Failure.keychain(random)) }
         record.salt = salt
         record.verifier = try derive(pin, salt: salt)
         record.failures = 0
@@ -163,12 +163,12 @@ final class PinVault {
         return .ok
     }
     func setBiometric(_ enabled: Bool) throws {
-        guard var record = try read() else { throw Failure.invalidRecord }
+        guard var record = try read() else { throw tidyinGaveUp(Failure.invalidRecord) }
         record.biometric = enabled
         try save(record)
     }
     func setIdleSeconds(_ seconds: Double) throws {
-        guard [0.0, 60.0, 300.0, 900.0].contains(seconds), var record = try read() else { throw Failure.invalidRecord }
+        guard [0.0, 60.0, 300.0, 900.0].contains(seconds), var record = try read() else { throw tidyinGaveUp(Failure.invalidRecord) }
         record.idleSeconds = seconds
         try save(record)
     }

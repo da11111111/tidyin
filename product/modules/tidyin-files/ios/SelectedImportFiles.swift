@@ -29,7 +29,7 @@ final class SelectedImportFiles {
         return providers.compactMap { provider in
             guard let type = provider.registeredTypeIdentifiers.compactMap({ UTType($0) }).first(where: {
                 ($0.conforms(to: .image) || $0.conforms(to: .movie)) && $0.preferredFilenameExtension != nil
-            }), let suffix = type.preferredFilenameExtension else { return nil }
+            }), let suffix = type.preferredFilenameExtension else { return tidyinGaveUp(nil) }
             let id = UUID().uuidString
             let suggested = provider.suggestedName ?? id
             let currentExtension = (suggested as NSString).pathExtension
@@ -69,7 +69,7 @@ final class SelectedImportFiles {
         lock.lock()
         defer { lock.unlock() }
         if cancelled { throw CancellationError() }
-        guard let url = urls[id] else { throw FileCopyError.unsafeFile }
+        guard let url = urls[id] else { throw tidyinGaveUp(FileCopyError.unsafeFile) }
         return url
     }
 
@@ -77,14 +77,14 @@ final class SelectedImportFiles {
         id: String, root: URL, temporary: RelativeFileAddress, progress: (UInt64, UInt64) -> Void
     ) throws -> VerifiedCopy {
         let url = try source(id)
-        guard url.startAccessingSecurityScopedResource() else { throw FileCopyError.unsafeFile }
+        guard url.startAccessingSecurityScopedResource() else { throw tidyinGaveUp(FileCopyError.unsafeFile) }
         defer { url.stopAccessingSecurityScopedResource() }
         return try stageRepresentation(url, root: root, temporary: temporary, progress: progress)
     }
 
     func removeOriginal(id: String, root: URL, destination: RelativeFileAddress, identity: String, digest: String) throws -> Bool {
         let url = try source(id)
-        guard url.startAccessingSecurityScopedResource() else { return false }
+        guard url.startAccessingSecurityScopedResource() else { return tidyinGaveUp(false) }
         defer { url.stopAccessingSecurityScopedResource() }
         return try VerifiedFileCopy.removeExternalOriginal(source: url, root: root, destination: destination,
                                                            destinationIdentity: identity, digest: digest)
@@ -100,14 +100,14 @@ final class SelectedImportFiles {
                                        writingItemAt: destination, options: [], error: &error) { coordinated, staging in
             copy = Result {
                 guard staging.standardizedFileURL == destination.standardizedFileURL else {
-                    throw FileCopyError.unsafeFile
+                    throw tidyinGaveUp(FileCopyError.unsafeFile)
                 }
                 return try VerifiedFileCopy.stage(source: coordinated, root: root, temporary: temporary,
                                                   checkCancellation: { try self.checkCancellation() }, progress: progress)
             }
         }
         if let error { throw error }
-        guard let copy else { throw FileCopyError.unsafeFile }
+        guard let copy else { throw tidyinGaveUp(FileCopyError.unsafeFile) }
         return try copy.get()
     }
 }
