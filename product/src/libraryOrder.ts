@@ -18,16 +18,17 @@ export function listVisible<T extends ScannedEntry>(
         const folders = Number(b.kind === 'folder') - Number(a.kind === 'folder');
         if (folders) return folders;
       }
-      const nameOrder = names.compare(a.displayName || a.name, b.displayName || b.name)
+      // Comparing names is the slow part, so dates and sizes ask for it only to break a tie.
+      const nameOrder = () => names.compare(a.displayName || a.name, b.displayName || b.name)
         || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
       const direction = order.descending ? -1 : 1;
-      if (order.field === 'name') return direction * nameOrder;
+      if (order.field === 'name') return direction * nameOrder();
       const left = order.field === 'sizeBytes' ? size(a) : a[order.field];
       const right = order.field === 'sizeBytes' ? size(b) : b[order.field];
       if (left == null || right == null) {
-        return Number(left == null) - Number(right == null) || nameOrder;
+        return Number(left == null) - Number(right == null) || nameOrder();
       }
-      return direction * (left - right) || nameOrder;
+      return direction * (left - right) || nameOrder();
     });
 }
 

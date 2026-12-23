@@ -87,13 +87,14 @@ export function optimizeSelectedDirectory(db: SQLiteDatabase, rootId: string, op
         if (!plan.cached && plan.revision === undefined) throw new Error('Folder revision is unavailable');
         // Descendants run beside user operations, so they never start recovery work.
         const background = plan.path.length > 0;
+        // Already saved: nothing is written for it, so going past it asks the database nothing more.
+        if (background && plan.cached) return { listing: plan.listing, indexed: true, recoveryPending: false, cached: true };
         const indexed = await traceOptimizationStep(7, () => readAndIndex(db, plan.path, rootId, plan.cached
           ? { useCache: true, indexOnly: true, background, signal, expectedDirectoryIdentity: plan.identity ?? undefined }
           : { scannedListing: plan.listing, signal, planned: true, background,
             expectedDirectoryIdentity: plan.identity ?? undefined, expectedIndexRevision: plan.revision }));
-        // One at a time, so a thumbnail for the screen waits for one image at most. Only for a folder
-        // saved just now: resuming would otherwise ask for every cover again at each start.
-        if (background && !plan.cached && indexed.indexed && !signal.aborted) await prepareCover(db, rootId, plan.path);
+        // One at a time, so a thumbnail for the screen waits for one image at most.
+        if (background && indexed.indexed && !signal.aborted) await prepareCover(db, rootId, plan.path);
         return indexed;
       },
     }, signal, ready, progress);

@@ -343,6 +343,8 @@ test('one folder that cannot be read does not have every cover asked for again a
   await p.launch();
   assert.deepEqual(p.disk.reads.filter((path) => path && path !== 'f7'), []);
   assert.ok(p.work.thumbnails <= 1, `${p.work.thumbnails} covers asked for`);
+  // Going past the 200 saved folders costs a few questions each, not a full refresh of each.
+  assert.ok(p.work.sql <= 1200, `${p.work.sql} database calls`);
 });
 
 test('opening a folder, going back and leaving the app idle cost little', async (t) => {
