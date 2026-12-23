@@ -134,10 +134,12 @@ final class MediaPresentation: NSObject {
         result["fullscreen"] = fullscreen
         if let action { result["action"] = action }
         let response = result
+        pager?.pause()
         ViewerOrientation.allowsRotation = false
         if let navigation {
             let host = navigation.presentingViewController
             navigation.dismiss(animated: animated) { [self] in
+                ViewerAudio.release()
                 ViewerOrientation.returnUpright(from: host)
                 onClose(response)
             }

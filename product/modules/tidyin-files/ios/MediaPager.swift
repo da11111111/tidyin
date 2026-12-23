@@ -1,6 +1,33 @@
+import AVFoundation
 import AVKit
 import ImageIO
 import UIKit
+
+/// A video is something the user chose to watch, so it sounds even with the silent switch on.
+/// Photos never ask for this, and leave music from another app playing.
+@MainActor
+enum ViewerAudio {
+    private static var held = false
+
+    static func hold() {
+        guard !held else { return }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            held = true
+        } catch { tidyinDiagnostic("playback", "audioSession", error) }
+    }
+
+    /// Gives the sound back, so music that the video stopped can resume.
+    static func release() {
+        guard held else { return }
+        held = false
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setActive(false, options: .notifyOthersOnDeactivation)
+            try session.setCategory(.soloAmbient)
+        } catch { tidyinDiagnostic("playback", "audioRelease", error) }
+    }
+}
 
 struct MediaPageDescriptor: Decodable {
     let path: String
@@ -481,6 +508,7 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
     }
 
     func activate(play: Bool) {
+        if video { ViewerAudio.hold() }
         watched = true
         wantsPlay = play
         guard play, let player else { return }
