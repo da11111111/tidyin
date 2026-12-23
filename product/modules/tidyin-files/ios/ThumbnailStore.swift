@@ -98,7 +98,11 @@ final class ThumbnailStore {
                 extractor.requestedTimeToleranceAfter = .zero
             }
             do { image = try extractor.copyCGImage(at: CMTime(seconds: seconds, preferredTimescale: 600), actualTime: nil) }
-            catch { tidyinDiagnostic("thumbnail", "videoFrame", error); return nil }
+            catch {
+                tidyinDiagnostic("thumbnail", "videoFrame", error)
+                MediaProbe.reportSome("thumbnail", url: lease.url)
+                return nil
+            }
         } else {
             var photo: CGImage?
             var error: NSError?

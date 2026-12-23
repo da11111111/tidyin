@@ -665,7 +665,11 @@ public final class TidyinFilesModule: Module {
         AsyncFunction("keepsNoTrash") { (scope: String) -> Bool in
             do {
                 return try self.bookmark.withSelectedRoot(matching: scope) {
-                    ExclusiveMove.isNetworkLocation($0) || !AppTrash.sharesVolume($0)
+                    let network = ExclusiveMove.isNetworkLocation($0)
+                    let shared = AppTrash.sharesVolume($0)
+                    DiagnosticStore.shared.append("keepsNoTrash", "decided", "probe", nil,
+                        value: network ? "network" : shared ? "sameVolume" : "otherVolume")
+                    return network || !shared
                 }
             } catch {
                 tidyinDiagnostic("keepsNoTrash", "access", error)
@@ -689,7 +693,15 @@ public final class TidyinFilesModule: Module {
             let from = try RelativeFileAddress(source)
             let to = try RelativeFileAddress(destination)
             try self.bookmark.withSelectedRoot(matching: scope) {
-                try ExclusiveMove.move(root: $0, source: from, destination: to, expected: expected)
+                do { try ExclusiveMove.move(root: $0, source: from, destination: to, expected: expected) }
+                catch {
+                    // A refused move to or from the app trash is most likely about the volume.
+                    let inApp = AppTrash.holds(from.segments) || AppTrash.holds(to.segments)
+                    DiagnosticStore.shared.append("moveExclusive", inApp ? "appTrashRefused" : "folderRefused", "probe", nil,
+                        value: ExclusiveMove.isNetworkLocation($0) ? "network"
+                            : AppTrash.sharesVolume($0) ? "sameVolume" : "otherVolume")
+                    throw error
+                }
             }
             self.invalidateThumbnails(scope: scope, path: source)
             self.invalidateThumbnails(scope: scope, path: destination)

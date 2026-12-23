@@ -326,6 +326,7 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
     private var lease: MediaLease?
     private var player: AVPlayer?
     private var didEnd: NSObjectProtocol?
+    private var itemStatus: NSKeyValueObservation?
     private var ended = false
     private var watched = false
     private var wantsPlay = false
@@ -451,13 +452,25 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
     private func loadVideo(_ url: URL) async -> Bool {
         let asset = AVURLAsset(url: url)
         do {
-            guard try await asset.load(.isPlayable) else { return false }
+            guard try await asset.load(.isPlayable) else {
+                await Task.detached { MediaProbe.report("openMedia", url: url) }.value
+                return false
+            }
         } catch {
             tidyinDiagnostic("playback", "isPlayable", error)
+            await Task.detached { MediaProbe.report("openMedia", url: url) }.value
             return false
         }
         guard !released else { return false }
         let item = AVPlayerItem(asset: asset)
+        // A video can also fail after it was judged playable, such as when a share stops answering.
+        itemStatus = item.observe(\.status) { item, _ in
+            guard item.status == .failed, let error = item.error else { return }
+            tidyinDiagnostic("playback", "itemFailed", error)
+            if let url = (item.asset as? AVURLAsset)?.url {
+                DispatchQueue.global(qos: .utility).async { MediaProbe.report("playback", url: url) }
+            }
+        }
         let player = AVPlayer(playerItem: item)
         player.defaultRate = rate
         if resumeMs.isFinite && resumeMs > 0 {

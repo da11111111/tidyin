@@ -46,9 +46,13 @@ export async function reconcileImports(db: SQLiteDatabase, rootId: string) {
     }, row, false);
     // With the staged copy gone there is nothing left to publish or delete: close the record,
     // leaving whatever is at the destination as it is.
-    if (result === 'pending' && abandoned && (await observeFile(rootId, row.staged)).state === 'absent'
-      && (await observeFile(rootId, row.destination)).state !== 'unknown') {
-      await finishFileImport(db, row.operation, row.item, 'failed', 'unavailable');
+    if (result === 'pending' && abandoned) {
+      const staged = (await observeFile(rootId, row.staged)).state;
+      const destination = (await observeFile(rootId, row.destination)).state;
+      if (staged === 'absent' && destination !== 'unknown') {
+        await finishFileImport(db, row.operation, row.item, 'failed', 'unavailable');
+        reportDiagnostic('importRecovery', 'closedStale');
+      } else reportDiagnostic('importRecovery', `open_${staged}_${destination}`.replace(/_(.)/g, (_, c: string) => c.toUpperCase()));
     }
   }
 }
