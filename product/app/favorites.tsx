@@ -18,6 +18,7 @@ import { useStatusCard } from '../src/StatusCard';
 import { combineStatus } from '../src/statusSummary';
 import { ui } from '../src/ui';
 import { useNotices } from '../src/useNotices';
+import { EmptyState } from '../src/EmptyState';
 
 const pageSize = 50;
 
@@ -145,7 +146,7 @@ export default function Favorites() {
                   openFolder: item.relative_path.split('/').slice(0, -1).join('/') || '/', returnTo: 'favorites', highlight: item.name } });
                 else void remove(item);
               }} />}
-            ListEmptyComponent={error ? undefined : <Text style={{ color: colors.text }}>{text.favoritesEmpty}</Text>}
+            ListEmptyComponent={error ? undefined : <EmptyState symbol="star" label={text.favoritesEmpty} />}
             ListFooterComponent={more ? <Button title={text.more} disabled={loading} onPress={() => { void showMore(); }} /> : undefined}
           />
         </MediaCellLayer.Provider>

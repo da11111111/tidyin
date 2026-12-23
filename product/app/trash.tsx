@@ -18,6 +18,7 @@ import { readSetting } from '../src/database';
 import { gridColumns, type GridColumns } from '../src/LibraryGridPopover';
 import { libraryStyles } from '../src/libraryStyles';
 import { TrashGridItem } from '../src/TrashGridItem';
+import { EmptyState } from '../src/EmptyState';
 
 export default function Trash() {
   const db = useSQLiteContext();
@@ -128,7 +129,7 @@ export default function Trash() {
         renderItem={({ item }) => focused && root ? <TrashGridItem item={item} rootId={root} columns={columns}
           width={width} visible={focused} text={text} onRestore={() => { void restore([item]); }}
           onPurge={() => confirmPurge(item)} /> : null}
-        ListEmptyComponent={<Text style={{ color: colors.text }}>{text.trashEmpty}</Text>}
+        ListEmptyComponent={<EmptyState symbol="trash" label={text.trashEmpty} />}
       />
       {status.panel}
     </View>

@@ -54,6 +54,7 @@ import { SelectionBar } from '../src/SelectionBar';
 import { smbFailureText } from '../src/smbText';
 import { AddMenuPanel, type AddAction } from '../src/AddMenuPanel';
 import { partialEntryKey } from '../src/partialDirectoryAccess';
+import { EmptyState } from '../src/EmptyState';
 
 export default function Library() {
   const focused = useIsFocused();
@@ -292,7 +293,7 @@ export default function Library() {
             keyboardShouldPersistTaps="handled"
             // Keep the last row reachable above the floating selection bar.
             contentContainerStyle={selected ? { paddingBottom: 80 } : undefined}
-            ListEmptyComponent={expanding || listing.partial ? undefined : opening ? <DelayedSpinner /> : <Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
+            ListEmptyComponent={expanding || listing.partial ? undefined : opening ? <DelayedSpinner /> : <EmptyState symbol="folder" label={text.emptyFolder} />} />
           </LibraryCellLayer.Provider>
             </>} />
           <SelectionBar open={!!selected} count={selected?.length ?? 0} countLabel={text.itemCount} reduceMotion={reduceMotion} actions={[

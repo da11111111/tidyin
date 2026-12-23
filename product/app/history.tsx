@@ -21,6 +21,7 @@ import { LibraryCell } from '../src/LibraryCell';
 import { MediaCard, MediaCellLayer, useGridColumns, useMediaMenuList } from '../src/MediaGrid';
 import { activeRootId } from '../src/rootFiles';
 import { playbackTime } from '../src/historyText';
+import { EmptyState } from '../src/EmptyState';
 
 const pageSize = 30;
 
@@ -151,7 +152,7 @@ export default function History() {
           </View>
         </MediaCard> : null;
       }}
-      ListEmptyComponent={<Text style={{ color: colors.text }}>{text.historyEmpty}</Text>}
+      ListEmptyComponent={<EmptyState symbol="clock" label={text.historyEmpty} />}
       ListFooterComponent={more ? <Button title={text.more} onPress={() => perform(async (scope) => {
         const page = await getPlaybackHistory(db, scope, pageSize, rows.length);
         setRows((current) => [...current, ...page.filter((row) => !current.some((prior) => prior.id === row.id))]);
