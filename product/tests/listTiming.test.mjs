@@ -18,3 +18,9 @@ test('development builds also time a stat per name and each per-item step', asyn
     assert.ok(source.includes(`times.add("${stage}"`), stage);
   }
 });
+
+test('development builds check whether names alone tell folders from files', async () => {
+  const source = await readFile(new URL('../modules/tidyin-files/ios/FolderBookmark.swift', import.meta.url), 'utf8');
+  assert.match(source, /#if DEBUG(?:(?!#endif)[\s\S])*readdir\(stream\)(?:(?!#endif)[\s\S])*"typedUnknown"/);
+  assert.match(source, /#if DEBUG\s+trace\.record\("listedFolders"/);
+});

@@ -464,6 +464,25 @@ final class FolderBookmark {
                         close(probeDirectory)
                         trace.record("statEach", value: "count\(answered)", started: statStart)
                     }
+                    // Can folders be told from files without asking about each one?
+                    let marked = names?.filter { $0.hasDirectoryPath }.count ?? 0
+                    trace.record("namesMarkedFolders", value: "count\(marked)")
+                    let typeListStart = ProcessInfo.processInfo.systemUptime
+                    if let stream = opendir(directory.path) {
+                        var folders = 0
+                        var files = 0
+                        var unknown = 0
+                        while let item = readdir(stream) {
+                            // Hidden entries, "." and ".." included, are not listed.
+                            if withUnsafeBytes(of: item.pointee.d_name, { $0.first }) == UInt8(ascii: ".") { continue }
+                            let type = Int32(item.pointee.d_type)
+                            if type == DT_DIR { folders += 1 } else if type == DT_REG { files += 1 } else { unknown += 1 }
+                        }
+                        closedir(stream)
+                        trace.record("typedFolders", value: "count\(folders)", started: typeListStart)
+                        trace.record("typedFiles", value: "count\(files)")
+                        trace.record("typedUnknown", value: "count\(unknown)")
+                    }
 #endif
                     let children = try trace.measure("list") {
                         try RootSelectionTrace.children(at: directory, keys: Array(keys), trace: trace)
@@ -539,6 +558,9 @@ final class FolderBookmark {
                     }
                     }
                     times.report(to: trace)
+#if DEBUG
+                    trace.record("listedFolders", value: "count\(entries.filter { $0["kind"] as? String == "folder" }.count)")
+#endif
                     trace.record("listedItems", value: "count\(children.count)")
                     trace.recordChildFailures(failureCounts, total: failureCounts.total)
                     trace.recordBoundaryRejections(boundaryRejections)
