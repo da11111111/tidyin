@@ -13,7 +13,7 @@ GitHub Actionsを新規に起動するときは、最初に [tidyin-ci-start Ski
 
 ## 実行前
 
-1. ルートの`AGENTS.md`、[tidyin-ci-start Skill](../tidyin-ci-start/SKILL.md)、このSkillを読みます。対象リポジトリ、ワークフロー、ブランチ、コミットSHA、実行目的を確認します。
+1. ルートの`CLAUDE.md`、[tidyin-ci-start Skill](../tidyin-ci-start/SKILL.md)、このSkillを読みます。対象リポジトリ、ワークフロー、ブランチ、コミットSHA、実行目的を確認します。
 2. 対象CIがフェーズ最終検証なのか、PR品質検査なのかを区別します。pushごとに不要なCIを起動しません。
 3. GitHubから現在の公開範囲を取得します。過去の報告や記録だけを根拠にしません。
 4. プロジェクト指示の継続許可に従い、CI実行に必要な場合はリポジトリを一時公開します。公開状態をGitHubから再確認してからCIを開始します。この許可について再確認を求めません。

@@ -5,7 +5,7 @@
 | 仕組み | 管理する内容 | 正式な場所 |
 |---|---|---|
 | グローバルAGENTS | 全案件に共通する応答・安全方針 | `C:/Users/da101/.codex/AGENTS.md`。ユーザー環境固有 |
-| プロジェクトAGENTS | tidyinの最小作業方針と参照先 | リポジトリ直下 `AGENTS.md` |
+| プロジェクト指示 | tidyinの最小作業方針、スキルと仕様の参照先（Claude Code） | リポジトリ直下 `CLAUDE.md` |
 | 仕様AGENTS・索引 | 仕様の優先順位、対象資料の選択 | `spec/AGENTS.md`、`spec/INDEX.md` |
 | 製品仕様 | 確定要件・未決定事項・設計・操作・テスト | `spec/` のみ。詳細はINDEX.md |
 | ユーザー決定事項 | 内容、日時、根拠、正式反映先、反映・検証・Git・統合状態 | `spec/DECISION_REGISTER.json` |

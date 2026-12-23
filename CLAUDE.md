@@ -2,7 +2,6 @@
 
 製品仕様の唯一の正本は [`spec/`](spec/INDEX.md) です。変更前に本ファイル、索引、対象IDの仕様・テストを確認してください。仕様の優先順位と未決定事項の扱いは [`spec/AGENTS.md`](spec/AGENTS.md) に従います。
 
-各開発依頼では既存の specification と implementation を使い、修正案の作成、独立レビュー、設計確定、実装と検証、仕様担当による実装レビュー、メインの最終確認の順に進めます。差し戻しは承認まで繰り返します。Hook は段階と変更内容を照合します。詳細は [tidyin-development Skill](ai/skills/tidyin-development/SKILL.md) と [管理設計](spec/AI_DEVELOPMENT_GOVERNANCE.md) を参照してください。
 作業ブランチは `develop` から目的別に作成します。仕様・指示書の変更は `phaseNN_<purpose>_docs`、コード・検査・CIの変更は `phaseNN_<purpose>_implementation` に分離します。統合時に両方を合わせて検証します。詳細は [`spec/BRANCH_STRATEGY.md`](spec/BRANCH_STRATEGY.md) を参照してください。
 
 PRを作成してCIを確認した後も、ユーザーが明示的にマージを許可するまではマージしません。ブランチ操作は [tidyin-branch-strategy Skill](ai/skills/tidyin-branch-strategy/SKILL.md)、PR作成は [tidyin-pr-creation Skill](ai/skills/tidyin-pr-creation/SKILL.md)、GitHub Actions起動時のworkflow_dispatch入力は [tidyin-ci-start Skill](ai/skills/tidyin-ci-start/SKILL.md)、公開範囲・監視・Artifact取得は [tidyin-ci-operations Skill](ai/skills/tidyin-ci-operations/SKILL.md)、工数見積もりと進捗報告は [tidyin-progress-reporting Skill](ai/skills/tidyin-progress-reporting/SKILL.md) に従います。
@@ -17,4 +16,25 @@ mainへの反映は、ユーザーがリリースを明示的に判定した場�
 
 GitHub Actions実行時は、ユーザーから継続的に許可されている手順に従い、必要に応じてリポジトリを一時公開し、関連する全CIが終了した後に必ず非公開へ戻します。この手順の再承認は求めません。公開状態は実行前後にGitHubから確認し、Actionsの課金上限は変更しません。詳細は `tidyin-ci-operations` Skillを参照してください。
 
-実ファイルの安全、例外診断、SOLID、自動テストについては [`spec/AGENTS.md`](spec/AGENTS.md) と関連するSkillに従います。詳細手順は `ai/skills/`、確定仕様は `spec/` に置きます。Codex HooksやRulesは検査補助であり、GitHubサーバー側保護の代替とは扱いません。
+実ファイルの安全、例外診断、SOLID、自動テストについては [`spec/AGENTS.md`](spec/AGENTS.md) と関連するSkillに従います。詳細手順は `ai/skills/`、確定仕様は `spec/` に置きます。
+
+## スキル（作業を始める前に必ず読む）
+
+次の作業は、手を動かす前に該当する `SKILL.md` を全文読みます。会話の途中で同じ作業に戻るときも、内容が手元になければ読み直します。
+
+| 作業 | 読むファイル |
+|---|---|
+| 実装、不具合修正、UI・仕様の変更 | [tidyin-development](ai/skills/tidyin-development/SKILL.md) |
+| ブランチ、push、マージ、リリース | [tidyin-branch-strategy](ai/skills/tidyin-branch-strategy/SKILL.md) |
+| Pull Requestの作成 | [tidyin-pr-creation](ai/skills/tidyin-pr-creation/SKILL.md) と [tidyin-ci-operations](ai/skills/tidyin-ci-operations/SKILL.md) |
+| GitHub Actionsの起動 | [tidyin-ci-start](ai/skills/tidyin-ci-start/SKILL.md) |
+| CIの監視、公開範囲、IPAの取得（Codemagicを含む） | [tidyin-ci-operations](ai/skills/tidyin-ci-operations/SKILL.md) |
+| 端末やMetroのログ | [tidyin-expo-server-logs](ai/skills/tidyin-expo-server-logs/SKILL.md) |
+| 見積もりと進捗の報告 | [tidyin-progress-reporting](ai/skills/tidyin-progress-reporting/SKILL.md) |
+| レビュー | [tidyin-review-quality](ai/skills/tidyin-review-quality/SKILL.md) と、そこに挙がる各スキル |
+
+スキル内の「仕様担当と実装担当の段階承認」と「Hook と承認記録」はCodex専用のため適用しません。
+
+## 仕様の適用ルール
+
+@spec/AGENTS.md

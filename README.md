@@ -1,6 +1,6 @@
 # tidyin
 
-仕様の正本は [spec/](spec/) に置きます。開発手順は [AGENTS.md](AGENTS.md)、要件と進捗の基準は [ROADMAP.md](spec/ROADMAP.md) と [TBD.md](spec/TBD.md) を参照してください。
+仕様の正本は [spec/](spec/) に置きます。開発手順は [CLAUDE.md](CLAUDE.md)、要件と進捗の基準は [ROADMAP.md](spec/ROADMAP.md) と [TBD.md](spec/TBD.md) を参照してください。
 
 ブランチの命名とリリース手順は [BRANCH_STRATEGY.md](spec/BRANCH_STRATEGY.md) を参照してください。
 
