@@ -326,7 +326,8 @@ extension TidyinFilesModule {
             }
             return ["status": "verified", "fingerprint": identity, "bytes": 0, "sha256": ""]
         } catch {
-            return tidyinFailure(operationName, "stage", error)
+            // A cancel also cuts the connection, so the transfer reports that instead of the cancel.
+            return tidyinFailure(operationName, "stage", operation.isCancelled ? CancellationError() : error)
         }
     }
 }

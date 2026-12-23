@@ -216,12 +216,10 @@ async function run(t, seed, steps) {
     },
   };
   const names = Object.keys(operations);
-  const counts = run.counts ??= Object.fromEntries(names.map((name) => [name, 0]));
 
   for (let step = 0; step < steps; step++) {
     try {
       const name = pick(names);
-      counts[name]++;
       await operations[name]();
       // Every folder, opened from the top as a user would, matches what is on the device.
       for (const at of folders()) {
@@ -251,5 +249,4 @@ const first = Number(process.env.TIDYIN_SEED ?? 1);
 const runs = Number(process.env.TIDYIN_RUNS ?? 40);
 test(`${runs} random sequences of 30 operations leave every list, size and search matching the device`, async (t) => {
   for (let seed = first; seed < first + runs; seed++) await run(t, seed, 30);
-  console.log('COUNTS', JSON.stringify(run.counts));
 });

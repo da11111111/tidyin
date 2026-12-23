@@ -22,13 +22,13 @@ test('every sort choice keeps its order', () => {
       for (const foldersFirst of [false, true]) results.push(digest(listVisible(items, '', { field, descending, foldersFirst }, 'all')));
     }
   }
-  assert.equal(digest(results.map((name) => ({ name }))), process.env.PIN ?? '091c94e652fbd0a4');
+  assert.equal(digest(results.map((name) => ({ name }))), '091c94e652fbd0a4');
 });
 
 test('search matches regardless of width and case, also when typed again', () => {
-  for (const [query, filter, count] of [['ABC', 'all', null], ['ａｂｃ', 'all', null], ['旅行', 'photo', null]]) {
+  for (const [query, filter] of [['ABC', 'all'], ['ａｂｃ', 'all'], ['旅行', 'photo']]) {
     const first = filterVisible(items, query, filter).map((item) => item.name);
-    assert.deepEqual(filterVisible(items, query, filter).map((item) => item.name), first, String(count));
+    assert.deepEqual(filterVisible(items, query, filter).map((item) => item.name), first);
     assert.ok(first.length > 0);
   }
   assert.equal(filterVisible(items, 'ABC', 'all').length, filterVisible(items, 'ａｂｃ', 'all').length);

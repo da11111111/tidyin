@@ -1473,20 +1473,20 @@
     },
     "archiveSourceKept": {
       "localizations": {
-        "ja": { "stringUnit": { "state": "translated", "value": "解凍は完了しました。元のアーカイブをごみ箱に移動できませんでした。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Extraction completed. The source archive could not be moved to Trash." } }
+        "ja": { "stringUnit": { "state": "translated", "value": "解凍は完了しました。元のアーカイブを削除できませんでした。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Extraction completed. The source archive could not be deleted." } }
       }
     },
     "archiveSourcePartial": {
       "localizations": {
-        "ja": { "stringUnit": { "state": "translated", "value": "解凍は完了しました。一部の元アーカイブをごみ箱に移動できませんでした。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Extraction completed. Some source archives could not be moved to Trash." } }
+        "ja": { "stringUnit": { "state": "translated", "value": "解凍は完了しました。一部の元アーカイブを削除できませんでした。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Extraction completed. Some source archives could not be deleted." } }
       }
     },
     "archiveSourcePending": {
       "localizations": {
-        "ja": { "stringUnit": { "state": "translated", "value": "解凍は完了しました。元アーカイブの移動状態を確認してください。" } },
-        "en": { "stringUnit": { "state": "translated", "value": "Extraction completed. Check the source archive move status." } }
+        "ja": { "stringUnit": { "state": "translated", "value": "解凍は完了しました。元アーカイブの削除状態を確認してください。" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Extraction completed. Check whether the source archives were deleted." } }
       }
     },
     "trash": {

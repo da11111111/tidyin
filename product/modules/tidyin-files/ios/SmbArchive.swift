@@ -26,6 +26,13 @@ extension SmbShare {
               expected == nil || expected == found.identity else {
             throw tidyinGaveUp(ExclusiveMoveError.sourceChanged)
         }
+        try copy(record, path: path, found: found, to: local,
+                 checkCancellation: checkCancellation, received: received)
+    }
+
+    private func copy(_ record: FolderRecord, path: String, found: SmbEntry, to local: URL,
+                      checkCancellation: () throws -> Void, received: (UInt64) -> Void) throws {
+        try checkCancellation()
         let remote = try full(record, path)
         fetched.append((path, found.identity, found.isDirectory))
         if !found.isDirectory {
@@ -39,9 +46,12 @@ extension SmbShare {
         }.filter(Self.visible)
         for child in children {
             try ArchiveOutput.validate(child.name, directory: false)
-            try fetch(record, path: path + "/" + child.name, expected: nil,
-                      to: local.appendingPathComponent(child.name),
-                      checkCancellation: checkCancellation, received: received)
+            // The listing already says what a stat of each one would.
+            let listed = SmbEntry(size: child.size, isDirectory: child.isDirectory,
+                                  created: child.creationTime, modified: child.lastWriteTime)
+            try copy(record, path: path + "/" + child.name, found: listed,
+                     to: local.appendingPathComponent(child.name),
+                     checkCancellation: checkCancellation, received: received)
         }
     }
 
