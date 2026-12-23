@@ -27,15 +27,14 @@ export function LibraryToolbar({ text, language, selectable, selected, toggleSel
 }) {
   const { colors } = useTheme();
   return (
-    <View style={[styles.fileRow, styles.toolbar]}>
+    <View style={styles.fileRow}>
       {selectable && <IconButton symbol={selected ? 'xmark' : 'checkmark.square'}
-        label={selected ? text.cancel : text.select} selected={selected}
+        label={selected ? text.cancel : text.select} selected={selected} style={styles.toolbarButton}
         onPress={traceLibraryButton('buttonSelect', () => { toggleSelecting(); })} />}
-      <View style={styles.toolbarSpacer} />
       {descendantsOffered && (
         <Pressable accessibilityRole="switch" accessibilityLabel={descendantAccessibilityLabel(language) ?? text.showDescendants}
           accessibilityState={{ checked: showDescendants }}
-          testID="library.descendants-toggle" style={styles.selectBox}
+          testID="library.descendants-toggle" style={styles.toolbarButton}
           onPress={traceLibraryButton('buttonDescendants', () => {
             toggleDescendants();
           })}>
@@ -44,10 +43,10 @@ export function LibraryToolbar({ text, language, selectable, selected, toggleSel
         </Pressable>
       )}
       <View ref={sortButton} collapsable={false}>
-        <IconButton symbol="arrow.up.arrow.down" label={text.sort} onPress={() => traceLibraryButton('buttonSort', () => chooseSort())()} />
+        <IconButton symbol="arrow.up.arrow.down" label={text.sort} style={styles.toolbarButton} onPress={() => traceLibraryButton('buttonSort', () => chooseSort())()} />
       </View>
       <View ref={gridButton} collapsable={false}>
-        <IconButton symbol="square.grid.2x2" label={text.grid} testID="library.layout" onPress={() => traceLibraryButton('buttonGrid', () => chooseGrid())()} />
+        <IconButton symbol="square.grid.2x2" label={text.grid} style={styles.toolbarButton} testID="library.layout" onPress={() => traceLibraryButton('buttonGrid', () => chooseGrid())()} />
       </View>
     </View>
   );
