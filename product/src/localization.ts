@@ -16,7 +16,7 @@ export function formatMessage(template: string, values: readonly number[]): stri
   });
 }
 
-function pluralMessage(language: Language, key: 'itemCount' | 'trashDays', count: number) {
+function pluralMessage(language: Language, key: 'itemCount' | 'trashDays' | 'trashHours', count: number) {
   const forms = (catalog.plurals[language] as Record<string, { one?: string; other: string }>)[key];
   const template = count === 1 && forms?.one ? forms.one : (forms?.other ?? catalog[language][key]);
   return formatMessage(template, [count]);
@@ -32,6 +32,7 @@ export function labelsFor(language: Language) {
     moveLocation: (place: string) => strings.moveLocation.replace('%@', () => place),
     itemCount: (count: number) => pluralMessage(language, 'itemCount', count),
     trashDays: (days: number) => pluralMessage(language, 'trashDays', days),
+    trashHours: (hours: number) => pluralMessage(language, 'trashHours', hours),
     originalRemovalResult: (removed: number, total: number) =>
       format('originalRemovalResult', removed, total - removed),
     compressProgress: (percent: number) => format('compressProgress', percent),

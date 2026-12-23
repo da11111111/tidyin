@@ -10,7 +10,7 @@ export { refreshRetentionClock } from './trashRetention';
 export { restoreTrash, reconcileTrashRestores } from './trashRestore';
 export { purgeTrashEntry, purgeExpiredTrash } from './trashPurge';
 
-export async function trashSelected(db: SQLiteDatabase, selection: Parameters<typeof planTrashSelection>[0]) {
+export async function trashSelected(db: SQLiteDatabase, selection: Parameters<typeof planTrashSelection>[0], permanent = false) {
   const plan = planTrashSelection(selection);
   if (!plan) { reportDiagnostic('trash', 'planRejected'); return 'blocked'; }
   if (plan.items.some((item) => isReservedTrashPath([...item.path, item.name]))) { reportDiagnostic('trash', 'reservedPath'); return 'blocked'; }
@@ -28,7 +28,7 @@ export async function trashSelected(db: SQLiteDatabase, selection: Parameters<ty
       source: { path: selected.originalPath, fingerprint: selected.expectedIdentity },
     });
   }
-  return moveToOwnedTrash(db, plan.rootId, candidates, 'trash');
+  return moveToOwnedTrash(db, plan.rootId, candidates, 'trash', permanent);
 }
 
 async function indexTrashFolder(db: SQLiteDatabase, rootId: string, folder: string[]) {
@@ -48,10 +48,17 @@ async function indexTrashFolder(db: SQLiteDatabase, rootId: string, folder: stri
   return true;
 }
 
+/** What the entries in this root's trash take up. */
+export async function trashBytes(db: SQLiteDatabase, root: string) {
+  return (await listTrash(db, root)).reduce((total, entry) => total + (entry.size_bytes ?? 0), 0);
+}
+
 export function listTrash(db: SQLiteDatabase, root: string) {
   return db.getAllAsync<TrashRow>(
     `SELECT trash.id, trash.item_id, items.name, items.kind, original_locator,
-            trash_locator, trash.fingerprint, expires_at, elapsed_ms, trash.state
+            trash_locator, trash.fingerprint, expires_at, elapsed_ms, trash.state,
+            (SELECT SUM(held.size_bytes) FROM trash_members AS member JOIN items AS held ON held.id = member.item_id
+              WHERE member.trash_id = trash.id) AS size_bytes
      FROM trash JOIN items ON items.id = trash.item_id AND items.root_id = trash.root_id
      WHERE trash.root_id = ? AND trash.state IN ('held', 'purge_pending') AND items.state = 'trashed'
      ORDER BY deleted_at DESC, trash.id;`,

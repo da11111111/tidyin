@@ -61,7 +61,7 @@ enum TrashPurge {
     private static func ownedContainer(root: URL, address: RelativeFileAddress, ownedIdentity: String,
                                        manifest: [String: String]) -> RelativeFileAddress? {
         guard address.segments.count == 2, let container = address.segments.first,
-              container.range(of: "^\\.tidyin-trash-[a-f0-9]{32}$", options: .regularExpression) != nil,
+              container.range(of: "^\\.tidyin-(app)?trash-[a-f0-9]{32}$", options: .regularExpression) != nil,
               let owner = try? RelativeFileAddress(container),
               case .present(let found) = ExclusiveMove.observe(root: root, address: owner),
               ExclusiveMove.sameEntry(found, ownedIdentity), ownedIdentity.hasPrefix("folder:"),

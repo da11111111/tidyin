@@ -31,6 +31,7 @@ type RootFilesModule = {
   recordPerformance?: (stage: string, elapsedMs: number, count: number, cached: boolean) => void;
   trashUptimeMs: () => number;
   isNetworkRoot?: (rootId: string) => Promise<boolean>;
+  appTrashAvailable?: () => boolean;
   verifyTrashContents: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<boolean>;
   purgeTrash: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<'removed' | 'unchanged' | 'pending'>;
   pickImportFiles: () => Promise<PickedFile[]>;
@@ -125,6 +126,8 @@ export async function isNetworkRoot(rootId: string) {
   try { return await (rootFiles?.isNetworkRoot?.(rootId) ?? Promise.resolve(false)); }
   catch (error) { reportException('trash', 'isNetworkRoot', error); return false; }
 }
+/** False on a build from before the app's own trash, which would make its folder in the root. */
+export function appTrashAvailable() { return rootFiles?.appTrashAvailable?.() === true; }
 export function trashUptimeMs() { return rootFiles?.trashUptimeMs?.() ?? null; }
 export function verifyTrashContents(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
   return rootFiles?.verifyTrashContents?.(rootId, path, owner, manifest) ?? Promise.resolve(false);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { trashDaysRemaining, trashPreviewSource } from '../src/trashGrid.ts';
+import { trashDaysRemaining, trashPreviewSource, trashTimeLeft } from '../src/trashGrid.ts';
 import { trashRetentionMs } from '../src/trashPlan.ts';
 
 const item = {
@@ -38,4 +38,16 @@ test('maps folder members under their own trash location and rejects unrelated o
   assert.equal(trashPreviewSource(folder, { ...member, relative_path: 'albums/trip-other/photo.jpg' }), null);
   assert.equal(trashPreviewSource(folder, { ...member, relative_path: 'albums/trip/../other.jpg' }), null);
   assert.equal(trashPreviewSource(folder, { ...member, provider_id: null }), null);
+});
+
+test('the last day is counted in hours', () => {
+  const hour = 3_600_000;
+  const left = (ms) => trashTimeLeft(trashRetentionMs - ms);
+  assert.deepEqual(left(trashRetentionMs), { unit: 'days', count: 7 });
+  assert.deepEqual(left(24 * hour), { unit: 'days', count: 1 });
+  assert.deepEqual(left(24 * hour - 1), { unit: 'hours', count: 23 });
+  assert.deepEqual(left(hour), { unit: 'hours', count: 1 });
+  assert.deepEqual(left(hour - 1), { unit: 'underHour' });
+  assert.deepEqual(left(0), { unit: 'expired' });
+  assert.deepEqual(trashTimeLeft(NaN), { unit: 'expired' });
 });

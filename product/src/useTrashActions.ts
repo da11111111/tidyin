@@ -98,11 +98,11 @@ export function useTrashActions(context: TrashContext, runOperation: RunOperatio
       }
       // All of them leave the screen at once; a share can only move them one after another.
       setLeavingPaths(new Set(plan.items.map((item) => item.originalPath)));
-      const moved = await trashSelected(db, selections);
+      const permanent = networkDelete || permanentDelete;
+      const moved = await trashSelected(db, selections, permanent);
       if (moved === 'blocked' || moved === 'pending') { setNotice(text.trashBlocked); return; }
 
       const complete = moved === 'committed';
-      const permanent = networkDelete || permanentDelete;
       const refreshed = await readAndIndex(db, path, plan.rootId);
       showRefreshed(context, refreshed);
       if (complete) {

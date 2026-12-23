@@ -9,9 +9,11 @@ import { reportException } from './diagnostics';
 import { LibraryPreviewView } from './LibraryPreview';
 import { libraryStyles } from './libraryStyles';
 import type { useLabels } from './labels';
+import { useLanguage } from './language';
+import { formatBytes } from './storageFormat';
 import { getThumbnail, observeFile } from './rootFiles';
 import { createThumbnailRequests } from './thumbnailRequests';
-import { trashDaysRemaining, trashPreviewSource, type TrashMediaMember } from './trashGrid';
+import { trashTimeLeft, trashPreviewSource, type TrashMediaMember } from './trashGrid';
 import type { TrashRow } from './trashTypes';
 import type { GridColumns } from './LibraryGridPopover';
 
@@ -54,13 +56,21 @@ export function TrashGridItem({ item, rootId, columns, width, visible, text, onR
   text: ReturnType<typeof useLabels>; onRestore: () => void; onPurge: () => void;
 }) {
   const { colors } = useTheme();
+  const { language } = useLanguage();
   const uri = useTrashThumbnail(rootId, item, visible);
+  const left = trashTimeLeft(item.elapsed_ms);
+  const remaining = left.unit === 'days' ? text.trashDays(left.count)
+    : left.unit === 'hours' ? text.trashHours(left.count)
+      : left.unit === 'underHour' ? text.trashUnderHour : text.trashExpired;
   const preview = { name: item.name, kind: item.kind, stableIdentity: item.fingerprint };
   const originalParent = item.original_locator.split('/').slice(0, -1).join('/');
   return <View style={[{ width: (width - 8) / columns }, libraryStyles.gridCell]}>
     <LibraryPreviewView item={preview} data={{ uri }} ratio={1} grid photoLabel={text.photo} videoLabel={text.video} />
     <Text numberOfLines={1} testID={`trash.item.${item.name}`} style={[styles.name, { color: colors.text }]}>{item.name}</Text>
-    <Text numberOfLines={1} style={[styles.detail, { color: colors.text }]}>{text.trashDays(trashDaysRemaining(item.elapsed_ms))}</Text>
+    <Text numberOfLines={1} testID={`trash.remaining.${item.name}`}
+      style={[styles.detail, { color: left.unit === 'days' ? colors.text : colors.notification }]}>{remaining}</Text>
+    {item.size_bytes !== null &&
+      <Text numberOfLines={1} style={[styles.detail, { color: colors.text }]}>{formatBytes(item.size_bytes, language)}</Text>}
     {!!originalParent && <Text numberOfLines={1} style={[styles.detail, { color: colors.text }]}>{originalParent}</Text>}
     <View style={styles.actions}>
       <Pressable accessibilityRole="button" accessibilityLabel={text.restore + ': ' + item.name}

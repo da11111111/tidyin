@@ -11,6 +11,22 @@ func fileSystemError(_ code: Int32 = errno) -> POSIXError {
     POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
 }
 
+/// The app keeps its own trash. A path starting with its folder name is found there, so
+/// moving, restoring, previewing and purging work as they do inside the selected folder.
+enum AppTrash {
+    static let directory: URL = {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let url = support.appendingPathComponent("tidyin-trash", isDirectory: true)
+        do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+        catch { tidyinDiagnostic("trash", "appDirectory", error) }
+        return url
+    }()
+
+    static func holds(_ segments: [String]) -> Bool {
+        segments.first?.range(of: "^\\.tidyin-apptrash-[a-f0-9]{32}$", options: .regularExpression) != nil
+    }
+}
+
 struct RelativeFileAddress {
     let segments: [String]
 
@@ -24,13 +40,17 @@ struct RelativeFileAddress {
 
     var name: String { segments[segments.count - 1] }
 
+    private func base(_ root: URL) -> URL {
+        AppTrash.holds(segments) ? AppTrash.directory : root
+    }
+
     func url(in root: URL) -> URL {
-        segments.reduce(root) { $0.appendingPathComponent($1) }
+        segments.reduce(base(root)) { $0.appendingPathComponent($1) }
     }
 
     func openParent(in root: URL) throws -> Int32 {
         let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
-        var directory = open(root.path, flags)
+        var directory = open(base(root).path, flags)
         guard directory >= 0 else { throw fileSystemError() }
         for segment in segments.dropLast() {
             let next = openat(directory, segment, flags)

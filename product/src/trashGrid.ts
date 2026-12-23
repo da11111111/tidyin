@@ -6,6 +6,16 @@ export function trashDaysRemaining(elapsedMs: number) {
   return Math.min(7, Math.max(0, Math.ceil((trashRetentionMs - elapsedMs) / 86_400_000)));
 }
 
+/** Days while a full day is left, then whole hours, so the last day is not shown as "1 day". */
+export function trashTimeLeft(elapsedMs: number):
+  { unit: 'days' | 'hours'; count: number } | { unit: 'underHour' | 'expired' } {
+  const left = Number.isFinite(elapsedMs) ? trashRetentionMs - elapsedMs : 0;
+  if (left <= 0) return { unit: 'expired' };
+  if (left < 3_600_000) return { unit: 'underHour' };
+  if (left < 86_400_000) return { unit: 'hours', count: Math.floor(left / 3_600_000) };
+  return { unit: 'days', count: trashDaysRemaining(elapsedMs) };
+}
+
 export type TrashMediaMember = { relative_path: string; provider_id: string | null; kind: 'photo' | 'video' };
 
 /** Resolve only an indexed member of this trash entry into its private location. */
@@ -13,7 +23,7 @@ export function trashPreviewSource(
   item: Pick<TrashRow, 'kind' | 'original_locator' | 'trash_locator' | 'fingerprint' | 'state'>,
   member?: TrashMediaMember | null,
 ) {
-  if (item.state !== 'held' || !/^\.tidyin-trash-[a-f0-9]{32}\//.test(item.trash_locator)) return null;
+  if (item.state !== 'held' || !/^\.tidyin-(?:app)?trash-[a-f0-9]{32}\//.test(item.trash_locator)) return null;
   const parts = item.trash_locator.split('/');
   if (parts.length !== 2 || !parts[1] || parts[1] === '.' || parts[1] === '..' || !item.fingerprint) return null;
   if (item.kind === 'photo' || item.kind === 'video') {

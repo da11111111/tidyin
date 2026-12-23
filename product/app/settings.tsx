@@ -26,6 +26,7 @@ import { checkBackup, type BackupCheck } from '../src/backupCheck';
 import { sendDevelopmentDiagnostics } from '../src/sendDevelopmentDiagnostics';
 import { statusDemo } from '../src/statusDemo';
 import { useSQLiteContext } from 'expo-sqlite';
+import { trashBytes } from '../src/trash';
 
 export default function Screen() {
   const text = useLabels();
@@ -68,6 +69,11 @@ export default function Screen() {
       .catch((error) => { reportException('settings', 'cacheSize', error); });
   }, []);
   useFocusEffect(readCacheBytes);
+  const [trashSize, setTrashSize] = useState<number>();
+  useFocusEffect(useCallback(() => {
+    void activeRootId().then(async (root) => setTrashSize(root ? await trashBytes(db, root) : undefined))
+      .catch((error) => { reportException('settings', 'trashSize', error); });
+  }, [db]));
   const monetization = useMonetization();
   const [purchaseNotice, setPurchaseNotice] = useState('');
   async function purchase(restore: boolean) {
@@ -199,7 +205,8 @@ export default function Screen() {
             ]);
           }} />
         <SettingsRow symbol="lock" title={text.security} testID="settings.security" onPress={() => router.push('/security')} />
-        <SettingsRow symbol="trash" title={text.trash} testID="settings.trash" onPress={() => router.push('/trash')} />
+        <SettingsRow symbol="trash" title={text.trash} testID="settings.trash"
+          detail={trashSize === undefined ? undefined : formatBytes(trashSize, language)} onPress={() => router.push('/trash')} />
       </SettingsGroup>
       {failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
       {languageFailed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
