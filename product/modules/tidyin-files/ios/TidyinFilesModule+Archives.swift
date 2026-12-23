@@ -105,7 +105,7 @@ extension TidyinFilesModule {
                 return result
             }
         }
-        stageExtraction(operation: "extractZip", scope: scope, temporary: temporary) { root, staged, check, progress in
+        return stageExtraction(operation: "extractZip", scope: scope, temporary: temporary) { root, staged, check, progress in
             let archive = try RelativeFileAddress(source)
             guard archive.name.lowercased().hasSuffix(".zip") else { throw tidyinGaveUp(ZipExtraction.Failure.invalidArchive) }
             try withArchiveSource(root: root, address: archive, fingerprint: fingerprint) { url in
@@ -131,7 +131,7 @@ extension TidyinFilesModule {
                 return result
             }
         }
-        stageExtraction(operation: "extractRar", scope: scope, temporary: temporary) { root, staged, check, progress in
+        return stageExtraction(operation: "extractRar", scope: scope, temporary: temporary) { root, staged, check, progress in
             let destination = staged.url(in: root)
             let files = FileManager.default
             let scratch = files.temporaryDirectory.appendingPathComponent("tidyin-rar-" + UUID().uuidString, isDirectory: true)
