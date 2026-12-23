@@ -14,6 +14,7 @@ private final class ViewerNavigationController: UINavigationController {
     var immersive = false
     var onEscape: (() -> Void)?
     override var childForStatusBarHidden: UIViewController? { nil }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .allButUpsideDown }
     override var prefersStatusBarHidden: Bool { immersive }
     override func accessibilityPerformEscape() -> Bool {
         onEscape?()
@@ -82,6 +83,7 @@ final class MediaPresentation: NSObject {
         touches.delaysTouchesEnded = false
         navigation.view.addGestureRecognizer(touches)
         AppSecurity.shared.viewerPlaying = { [weak pager] in pager?.isPlaying ?? false }
+        ViewerOrientation.allowsRotation = true
         host.present(navigation, animated: true) { [weak pager] in pager?.start() }
         return true
     }
@@ -123,8 +125,13 @@ final class MediaPresentation: NSObject {
         result["fullscreen"] = fullscreen
         if let action { result["action"] = action }
         let response = result
+        ViewerOrientation.allowsRotation = false
         if let navigation {
-            navigation.dismiss(animated: animated) { [self] in onClose(response) }
+            let host = navigation.presentingViewController
+            navigation.dismiss(animated: animated) { [self] in
+                ViewerOrientation.returnUpright(from: host)
+                onClose(response)
+            }
         } else { onClose(response) }
     }
 }

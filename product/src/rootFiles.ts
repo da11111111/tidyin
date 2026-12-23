@@ -60,6 +60,7 @@ type RootFilesModule = {
   activeRootId: () => Promise<string | null>;
   validateDirectory?: (rootId: string, segments: readonly string[], identity: string | null) => Promise<boolean>;
   thumbnail: (rootId: string, path: string, identity: string, video: boolean, timeMs: number) => Promise<string | null>;
+  videoDuration?: (rootId: string, path: string, identity: string, revision: Record<string, number>) => Promise<number | null>;
   thumbnailWithRevision?: (rootId: string, path: string, identity: string, video: boolean, timeMs: number,
     revision: { modifiedAt: number; sizeBytes: number }) => Promise<string | null>;
   coverImage: (rootId: string, path: string, identity: string, video: boolean, timeMs: number) => Promise<string | null>;
@@ -222,6 +223,17 @@ export function getThumbnail(rootId: string, path: string, identity: string, vid
 }
 
 const reportedRefusals = new Set<string>();
+
+/** Null where the installed build cannot tell. */
+export function getVideoDuration(rootId: string, path: string, identity: string,
+  modifiedAt?: number | null, sizeBytes?: number | null): Promise<number | null> {
+  const read = rootFiles?.videoDuration;
+  if (!read) return Promise.resolve(null);
+  const revision: Record<string, number> = modifiedAt != null && sizeBytes != null ? { modifiedAt, sizeBytes } : {};
+  return readWithCurrentIdentity(identity, (current) => read(rootId, path, current, revision),
+    () => observeFile(rootId, path),
+    thumbnailIdentityMemory(JSON.stringify(['duration', rootId, path, identity, modifiedAt ?? null, sizeBytes ?? null])));
+}
 
 /** Says which part of the identity differs, never its values. Once each per launch. */
 function reportThumbnailRefusal(saved: string, seen: FileObservation | undefined) {

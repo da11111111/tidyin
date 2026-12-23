@@ -118,7 +118,7 @@ export function MediaCard({ rootId, address, item, columns, text, disabled, onPr
             { translateX: previewValues.x }, { translateY: previewValues.y }, { scale: previewValues.scale },
           ] }}>
             <LibraryPreview rootId={rootId} address={address} item={item}
-              ratio={1} grid photoLabel={text.photo} videoLabel={text.video}
+              ratio={1} grid hideDuration={!!children} photoLabel={text.photo} videoLabel={text.video}
               contentsOpacity={contentsFade} contents={expanded ? previewContents(rootId, address, item as ScannedEntry) : undefined} />
             {children}
           </Animated.View>

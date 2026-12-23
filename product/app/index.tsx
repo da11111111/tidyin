@@ -107,7 +107,7 @@ export default function Library() {
   const [reflow] = useState(createReflow);
   const leave = useLeaving(leavingPaths, reduceMotion, reflow);
   const { query, setQuery, searchOpen, setSearchOpen, 
-    filter, setFilter, order, setOrder, showDescendants, setShowDescendants, setExpanded,
+    filter, setFilter, chooseFilter, order, chooseOrder, showDescendants, setShowDescendants, setExpanded,
     expand, currentTree, expanding, files, searchingBelow, searchPartial } = useLibraryResults({
       db, path, listing, indexed, leavingPaths: leave.hidden,
     });
@@ -250,7 +250,7 @@ export default function Library() {
         <>
           <LibraryBreadcrumb text={text} path={path} listing={listing} loading={loading} canReturn={canReturn}
             screenMotion={screenMotion} swipedFrom={swipedFrom} settleSwipe={settleSwipe}
-            chooseFolder={() => { void load([], true); }} back={() => { setSearchOpen(false); setQuery(''); goBack(); }} />
+            back={() => { setSearchOpen(false); setQuery(''); goBack(); }} />
           {restoringTrash.length > 0 && <View style={styles.fileRow}>
             <Button title={text.restoreHere} disabled={!indexed} onPress={traceLibraryButton('buttonRestore', restoreHere)} />
             <Button title={text.cancel} onPress={traceLibraryButton('buttonCancel', () => router.setParams({ restoreTrash: undefined }))} />
@@ -261,8 +261,8 @@ export default function Library() {
             descendantsOffered={showsDescendantToggle(listing, path.length, returning, showDescendants)} showDescendants={showDescendants}
             toggleDescendants={() => { setExpanded(null); setShowDescendants(!showDescendants); }}
             sortButton={sortButton} gridButton={gridButton} chooseSort={chooseSort} chooseGrid={chooseGrid} />
-          <LibrarySortPopover anchor={sortAnchor} reduceMotion={reduceMotion} text={text} order={order} setOrder={setOrder}
-            filter={filter} setFilter={setFilter} onClose={() => setSortAnchor(null)} />
+          <LibrarySortPopover anchor={sortAnchor} reduceMotion={reduceMotion} text={text} order={order} setOrder={chooseOrder}
+            filter={filter} setFilter={chooseFilter} onClose={() => setSortAnchor(null)} />
           <LibraryGridPopover anchor={gridAnchor} reduceMotion={reduceMotion} text={text} columns={columns}
             onSelect={saveGrid} onClose={() => setGridAnchor(null)} />
           {searchOpen && !!query.trim() && !expanding && !searchingBelow && <Text style={[ui.muted, { color: colors.text }]}>{text.itemCount(files.length)}</Text>}

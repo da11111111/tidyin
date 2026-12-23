@@ -44,6 +44,26 @@ final class ThumbnailStore {
         return nil
     }
 
+    /// The length is kept beside the thumbnails, so it is dropped together with them.
+    private func durationFile(scope: String, path: String, key: String) throws -> URL {
+        try sourceDirectory(scope: scope, path: path).appendingPathComponent(hash(key) + ".duration")
+    }
+
+    func cachedDuration(scope: String, path: String, key: String) throws -> Double? {
+        let file = try durationFile(scope: scope, path: path, key: key)
+        guard manager.fileExists(atPath: file.path) else { return nil }
+        return Double(try String(contentsOf: file, encoding: .utf8))
+    }
+
+    func duration(lease: MediaLease, scope: String, path: String, key: String) throws -> Double? {
+        let seconds = CMTimeGetSeconds(AVURLAsset(url: lease.url).duration)
+        guard seconds.isFinite, seconds > 0 else { return nil }
+        let milliseconds = (seconds * 1000).rounded()
+        try manager.createDirectory(at: try sourceDirectory(scope: scope, path: path), withIntermediateDirectories: true)
+        try String(milliseconds).write(to: try durationFile(scope: scope, path: path, key: key), atomically: true, encoding: .utf8)
+        return milliseconds
+    }
+
     func thumbnail(lease: MediaLease, scope: String, path: String, key: String, video: Bool, timeMs: Double) throws -> URL? {
         if let result = try cachedThumbnail(scope: scope, path: path, key: key) { return result }
         let cache = try cacheDirectory()

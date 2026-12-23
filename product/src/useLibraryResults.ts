@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { reportException } from './diagnostics';
 import { readIndexedDirectory } from './directorySnapshot';
 import { descendantMedia, type VisibleMedia } from './descendantMedia';
 import { filterVisible, listVisible, type ListingOrder } from './libraryOrder';
+import { defaultLibraryView, readLibraryView, saveLibraryView } from './libraryViewSettings';
 import type { DirectoryListing } from './rootFiles';
 import type { FileKind, ScannedEntry } from './scanPlan';
 import { isLeaving } from './hideEntries';
@@ -32,7 +33,29 @@ export function useLibraryResults({ db, path, listing, indexed, leavingPaths }: 
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [filter, setFilter] = useState<FileKind | 'all'>('all');
-  const [order, setOrder] = useState<ListingOrder>({ field: 'addedAt', descending: true, foldersFirst: true });
+  const [order, setOrder] = useState<ListingOrder>(defaultLibraryView.order);
+  // What the user chose is kept. A temporary reset, to show a moved item, is not.
+  const chosen = useRef({ ...defaultLibraryView, touched: false });
+  useEffect(() => {
+    let active = true;
+    void readLibraryView(db).then((view) => {
+      if (!active || chosen.current.touched) return;
+      chosen.current = { ...view, touched: false };
+      setFilter(view.filter);
+      setOrder(view.order);
+    }).catch((error) => { reportException('index', 'readView', error); });
+    return () => { active = false; };
+  }, [db]);
+  function keep(next: Partial<typeof defaultLibraryView>) {
+    chosen.current = { ...chosen.current, ...next, touched: true };
+    void saveLibraryView(db, chosen.current).catch((error) => { reportException('index', 'saveView', error); });
+  }
+  function chooseFilter(next: FileKind | 'all') { setFilter(next); keep({ filter: next }); }
+  function chooseOrder(action: SetStateAction<ListingOrder>) {
+    const next = typeof action === 'function' ? action(chosen.current.order) : action;
+    setOrder(next);
+    keep({ order: next });
+  }
   const [showDescendants, setShowDescendants] = useState(false);
   const [expanded, setExpanded] = useState<ExpandedListing | null>(null);
   const expand = showDescendants && path.length > 0;
@@ -101,6 +124,6 @@ export function useLibraryResults({ db, path, listing, indexed, leavingPaths }: 
   [visible, leavingPaths, path]);
 
   return { query, setQuery, searchOpen, setSearchOpen, 
-    filter, setFilter, order, setOrder, showDescendants, setShowDescendants, setExpanded,
+    filter, setFilter, chooseFilter, order, chooseOrder, showDescendants, setShowDescendants, setExpanded,
     expand, currentTree, expanding, files, searchingBelow, searchPartial: !!found?.partial };
 }

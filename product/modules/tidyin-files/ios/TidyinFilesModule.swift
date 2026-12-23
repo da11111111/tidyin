@@ -55,6 +55,18 @@ public final class TidyinFilesModule: Module {
         do { return try thumbnailStore.thumbnail(lease: lease, scope: scope, path: path, key: key, video: video, timeMs: timeMs)?.absoluteString }
         catch { tidyinDiagnostic("thumbnail", "generate", error); return nil }
     }
+    private func videoDuration(scope: String, path: String, identity: String, revision: [String: Double]) -> Double? {
+        guard !identity.isEmpty, (try? RelativeFileAddress(path)) != nil else { return nil }
+        guard let active = diagnosticOptional("thumbnail", "activeRoot", { try bookmark.activeRootID() }) ?? nil,
+              active == scope else { return nil }
+        let key = [identity, String(revision["modifiedAt"] ?? -1), String(revision["sizeBytes"] ?? -1)].joined(separator: "|")
+        do {
+            if let hit = try thumbnailStore.cachedDuration(scope: scope, path: path, key: key) { return hit }
+        } catch { tidyinDiagnostic("thumbnail", "durationLookup", error) }
+        guard let lease = mediaLease(scope: scope, path: path, identity: identity, operation: "thumbnail") else { return nil }
+        do { return try thumbnailStore.duration(lease: lease, scope: scope, path: path, key: key) }
+        catch { tidyinDiagnostic("thumbnail", "duration", error); return nil }
+    }
     let importSources = SelectedImportFiles()
     private let importQueue = DispatchQueue(label: "tidyin.import", qos: .userInitiated)
     let archiveLock = NSLock()
@@ -625,6 +637,11 @@ public final class TidyinFilesModule: Module {
         AsyncFunction("thumbnailWithRevision") { (scope: String, path: String, identity: String, video: Bool,
                                                  timeMs: Double, revision: [String: Double]) -> String? in
             self.thumbnail(scope: scope, path: path, identity: identity, video: video, timeMs: timeMs, revision: revision)
+        }.runOnQueue(thumbnailQueue)
+
+        AsyncFunction("videoDuration") { (scope: String, path: String, identity: String,
+                                         revision: [String: Double]) -> Double? in
+            self.videoDuration(scope: scope, path: path, identity: identity, revision: revision)
         }.runOnQueue(thumbnailQueue)
 
         AsyncFunction("coverImage") { (scope: String, path: String, identity: String, video: Bool, timeMs: Double) -> String? in
