@@ -61,7 +61,7 @@ export function LibrarySortPopover({ anchor, reduceMotion, text, order, setOrder
     {divider}
     <View style={styles.line}>
       <Text style={[styles.lineText, { color: colors.text }]}>{text.foldersFirst}</Text>
-      <Switch testID="library.sort.folders-first" accessibilityLabel={text.foldersFirst} value={order.foldersFirst}
+      <Switch style={styles.switch} testID="library.sort.folders-first" accessibilityLabel={text.foldersFirst} value={order.foldersFirst}
         onValueChange={(foldersFirst) => setOrder((current) => ({ ...current, foldersFirst }))} />
     </View>
   </AnchoredPopover>;
@@ -73,5 +73,6 @@ const styles = StyleSheet.create({
   kindText: { fontSize: 14, fontWeight: '700' },
   line: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderRadius: 10, paddingHorizontal: 10 },
   lineText: { flex: 1, fontSize: 15, fontWeight: '500' },
+  switch: { alignSelf: 'center' },
   divider: { height: StyleSheet.hairlineWidth, marginVertical: 6 },
 });

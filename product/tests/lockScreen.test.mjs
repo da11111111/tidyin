@@ -49,3 +49,12 @@ test('the lock is turned on and off with the same switch row as playback', async
   assert.match(security, /enabled \? enableStep\(ask, titles\) : disableStep\(ask, titles\)/);
   assert.match(playback, /<SwitchRow /);
 });
+
+test('a switch beside its label is centred in the row', async () => {
+  // React Native gives Switch alignSelf flex-start, which wins over the row's alignItems.
+  for (const path of ['../src/ui.tsx', '../src/LibrarySortPopover.tsx']) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.match(source, /<Switch style=\{styles\.switch\}/, path);
+    assert.match(source, /switch: \{ alignSelf: 'center' \}/, path);
+  }
+});

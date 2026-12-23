@@ -65,7 +65,8 @@ export function SwitchRow({ title, value, disabled, onChange }: {
   const { colors } = useTheme();
   return <View style={styles.switchRow}>
     <Text style={{ color: colors.text, flexShrink: 1 }}>{title}</Text>
-    <Switch accessibilityLabel={title} value={value} disabled={disabled} onValueChange={onChange} />
+    {/* React Native pins a switch to the top of a row unless told otherwise. */}
+    <Switch style={styles.switch} accessibilityLabel={title} value={value} disabled={disabled} onValueChange={onChange} />
   </View>;
 }
 
@@ -87,6 +88,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center' },
   group: { borderRadius: 14, overflow: 'hidden' },
   switchRow: { minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  switch: { alignSelf: 'center' },
   setting: { minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10,
     borderBottomWidth: StyleSheet.hairlineWidth },
   settingTitle: { flex: 1, fontSize: 16 },
