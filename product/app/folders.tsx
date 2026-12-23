@@ -120,7 +120,19 @@ export default function ManagedFolders() {
       <SettingsRow symbol="server.rack" title={text.smbConnection} testID="folders.smb" onPress={() => router.push('/smb')} />
     </SettingsGroup>
     <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.recentFolders}</Text>
-    {others.length ? <SettingsGroup>
+    {currentLabel || others.length ? <SettingsGroup>
+      {/* The folder in use leads the history. It is not removed by swiping. */}
+      {!!currentLabel && <Pressable accessibilityRole="button" testID="folders.recent.current"
+        accessibilityState={{ selected: true }} accessibilityLabel={`${currentLabel} ${currentDetail}`}
+        onPress={() => { if (current) void open(current); else router.navigate('/'); }}
+        style={({ pressed }) => [styles.row, { borderBottomColor: colors.border, opacity: pressed ? 0.65 : 1 }]}>
+        {icon(currentShare)}
+        <View style={styles.names}>
+          <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16 }}>{currentLabel}</Text>
+          <Text numberOfLines={1} style={muted}>{currentDetail}</Text>
+        </View>
+        <SymbolView name="checkmark" size={17} tintColor={colors.primary} />
+      </Pressable>}
       {others.map((entry) => <SwipeToDelete key={entry.id} label={text.delete} onDelete={() => remove(entry)}>
         <Pressable accessibilityRole="button" testID="folders.recent"
         accessibilityLabel={`${entry.label} ${detail(entry)}`}
