@@ -6,7 +6,7 @@ import { Animated, Pressable, Text, useWindowDimensions, View, type HostInstance
 
 import type { PopoverAnchor } from './AnchoredPopover';
 import { readSetting, saveSetting } from './database';
-import { contextLongPressDelay } from './contextMenuLayout';
+import { contextLongPressDelay, gridPreviewRadius } from './contextMenuLayout';
 import { reportException } from './diagnostics.ts';
 import type { useLabels } from './labels';
 import { LibraryCellLayer } from './LibraryCell';
@@ -102,7 +102,7 @@ export function MediaCard({ rootId, address, item, columns, text, disabled, onPr
       loading: !!disabled, selected: false, listingStatus: 'complete', width, windowHeight: height, reduceMotion,
       listViewportRef: menu.listViewportRef, listGeometryRevision: menu.listGeometryRevision, pendingPresses: menu.pendingPresses,
       previewIndex: index, setPreviewLayer: menu.setPreviewLayer, setContextMenuOpen: menu.setContextMenuOpen,
-      actions, executeAction: onAction, dark, colors, cancelLabel: text.cancel,
+      actions, executeAction: onAction, dark, colors, cancelLabel: text.cancel, previewRadius: gridPreviewRadius,
     });
   const raised = menu.previewIndex === index && libraryStyles.previewLayer;
   return <View collapsable={false} style={[{ width: (width - 8) / columns }, libraryStyles.gridCell, raised]}>

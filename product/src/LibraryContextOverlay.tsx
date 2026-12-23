@@ -9,7 +9,7 @@ import { libraryStyles as styles } from './libraryStyles';
 
 export type ContextOverlayAction = { id: string; title: string; symbol: SFSymbol; destructive?: boolean; disabled?: boolean };
 type Overlay = {
-  id: string; target: ContextRect; placement: ContextPreviewPlacement; values: ContextPreviewAnimation;
+  id: string; target: ContextRect; radius: number; placement: ContextPreviewPlacement; values: ContextPreviewAnimation;
   interactive: boolean; actions: ContextOverlayAction[]; dismissLabel: string;
   background: ColorValue; border: ColorValue; text: ColorValue;
   onReady: () => void; onCancel: () => void; onAction: (id: string) => void;
@@ -84,7 +84,7 @@ function OverlayLayer({ overlay, frame, frameReady }: { overlay: Overlay; frame:
   });
   return <View style={overlayStyles.layer} pointerEvents={interactive ? 'box-none' : 'none'}
     accessibilityViewIsModal={interactive} accessibilityElementsHidden={!interactive}>
-    <ContextMenuShade target={overlay.target} frame={frame} values={overlay.values}
+    <ContextMenuShade target={overlay.target} frame={frame} values={overlay.values} cornerRadius={overlay.radius}
       onDismiss={overlay.onCancel} dismissLabel={overlay.dismissLabel} />
     {frameReady && <Animated.ScrollView pointerEvents={interactive ? 'auto' : 'none'}
       accessibilityElementsHidden={!interactive} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}

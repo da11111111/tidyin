@@ -153,11 +153,12 @@ test('retains one overlay across recognition and freezes the preview until dismi
   assert.match(animation, /useNativeDriver: true/);
 });
 
-test('starts the preview at 400ms only after recognition', () => {
+test('the preview starts at 200ms and is full size when the press is recognized at 400ms', () => {
   assert.equal(contextLongPressDelay, 400);
-  assert.equal(contextPreviewStartDelay, 400);
-  assert.equal(contextPressStartDelay(1000, 1000), 400);
-  assert.equal(contextPressStartDelay(1000, 1250), 150);
+  assert.equal(contextPreviewStartDelay, 200);
+  assert.equal(contextPressStartDelay(1000, 1000), 200);
+  assert.equal(contextPressStartDelay(1000, 1150), 50);
+  assert.equal(contextPressRemainingDuration(1000, 1200), 200);
   assert.equal(contextPressRemainingDuration(1000, 1250), 150);
   assert.equal(contextPressRemainingDuration(1000, 1400), 0);
 });
@@ -172,7 +173,7 @@ test('cancels pending callbacks and waits for recognition', () => {
   });
   const durations = [];
   timeline.schedule(1000, false, duration => durations.push(duration));
-  assert.equal(jobs[0].delay, 400);
+  assert.equal(jobs[0].delay, 200);
   timeline.cancel();
   now = 1400;
   jobs[0].callback();
@@ -299,4 +300,15 @@ test('the menu keeps one width whatever the size of the card', () => {
   const widths = [60, 120, 180, 358].map((width) => contextMenuLayout({ x: 8, y: 100, width, height: 80 }, viewport, 5).menu.width);
   assert.deepEqual(widths, [250, 250, 250, 250]);
   assert.equal(contextMenuLayout({ x: 8, y: 100, width: 100, height: 80 }, { ...viewport, width: 240 }, 5).menu.width, 216);
+});
+
+// The shade paints the corners around the lifted picture, so it must round them as the picture does.
+test('the corner shade uses the same radius as the preview it surrounds', async () => {
+  const { gridPreviewRadius, listPreviewRadius } = await import('../src/contextMenuLayout.ts');
+  const preview = source('../src/LibraryPreview.tsx');
+  assert.match(preview, new RegExp(`preview: \\{[^}]*borderRadius: ${listPreviewRadius} \\}`));
+  assert.match(preview, new RegExp(`gridPreview: \\{ borderRadius: ${gridPreviewRadius} \\}`));
+  assert.match(shade, /Math\.min\(cornerRadius, target\.width \/ 2, target\.height \/ 2\)/);
+  assert.match(source('../src/LibraryEntry.tsx'), /previewRadius: currentColumns === 1 \? listPreviewRadius : gridPreviewRadius/);
+  assert.match(source('../src/MediaGrid.tsx'), /previewRadius: gridPreviewRadius/);
 });

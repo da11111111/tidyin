@@ -1,7 +1,12 @@
 export const contextTargetScale = 1.7;
 export const contextLongPressDelay = 400;
-export const contextPreviewStartDelay = 400;
+// The preview starts to grow before the press is recognized, so that the wait is not dead.
+// It reaches full size, and the menu with it, at the moment of recognition.
+export const contextPreviewStartDelay = 200;
 export const contextMenuWidth = 250;
+// The corner radii of the previews in LibraryPreview, for the shade around a lifted one.
+export const gridPreviewRadius = 2;
+export const listPreviewRadius = 12;
 
 export function contextPressStartDelay(start: number, now: number) {
   return Math.max(0, Math.min(contextPreviewStartDelay, contextPreviewStartDelay - (now - start)));

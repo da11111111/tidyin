@@ -23,6 +23,7 @@ type ContextMenuOptions = {
   listViewportRef: { current: HostInstance | null };
   listGeometryRevision: { current: number };
   previewIndex: number;
+  previewRadius: number;
   setPreviewLayer: (index: number, active: boolean) => void;
   setContextMenuOpen: (owner: symbol, open: boolean) => void;
   actions: LibraryMenuAction[];
@@ -36,7 +37,7 @@ type ContextMenuOptions = {
 export function useLibraryContextMenu(options: ContextMenuOptions) {
   const { loading, selected, listingStatus, width, windowHeight, reduceMotion, listViewportRef,
     listGeometryRevision, previewIndex, setPreviewLayer, setContextMenuOpen, actions, executeAction,
-    dark, colors, cancelLabel, pendingPresses } = options;
+    dark, colors, cancelLabel, pendingPresses, previewRadius } = options;
   const [measurementGuard] = useState(() => createContextMeasurementGuard<ElementRef<typeof View> | null>());
   const [menuOwner] = useState(() => Symbol('library-context-menu'));
   const overlayId = useId();
@@ -181,7 +182,7 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
       x: rect.x, y: rect.y, targetY: rect.y, viewportY: viewport.y, width: rect.width, height: rect.height, active: true, interactive,
       ready: false, index: previewIndex, revision: listGeometryRevision.current });
     overlay.present({
-      id: overlayId, target: rect, placement, values: previewValues, interactive, actions,
+      id: overlayId, target: rect, radius: previewRadius, placement, values: previewValues, interactive, actions,
       dismissLabel: cancelLabel, background: dark ? '#252529' : '#F4F4F6', border: colors.border, text: colors.text,
       onReady: () => {
         if (token !== menuVersion.current || !overlayPrepared.current) return;

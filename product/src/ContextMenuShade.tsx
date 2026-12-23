@@ -13,8 +13,8 @@ const corners = [
 
 // Shade around the live list preview. The preview itself is never remounted,
 // so the menu and the dimming can appear together without waiting for an image.
-export function ContextMenuShade({ target, frame, values, onDismiss, dismissLabel }: {
-  target: ContextRect; frame: ContextRect; values: ContextPreviewAnimation; onDismiss: () => void; dismissLabel: string;
+export function ContextMenuShade({ target, frame, values, cornerRadius, onDismiss, dismissLabel }: {
+  target: ContextRect; frame: ContextRect; cornerRadius: number; values: ContextPreviewAnimation; onDismiss: () => void; dismissLabel: string;
 }) {
   const left = target.x - frame.x;
   const top = target.y - frame.y;
@@ -26,7 +26,7 @@ export function ContextMenuShade({ target, frame, values, onDismiss, dismissLabe
   const topOffset = Animated.subtract(values.y, extraY);
   const bottomOffset = Animated.add(values.y, extraY);
   // The small masks shade the area outside the preview's rounded corners.
-  const radius = Math.min(12, target.width / 2, target.height / 2);
+  const radius = Math.min(cornerRadius, target.width / 2, target.height / 2);
 
   return (
     <Pressable accessibilityLabel={dismissLabel} onPress={onDismiss} style={StyleSheet.absoluteFill}>

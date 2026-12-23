@@ -11,7 +11,7 @@ import { isLeaving } from './hideEntries';
 import type { Reflow } from './reflow';
 import { createLibraryEntryActions, type LibraryEntryActionsContext, type LibraryEntryItem } from './libraryEntryActions';
 import { LibraryPreviewView, previewContents, useLibraryPreview } from './LibraryPreview';
-import { contextLongPressDelay } from './contextMenuLayout';
+import { contextLongPressDelay, gridPreviewRadius, listPreviewRadius } from './contextMenuLayout';
 import type { useLabels } from './labels';
 import { libraryStyles as styles } from './libraryStyles';
 import type { PendingLibraryPresses } from './pendingLibraryPress';
@@ -93,6 +93,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     loading, selected: !!selected, listingStatus: listing.status,
     width, windowHeight, reduceMotion, listViewportRef, listGeometryRevision, previewIndex,
     setPreviewLayer, setContextMenuOpen, pendingPresses, actions, executeAction, dark, colors, cancelLabel: text.cancel,
+    previewRadius: currentColumns === 1 ? listPreviewRadius : gridPreviewRadius,
   });
   const preview = previewEnabled ? (
     <LibraryPreviewView item={item} data={displayedPreview}
