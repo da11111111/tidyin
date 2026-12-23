@@ -8,6 +8,11 @@ import type { CardStatus, Failure, TaskAction } from './statusSummary';
 
 const CARD_WIDTH = 90;
 const CARD_HEIGHT = 36;
+const RING = 24;
+const DOT = 12;
+const GAP = 6;
+// How long the lone mark rests before the card opens, and after it closes.
+const HOLD = 250;
 
 function ProgressRing({ percent }: { percent: number }) {
   const { colors } = useTheme();
@@ -94,21 +99,30 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
   const small = status ?? (!showScan ? undefined
     : scan === 'running' ? { kind: 'running' as const, label: text.backgroundOrganizing, percent: scanPercent }
     : scan === 'done' ? { kind: 'done' as const } : undefined);
-  // What the small card shows. It is kept while the card folds away, after the status is gone.
+  // What the small card shows. It is kept while the card closes, after the status is gone.
   const [kept, setKept] = useState<{ kind: CardStatus['kind']; label: string; percent: number }>();
   const drawn = small ? { kind: small.kind, percent: small.kind === 'running' ? small.percent : 0,
     label: small.kind === 'running' ? small.label : small.kind === 'done' ? text.backgroundOrganized : text.taskFailed } : kept;
   if (small && drawn && (kept?.kind !== drawn.kind || kept.label !== drawn.label || kept.percent !== drawn.percent)) setKept(drawn);
 
   const present = !!small;
-  const [appear] = useState(() => new Animated.Value(0));
+  // 0: nothing, 1: the mark alone in the middle, 2: the whole card.
+  const [stage] = useState(() => new Animated.Value(0));
   useEffect(() => {
     // A width cannot run on the native driver.
-    const animation = Animated.timing(appear, { toValue: present ? 1 : 0, duration: 240,
-      easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    const to = (toValue: number, duration: number) =>
+      Animated.timing(stage, { toValue, duration, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    const animation = Animated.sequence(present
+      ? [to(1, 200), Animated.delay(HOLD), to(2, 280)]
+      : [to(1, 260), Animated.delay(HOLD), to(0, 200)]);
     animation.start(({ finished }) => { if (finished && !present) setKept(undefined); });
     return () => animation.stop();
-  }, [present, appear]);
+  }, [present, stage]);
+  const [labelWidth, setLabelWidth] = useState(0);
+  const markSize = drawn?.kind === 'running' ? RING : DOT;
+  const grow = (from: number, to: number) => stage.interpolate({ inputRange: [0, 1, 2], outputRange: [from, from, to] });
+  // The mark sits in the middle until the label makes room beside it.
+  const shift = (labelWidth + GAP) / 2;
   // The spinner gives way to the result without a jump.
   const [swap] = useState(() => new Animated.Value(1));
   useLayoutEffect(() => {
@@ -121,19 +135,26 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
   const card = drawn ? <View style={[styles.slot, open && styles.hidden]} onLayout={({ nativeEvent: { layout } }) => {
     if (layout.x !== cardPlace.x || layout.y !== cardPlace.y) setCardPlace({ x: layout.x, y: layout.y });
   }}>
-    {/* Opens from the middle and closes back: the card keeps its size and is uncovered. */}
-    <Animated.View style={[styles.reveal, { width: appear.interpolate({ inputRange: [0, 1], outputRange: [0, CARD_WIDTH] }),
-      height: appear.interpolate({ inputRange: [0, 1], outputRange: [0, CARD_HEIGHT] }) }]}>
-      <Pressable testID={drawn.kind === 'failed' ? 'library.notice' : undefined} accessibilityRole={opens ? 'button' : 'text'} disabled={!opens} onPress={() => setOpen(true)}
-        accessibilityLabel={drawn.kind === 'running' ? `${drawn.label} ${drawn.percent}%` : drawn.label}
-        style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Animated.View style={[styles.content, { opacity: swap }]}>
+    <Pressable testID={drawn.kind === 'failed' ? 'library.notice' : undefined} accessibilityRole={opens ? 'button' : 'text'} disabled={!opens} onPress={() => setOpen(true)}
+      accessibilityLabel={drawn.kind === 'running' ? `${drawn.label} ${drawn.percent}%` : drawn.label} style={styles.card}>
+      {/* Grows out from behind the mark, so it is never seen around the mark alone. */}
+      <Animated.View style={[styles.frame, { backgroundColor: colors.card, borderColor: colors.border,
+        width: grow(markSize, CARD_WIDTH), height: grow(markSize, CARD_HEIGHT), borderRadius: grow(markSize / 2, 10),
+        opacity: stage.interpolate({ inputRange: [0, 1, 1.01, 2], outputRange: [0, 0, 1, 1] }) }]} />
+      <Animated.View style={[styles.content, { opacity: swap }]}>
+        <Animated.View style={{ transform: [
+          { translateX: stage.interpolate({ inputRange: [0, 1, 2], outputRange: [shift, shift, 0] }) },
+          { scale: stage.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 1, 1] }) },
+        ] }}>
           {drawn.kind === 'running' ? <ProgressRing percent={drawn.percent} />
             : <View style={[styles.dot, drawn.kind === 'failed' && styles.failedDot]} />}
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.label, { color: colors.text }]}>{drawn.label}</Text>
         </Animated.View>
-      </Pressable>
-    </Animated.View>
+        <Animated.Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}
+          onLayout={({ nativeEvent: { layout } }) => setLabelWidth(layout.width)}
+          style={[styles.label, { color: colors.text,
+            opacity: stage.interpolate({ inputRange: [0, 1.4, 2], outputRange: [0, 0, 1] }) }]}>{drawn.label}</Animated.Text>
+      </Animated.View>
+    </Pressable>
   </View> : null;
 
   // The live status while open, so progress keeps moving.
@@ -172,13 +193,13 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
 const styles = StyleSheet.create({
   slot: { width: CARD_WIDTH, height: CARD_HEIGHT, alignItems: 'center', justifyContent: 'center' },
   hidden: { opacity: 0 },
-  reveal: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  card: { width: CARD_WIDTH, height: CARD_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingHorizontal: 6, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
-  content: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  ring: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
-  arc: { borderRadius: 12, borderWidth: 2 },
-  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: PlatformColor('systemGreen') },
+  card: { width: CARD_WIDTH, height: CARD_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 6 },
+  frame: { position: 'absolute', borderWidth: StyleSheet.hairlineWidth },
+  content: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: GAP },
+  ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
+  arc: { borderRadius: RING / 2, borderWidth: 2 },
+  dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: PlatformColor('systemGreen') },
   failedDot: { backgroundColor: PlatformColor('systemRed') },
   percent: { fontSize: 8, fontVariant: ['tabular-nums'] },
   label: { flexShrink: 1, fontSize: 12 },

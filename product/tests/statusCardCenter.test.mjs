@@ -17,20 +17,17 @@ test('the status card is narrow and keeps one width', async () => {
   assert.match(source, /numberOfLines=\{1\} adjustsFontSizeToFit/);
 });
 
-test('the status card unrolls and folds away, and fades when its mark changes', async () => {
+test('the status card grows out of its mark and shrinks back into it', async () => {
   const source = await readFile(new URL('../src/StatusCard.tsx', import.meta.url), 'utf8');
-  // Still drawn while it fades out, after the status itself is gone.
+  // Still drawn while it closes, after the status itself is gone.
   assert.match(source, /const drawn = small \? [\s\S]*?: kept;/);
   assert.match(source, /if \(finished && !present\) setKept\(undefined\);/);
-  assert.match(source, /width: appear\.interpolate\(\{ inputRange: \[0, 1\], outputRange: \[0, CARD_WIDTH\] \}\)/);
+  // The circle holds for a moment, both on the way in and on the way out.
+  assert.match(source, /to\(1, 200\), Animated\.delay\(HOLD\), to\(2, 280\)/);
+  assert.match(source, /to\(1, 260\), Animated\.delay\(HOLD\), to\(0, 200\)/);
+  // The frame starts exactly the size of the mark, and nothing surrounds the lone mark.
+  assert.match(source, /width: grow\(markSize, CARD_WIDTH\), height: grow\(markSize, CARD_HEIGHT\)/);
+  assert.match(source, /inputRange: \[0, 1, 1\.01, 2\], outputRange: \[0, 0, 1, 1\]/);
   assert.match(source, /swap\.setValue\(0\);/);
   assert.match(source, /opacity: swap/);
-});
-
-test('the status card opens from its middle and closes back into it', async () => {
-  const source = await readFile(new URL('../src/StatusCard.tsx', import.meta.url), 'utf8');
-  // Both the narrowing window and the card inside it are centred, so both edges move.
-  assert.match(source, /slot: \{[^}]*alignItems: 'center', justifyContent: 'center'/);
-  assert.match(source, /reveal: \{ overflow: 'hidden', alignItems: 'center', justifyContent: 'center' \}/);
-  assert.match(source, /height: appear\.interpolate\(\{ inputRange: \[0, 1\], outputRange: \[0, CARD_HEIGHT\] \}\)/);
 });
