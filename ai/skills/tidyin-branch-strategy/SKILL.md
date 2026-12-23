@@ -9,7 +9,7 @@ description: tidyinでブランチ作成、差分の保全、push、PR作成、�
 
 ## 作業開始
 
-1. ルートの`AGENTS.md`と`spec/BRANCH_STRATEGY.md`を読みます。
+1. ルートの`CLAUDE.md`と`spec/BRANCH_STRATEGY.md`を読みます。
 2. `git status`と現在のブランチを確認し、既存の未コミット変更を記録します。自分の作業と無関係な変更は上書き・削除・ステージ・コミットしません。
 3. 開発作業は最新の`develop`を起点にします。仕様・指示書だけの作業は`phaseNN_<English-purpose>_docs`、コード・テスト・CI・スクリプトの作業は`phaseNN_<English-purpose>_implementation`とします。フェーズ番号と英語の目的はユーザー指定に従います。
 4. 仕様とコードが両方必要な作業では、docsブランチとimplementationブランチを分けます。統合用作業ツリーで両方を組み合わせてから最終検査します。

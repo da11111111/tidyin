@@ -13,7 +13,7 @@ GitHub Actionsの新規起動には必ずこのSkillを適用します。`tidyin
 
 ## 起動前の確認
 
-1. ルートの `AGENTS.md`、`spec/BRANCH_STRATEGY.md`、`tidyin-ci-operations` を読みます。
+1. ルートの `CLAUDE.md`、`spec/BRANCH_STRATEGY.md`、`tidyin-ci-operations` を読みます。
 2. GitHubの現在状態でリポジトリ、対象ブランチ、対象コミットSHA、公開範囲を確認します。古いローカルブランチや会話中のSHAを根拠にしません。
 3. 対象コミット内の `.github/workflows/ios-build.yml` を読み、`workflow_dispatch` の入力名、許容値、既定値、各工程の実行条件を確認します。既定値は依頼内容として扱いません。
 4. 同じブランチ・コミット・目的のrunが進行中でないか、必要なArtifactがすでに取得可能でないかを確認します。重複runを起動しません。

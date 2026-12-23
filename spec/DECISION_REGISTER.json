@@ -2,6 +2,370 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-QUICK-PULL-REFRESH",
+      "decision": "引っぱり更新は保存済みの一覧がある場合、増えた名前だけを調べる。比較は名前だけとし、容量は比べない。",
+      "decision_date": "2026-12-23",
+      "grounds": "全件の読み直しに約16秒かかり実用的でないと利用者が指摘した。同名のまま置き換わったファイルの情報が古いまま残ることは説明済み。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "いやまだ遅い、実用的ではない",
+          "うんその方向で、",
+          "容量はいったんいいや。"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-LOCK-SWITCHES",
+      "decision": "アプリロックの設定は再生と履歴と同じ切り替えにする。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者の指示。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "アプリロック　再生と履歴のようなトグルにしたい"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-LIST-MOTION",
+      "decision": "一覧まわりに、詰め直し、選択バー、小窓、検索欄、選択の印の動きを付ける。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者がモックを見て全部の実装を指示した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "全部",
+          "待ってる間にさっきのアニメーションやって"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-REMOVE-UNREACHABLE-SCREENS",
+      "decision": "アプリから開けないストレージ画面と容量の大きいファイル画面、使っていないコードと文言を削除する。キャッシュ削除は設定画面に残し、保存済みのサムネイル品質は引き続き使う。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者がストレージ画面と他の残骸の削除を指示した。試験仕様の到達性の記述は要件と画面設計に合わせて直した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "まずそのストレージ画面いらないから消しといて。他にも残骸あるなら消して"
+        ]
+      },
+      "formal_targets": [
+        "spec/TEST_SPEC.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-RESULTS-ON-STATUS-CARD",
+      "decision": "操作の結果はなるべくステータスカードに出す。移動、削除、フォルダ作成、ごみ箱の復元と完全削除、履歴の削除の成功、移動画面のフォルダ作成、お気に入りの読み込み失敗、セキュリティ設定の結果を対象にする。名前の変更の成功は出さない。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者がなるべく結果をステータスカードに出すことを求め、名前の変更だけを外すと指定した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "なるべく結果はここに出したい",
+          "名前を変えた時だけ外して、残りはカードに出して"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-STATUS-CARD-MOTION",
+      "decision": "ステータスカードは幅を90に固定し、丸と文字の置き場所を固定する。丸は出てから消えるまで動かさない。出る時は丸だけが現れて一瞬止まり、丸の大きさから枠が広がる。消える時は丸の大きさまで枠を縮め、一瞬止まってから丸を小さくして消す。丸だけの時は周りに枠を出さない。結果への切り替わりはふわっと変える。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者が丸と文字の位置、横幅、出入りの動きの調整を指定した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "文字と○の位置がしっくりこない",
+          "カードリサイズしてもう少し横幅小さく。固定",
+          "表示、非表示を閉じたり開いたりするよなアニメーションある？",
+          "中心から開いたり閉じたりがいいな",
+          "縦も閉じて欲しい",
+          "枠は丸から広がるし収縮するように",
+          "おけ、それでお願い",
+          "閉じる時ほんのもう少し早く",
+          "くるくると緑○、位置がバラバラだとガクってなるな",
+          "クルクルも丸もずっと位置固定。"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-MOVE-NUMBERED-NAME",
+      "decision": "移動先に同じ名前がある場合は、確認せずに番号を付けた別名で移動する。名前の変更は従来どおり同じ名前を拒否する。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者が、同名の場合は選択肢を出さず自動で番号を付ければよいと指定した。取り込みの扱いとも揃う。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "勝手に名前に数字出せばいいよ"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-LIBRARY-TAB-HOME",
+      "decision": "ライブラリの下位階層で下部の「ライブラリ」タブを押すと最上位に戻る。他のタブから切り替える場合は元の階層を保つ。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者が、フォルダ内にいる時にフッターのライブラリで移動できるようにしたいと指定した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "ファイルいるとき、フッダーのライブラリ押したら移動するようにして欲しい。"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-LOCK-BLANK-CHECKING",
+      "decision": "生体認証の確認中はロック画面を描かず無地にする。取消・失敗時はパスコード入力欄のあるロック画面を表示する。",
+      "decision_date": "2026-12-23",
+      "grounds": "解除後に一覧へ切り替わるまでロック画面が一瞬映ると利用者が指摘した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "解除した後ロック画面が映るのはなぜ",
+          "はい"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-MOVE-START-CURRENT",
+      "decision": "移動先は表示中のフォルダを最初に表示し、現在地は管理フォルダの実際の名前からの道順で示す。DEC-2026-12-23-MOVE-START-PARENTの開始位置を置き換える。",
+      "decision_date": "2026-12-23",
+      "grounds": "一つ上を開くと分かりにくいと利用者が判断した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "デフォルト一個前にするの分かりずらいかもね。",
+          "2"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-MOVE-START-PARENT",
+      "decision": "移動先は表示中のフォルダの一つ上を最初に表示する。フォルダ検索は管理フォルダ全体を対象にする。DEC-2026-12-22-MOVE-SHEETの「ホームを最初に表示」を置き換える。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者の指示。開く場所を変えても検索できる範囲は狭めない。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "デフォルトは一個前のディレクトリにして欲しい。",
+          "仕様確認して矛盾点ないか確認を"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-COMPRESS-REMOVE-SOURCES",
+      "decision": "ZIPの作成を確認した後、圧縮した元の項目を削除する。共有フォルダでは完全削除となり、開始前にその旨を表示する。作成したZIPは一覧で強調する。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者の指示。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "圧縮時、対象になったものは消して。",
+          "作成された圧縮ファイルは、お気に入りのフォルダを開くを押したときのアニメーションみたいなの欲しい。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-PULL-REFRESH",
+      "decision": "一覧を下に引く手動更新を画面仕様に明記する。読み直しが終わるまで今の一覧を表示し、完了してから入れ替える。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者が手動更新を正式な機能にすると指示した。実際には更新が働いていなかった。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "ただ更新あったほうがいいから正式に追加で。",
+          "更新時、一瞬順番がグチャつく。"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-IMPORT-DUPLICATE",
+      "decision": "インポートは重複を省かない。同じ内容や同じ名前のファイルがある場合は、番号を付けた別名で追加する。圧縮・解凍の出力名の扱いは変えない。",
+      "decision_date": "2026-12-23",
+      "grounds": "重複が追加されず、完了とだけ表示されることを利用者が指摘した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "重複も別名で追加して"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-AD-ON-SELECT",
+      "decision": "管理フォルダを選んだ時は、整理の有無にかかわらず広告の表示機会にする。出さなかった理由は利用者の情報を含めず診断ログに残す。",
+      "decision_date": "2026-12-23",
+      "grounds": "整理済みのフォルダの選び直しで広告が出ず、利用者が指摘した。ログから理由が分からなかった。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "フォルダを選択した時の最適化中にも欲しい。",
+          "再度フォルダ選択しても広告でない"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-AD-TEST-RESET",
+      "decision": "テスト広告が有効な開発版にだけ、1日1回の表示記録を解除する設定項目を出す。",
+      "decision_date": "2026-12-23",
+      "grounds": "同じ日に何度も広告を確認できるようにする。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "何回でも試せるようにリセットボタンほしいな"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-AD-TEST-BUILD",
+      "decision": "広告の確認はフェーズ25に分け、開発用IPAではGoogleのテスト広告だけを有効にする。本番の広告は有効にしない。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者が広告のテストを別フェーズで行うと指定した。開発用IPAは広告が無効で、そのままでは確認できない。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "広告についてテストしたい",
+          "フェーズはわける",
+          "広告やる"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-LOCK-INLINE-SUBMIT",
       "decision": "ロック画面は背景のないフォルダのマークを使い、解除ボタンとFace IDの文字ボタンをなくして入力欄の右端の1つにまとめる。",
       "decision_date": "2026-12-23",
