@@ -31,3 +31,11 @@ test('the folder screens get one clearFailure for their whole life', async () =>
   const hook = await readFile(new URL('../src/useManagedFolderSwitch.ts', import.meta.url), 'utf8');
   assert.match(hook, /const clearFailure = useCallback\(\(\) => setFailure\(null\), \[\]\);/);
 });
+
+// Connecting can take many seconds and sends no progress of its own.
+test('a choice that talks to a server shows progress from the start', async () => {
+  const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+  assert.match(await read('../src/useManagedFolderSwitch.ts'), /if \(connects\) setOptimization\(\{\}\);/);
+  assert.match(await read('../app/smb.tsx'), /manageShare\([^)]*\), true\)/);
+  assert.match(await read('../app/folders.tsx'), /\}, entry\.kind === 'smb'\);/);
+});

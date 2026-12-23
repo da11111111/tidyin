@@ -46,13 +46,17 @@ export default function ManagedFolders() {
   } });
 
   async function open(entry: RecentFolder) {
+    let failed: FolderFailure | null = null;
     await folder.switchFolder(async () => {
       try { return await openRecentFolder(entry.id); }
       catch (error) {
-        if (error instanceof FolderFailure) offer(entry, error);
+        if (error instanceof FolderFailure) failed = error;
         throw error;
       }
-    });
+    }, entry.kind === 'smb');
+    // Shown once the progress window has gone: an alert over it would be closed together with it.
+    const failure = failed;
+    if (failure) setTimeout(() => offer(entry, failure), 500);
     load();
   }
 

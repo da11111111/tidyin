@@ -68,7 +68,7 @@ export default function SmbScreen() {
   const browse = (share: string, path: string) => ask(() => smbFolders(host, name, secret, share, path),
     (names) => setStep({ at: 'folders', share, path, names }));
   const use = (share: string, path: string) => folder.switchFolder(
-    () => manageShare(host, name, secret, share, path, remember));
+    () => manageShare(host, name, secret, share, path, remember), true);
 
   function back() {
     latest.current += 1;

@@ -26,7 +26,8 @@ export function useManagedFolderSwitch() {
     selectingFolder.current = false;
   }, []));
 
-  async function switchFolder(select: () => Promise<boolean>) {
+  /** `connects`: the choice itself talks to a server, so progress is shown from the start. */
+  async function switchFolder(select: () => Promise<boolean>, connects = false) {
     if (selectingFolder.current) return;
     selectingFolder.current = true;
     setOptimizationCancellable(false);
@@ -41,6 +42,7 @@ export function useManagedFolderSwitch() {
         setOptimization({ completed: event.completed, total: event.total });
       }
     });
+    if (connects) setOptimization({});
     try {
       const choice = await pickFolder({ activeRoot: activeRootId, select }, () => { selectionWaiting = false; });
       if (!choice) return;
