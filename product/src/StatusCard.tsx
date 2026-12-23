@@ -6,7 +6,7 @@ import type { useLabels } from './labels';
 import { folderScan } from './optimizeSelectedDirectory';
 import type { CardStatus, Failure, TaskAction } from './statusSummary';
 
-const CARD_WIDTH = 100;
+const CARD_WIDTH = 90;
 const CARD_HEIGHT = 36;
 
 function ProgressRing({ percent }: { percent: number }) {
@@ -105,7 +105,7 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
       style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
       {small.kind === 'running' ? <ProgressRing percent={small.percent} />
         : <View style={[styles.dot, small.kind === 'failed' && styles.failedDot]} />}
-      <Text numberOfLines={1} style={[styles.label, { color: colors.text }]}>{label}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.label, { color: colors.text }]}>{label}</Text>
     </Pressable>
   </View> : null;
 
@@ -146,9 +146,9 @@ const styles = StyleSheet.create({
   slot: { width: CARD_WIDTH, height: CARD_HEIGHT },
   hidden: { opacity: 0 },
   card: { width: CARD_WIDTH, height: CARD_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingHorizontal: 8, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
-  ring: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
-  arc: { borderRadius: 14, borderWidth: 2 },
+    paddingHorizontal: 6, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
+  ring: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  arc: { borderRadius: 12, borderWidth: 2 },
   dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: PlatformColor('systemGreen') },
   failedDot: { backgroundColor: PlatformColor('systemRed') },
   percent: { fontSize: 8, fontVariant: ['tabular-nums'] },
