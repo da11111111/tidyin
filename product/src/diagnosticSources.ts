@@ -1,7 +1,6 @@
 // Fixed application source names. Never derive a log value from a user path.
 const knownSources = new Set(`
 app/_layout
-app/large-files
 app/contact
 src/useNotices
 src/statusSummary
@@ -14,7 +13,6 @@ app/index
 app/playback
 app/security
 app/settings
-app/storage
 app/trash
 src/albumCover
 src/albumCoverSave
@@ -23,7 +21,6 @@ src/appearance
 src/archiveDestination
 src/archiveDisposal
 src/archiveEntries
-src/archiveRetention
 src/backgroundWork
 src/backupCheck
 src/backupPolicy
@@ -95,7 +92,6 @@ src/sendDevelopmentDiagnostics
 src/storage
 src/storageFormat
 src/storageSettings
-src/TabPage
 src/thumbnailRequests
 src/trash
 src/trashBackground

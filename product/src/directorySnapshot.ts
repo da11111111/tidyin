@@ -98,23 +98,6 @@ export async function invalidateDirectoryListing(db: Pick<SQLiteDatabase, 'runAs
   await db.runAsync('DELETE FROM directory_snapshots WHERE root_id = ? AND path = ?;', rootId, path.join('/'));
 }
 
-export async function invalidateDirectorySnapshots(
-  db: Pick<SQLiteDatabase, 'runAsync'>, rootId: string, path?: readonly string[],
-) {
-  clearPartialDirectories(rootId);
-  refreshPreviewCache();
-  if (!path?.length) {
-    await db.runAsync('DELETE FROM directory_snapshots WHERE root_id = ?;', rootId);
-    return;
-  }
-  const directory = path.join('/');
-  await db.runAsync(
-    `DELETE FROM directory_snapshots WHERE root_id = ? AND
-       (path = ? OR path = ? OR substr(path, 1, length(?) + 1) = ? || '/');`,
-    rootId, directory, path.slice(0, -1).join('/'), directory, directory,
-  );
-}
-
 /** A failed refresh must not leave a complete marker for the next visit.
  * Indexed items remain intact until a complete listing is obtained. */
 export async function readFreshDirectory(
