@@ -301,7 +301,8 @@ export default function Library() {
                 toggleSelecting={() => { directoryBackgroundRefresh.cancel(); setSelected(selected ? null : []); }}
                 descendantsOffered={showsDescendantToggle(listing, path.length, returning, showDescendants)} showDescendants={showDescendants}
                 toggleDescendants={() => { setExpanded(null); setShowDescendants(!showDescendants); }}
-                sortButton={sortButton} gridButton={gridButton} chooseSort={chooseSort} chooseGrid={chooseGrid} />
+                sortButton={sortButton} gridButton={gridButton} chooseSort={chooseSort} chooseGrid={chooseGrid}
+                reduceMotion={reduceMotion} />
             </View>
           </Animated.View>
           </View>
