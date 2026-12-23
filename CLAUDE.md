@@ -37,6 +37,10 @@ GitHub Actions実行時は、ユーザーから継続的に許可されている
 
 スキル内の「仕様担当と実装担当の段階承認」と「Hook と承認記録」はCodex専用のため適用しません。
 
+## レビュー必須
+
+実装を変えたら、push・PR作成・IPAビルド・CI起動の前に [tidyin-review-quality](ai/skills/tidyin-review-quality/SKILL.md) と7項目のスキルを読み、差分をレビューします。結果（`qualityChecks` と `unverified`）をJSONにし、`python -I -X utf8 .claude/hooks/require_skill.py record <作業ツリー> <JSON>` で記録します。`develop` と違う `product` で記録がないと、フックが操作を止めます。
+
 ## 仕様の適用ルール
 
 @spec/AGENTS.md

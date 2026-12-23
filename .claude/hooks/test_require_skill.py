@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from require_skill import required
+from require_skill import ITEMS, publishing, record, required, unreviewed
 
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'require_skill.py')
 
@@ -74,6 +74,67 @@ class Blocking(unittest.TestCase):
 
     def test_other_commands_pass_without_reading_anything(self):
         self.assertEqual(run([], 'git status').returncode, 0)
+
+
+def review(**changed):
+    checks = {name: {'result': 'pass', 'evidence': 'read the diff'} for name in ITEMS}
+    checks.update(changed)
+    return {'qualityChecks': checks, 'unverified': []}
+
+
+class Review(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.repo = os.path.join(self.folder.name, 'repo')
+        os.makedirs(os.path.join(self.repo, 'product'))
+        self.git('init', '-q')
+        self.change('one')
+        self.git('update-ref', 'refs/remotes/origin/develop', 'HEAD')
+
+    def git(self, *arguments):
+        subprocess.run(['git', '-C', self.repo, '-c', 'user.name=t', '-c', 'user.email=t@t', *arguments],
+                       check=True, capture_output=True)
+
+    def change(self, text):
+        with open(os.path.join(self.repo, 'product', 'a.txt'), 'w') as out:
+            out.write(text)
+        self.git('add', '-A')
+        self.git('commit', '-qm', text)
+
+    def save(self, content):
+        source = os.path.join(self.folder.name, 'review.json')
+        with open(source, 'w', encoding='utf-8') as out:
+            json.dump(content, out)
+        record(self.repo, source)
+
+    def test_code_that_differs_from_develop_needs_a_record_for_exactly_that_code(self):
+        self.assertEqual(unreviewed('git push', self.repo), [])
+        self.change('two')
+        self.assertTrue(unreviewed('git push -u origin b', self.repo))
+        self.save(review())
+        self.assertEqual(unreviewed('git push', self.repo), [])
+        self.change('three')
+        self.assertTrue(unreviewed('git push', self.repo))
+
+    def test_a_build_of_a_branch_is_checked_too(self):
+        self.change('two')
+        self.git('branch', 'feature')
+        command = 'powershell -File C:/s/cm.ps1 -Action start -Arg feature'
+        self.assertTrue(unreviewed(command, self.repo))
+        self.save(review())
+        self.assertEqual(unreviewed(command, self.repo), [])
+
+    def test_a_failed_or_empty_item_is_not_recorded(self):
+        for bad in [{'result': 'fail', 'evidence': 'x'}, {'result': 'pass', 'evidence': ' '}]:
+            with self.assertRaises(SystemExit):
+                self.save(review(safety=bad))
+
+    def test_the_directory_is_taken_from_the_command(self):
+        self.assertEqual(publishing('cd /c/w && git push'), [('/c/w', None)])
+        self.assertEqual(publishing('git -C "C:/a b" push'), [('C:/a b', None)])
+        self.assertEqual(publishing('git commit -m x'), [])
+        self.assertEqual(publishing("$s='C:/x/cm.ps1'; powershell -File $s -Action start -Arg b"), [(None, 'b')])
 
 
 if __name__ == '__main__':
