@@ -48,8 +48,9 @@ final class LivePreviewView: ExpoView {
         // Looking the file up on SMB may block, so it stays off the main thread.
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let lease = leaseFor?(root, path, identity) else { return tidyinGaveUp(()) }
-            let image = kind == "photo"
-                ? diagnosticOptional("livePreview", "readSource", { try lease.readableURL() }).flatMap(Self.decode) : nil
+            let file = kind == "photo"
+                ? diagnosticOptional("livePreview", "readSource", { try lease.readableURL() }) : nil
+            let image = file.flatMap { Self.decode($0) }
             DispatchQueue.main.async {
                 guard let self, self.request == token else { return }
                 self.lease = lease

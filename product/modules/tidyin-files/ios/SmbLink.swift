@@ -216,7 +216,7 @@ final class SmbLink {
                     note(failure, wanted)
                     tidyinDiagnostic("smb", stage, error)
                     DiagnosticStore.shared.append("smb", stage, failure.kind, nil,
-                        value: "c" + failure.code.filter { $0.isLetter || $0.isNumber }, attempt: attempt)
+                        attempt: attempt, value: "c" + failure.code.filter { $0.isLetter || $0.isNumber })
                     // Only a status about the file itself leaves the connection usable.
                     let kept = ["folderMissing", "denied"].contains(failure.kind)
                     if !kept { drop() }
