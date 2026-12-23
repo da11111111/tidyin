@@ -2,6 +2,28 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-STATUS-CARD-MOTION",
+      "decision": "ステータスカードは幅を90に固定して丸と文字を中央にそろえる。出る時は左から開き、消える時は左へ畳む。結果への切り替わりはふわっと変える。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者が丸と文字の位置、横幅、出入りの動きの調整を指定した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "文字と○の位置がしっくりこない",
+          "カードリサイズしてもう少し横幅小さく。固定",
+          "表示、非表示を閉じたり開いたりするよなアニメーションある？"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-MOVE-NUMBERED-NAME",
       "decision": "移動先に同じ名前がある場合は、確認せずに番号を付けた別名で移動する。名前の変更は従来どおり同じ名前を拒否する。",
       "decision_date": "2026-12-23",
