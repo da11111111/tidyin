@@ -146,6 +146,8 @@ type PreviewViewProps = {
   reduceMotion?: boolean;
   /** Smaller corners for a picture drawn very small. */
   radius?: number;
+  /** 0 in the list, above 0 while the item is lifted for its menu. */
+  lift?: Animated.Value;
   grid?: boolean;
   /** Where the card already writes the times itself. */
   hideDuration?: boolean;
@@ -160,7 +162,7 @@ type PreviewViewProps = {
 
 const displayedPictures = new Set<string>();
 
-export function LibraryPreviewView({ item, data: { uri, durationMs }, ratio, selected = false, reduceMotion = true, onDisplayed, displayVersion, traceIndex, contents, contentsOpacity, radius, grid, hideDuration }: PreviewViewProps) {
+export function LibraryPreviewView({ item, data: { uri, durationMs }, ratio, selected = false, reduceMotion = true, onDisplayed, displayVersion, traceIndex, contents, contentsOpacity, lift, radius, grid, hideDuration }: PreviewViewProps) {
   const { colors } = useTheme();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
@@ -183,9 +185,12 @@ export function LibraryPreviewView({ item, data: { uri, durationMs }, ratio, sel
       ratio ? { aspectRatio: ratio, width: '100%' } : { width: 38, height: 38 },
       radius !== undefined && { borderRadius: radius }]}>
       {/* A picture shown before needs no icon behind it while a rebuilt row decodes it again. */}
-      {/* Lifted, a folder without a cover is a plain card like any other, not an enlarged icon on one. */}
-      {(!showImage || (loadedUri !== uri && !displayedPictures.has(uri))) && !(folderShape && contents) && <SymbolView name={folderShape ? 'folder.fill' : symbols[item.kind]} size={grid ? 28 : 20}
+      {(!showImage || (loadedUri !== uri && !displayedPictures.has(uri))) && <SymbolView name={folderShape ? 'folder.fill' : symbols[item.kind]} size={grid ? 28 : 20}
           style={folderShape && styles.folderShape} tintColor={folderShape ? colors.primary : colors.text} />}
+      {/* Lifted, a folder without a cover is a plain card like any other. It follows the lift itself,
+          which starts before the screen is drawn again. */}
+      {folderShape && lift && <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.card,
+        opacity: lift.interpolate({ inputRange: [0, 0.01], outputRange: [0, 1], extrapolate: 'clamp' }) }]} />}
       {showImage && <Image accessible={false} source={{ uri }} style={StyleSheet.absoluteFill} fadeDuration={0}
         onLoad={() => { traceLibraryEvent('previewImageLoad', { index: traceIndex, itemKind }); setLoadedUri(uri); displayedPictures.add(uri); }}
         onError={() => { traceLibraryEvent('previewImageError', { index: traceIndex, itemKind }); setFailedUri(uri); }} />}

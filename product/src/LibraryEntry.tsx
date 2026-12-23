@@ -100,7 +100,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
       onDisplayed={previewVisible ? thumbnailDisplayed : undefined} displayVersion={measurementVersion}
       ratio={aspectRatios[currentColumns]} grid={currentColumns !== 1} photoLabel={text.photo} videoLabel={text.video}
       selected={!!selected && !!marked} reduceMotion={reduceMotion} traceIndex={previewIndex}
-      contentsOpacity={contentsFade} contents={expanded && listing.status === 'complete' ? previewContents(listing.rootId, address, item) : undefined} />
+      lift={previewValues.progress} contentsOpacity={contentsFade} contents={expanded && listing.status === 'complete' ? previewContents(listing.rootId, address, item) : undefined} />
   ) : null;
   const animatedPreview = preview && (
     <View ref={entryRef} collapsable={false} style={[
