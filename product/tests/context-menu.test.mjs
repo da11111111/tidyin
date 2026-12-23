@@ -153,12 +153,11 @@ test('retains one overlay across recognition and freezes the preview until dismi
   assert.match(animation, /useNativeDriver: true/);
 });
 
-test('the preview starts at 200ms and is full size when the press is recognized at 400ms', () => {
+test('starts the preview at 400ms only after recognition', () => {
   assert.equal(contextLongPressDelay, 400);
-  assert.equal(contextPreviewStartDelay, 200);
-  assert.equal(contextPressStartDelay(1000, 1000), 200);
-  assert.equal(contextPressStartDelay(1000, 1150), 50);
-  assert.equal(contextPressRemainingDuration(1000, 1200), 200);
+  assert.equal(contextPreviewStartDelay, 400);
+  assert.equal(contextPressStartDelay(1000, 1000), 400);
+  assert.equal(contextPressStartDelay(1000, 1250), 150);
   assert.equal(contextPressRemainingDuration(1000, 1250), 150);
   assert.equal(contextPressRemainingDuration(1000, 1400), 0);
 });
@@ -173,7 +172,7 @@ test('cancels pending callbacks and waits for recognition', () => {
   });
   const durations = [];
   timeline.schedule(1000, false, duration => durations.push(duration));
-  assert.equal(jobs[0].delay, 200);
+  assert.equal(jobs[0].delay, 400);
   timeline.cancel();
   now = 1400;
   jobs[0].callback();
