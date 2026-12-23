@@ -3,6 +3,7 @@ const knownSources = new Set(`
 app/_layout
 app/contact
 src/useNotices
+src/pendingRecovery
 src/changedListing
 src/reflow
 src/useAppear
