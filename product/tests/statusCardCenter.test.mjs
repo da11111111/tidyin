@@ -37,5 +37,7 @@ test('the spinner and the result dot sit in the same place', async () => {
   // Both marks and every label take a slot of one size, so a shorter label cannot move the mark.
   assert.match(source, /markSlot: \{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' \}/);
   assert.match(source, /label: \{ width: LABEL_WIDTH, /);
-  assert.match(source, /const shift = \(LABEL_WIDTH \+ GAP\) \/ 2;/);
+  // The mark never travels: only the frame opens out from it and closes into it.
+  assert.doesNotMatch(source, /translateX/);
+  assert.match(source, /left: grow\(MARK_CENTER - markSize \/ 2, 0\), top: grow\(\(CARD_HEIGHT - markSize\) \/ 2, 0\)/);
 });
