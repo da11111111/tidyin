@@ -3,6 +3,13 @@ const knownSources = new Set(`
 app/_layout
 app/contact
 src/useNotices
+src/LibraryBreadcrumb
+src/LibraryHeader
+src/LibraryMoveSheet
+src/LibraryToolbar
+src/useDisplayMeasurement
+src/useLibraryGrid
+src/useLibraryStatus
 src/fileActionContext
 src/retireSources
 src/useArchiveActions

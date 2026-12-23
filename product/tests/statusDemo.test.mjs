@@ -28,6 +28,6 @@ test('a trial failure stays until it is closed, and a new trial replaces the old
 test('the trial buttons exist only in development and the home screen shows the card', async () => {
   const settings = await readFile(new URL('../app/settings.tsx', import.meta.url), 'utf8');
   assert.ok(settings.indexOf('statusDemo.start(') > settings.indexOf('{__DEV__ && <>'));
-  const home = await readFile(new URL('../app/index.tsx', import.meta.url), 'utf8');
+  const home = await readFile(new URL('../src/useLibraryStatus.ts', import.meta.url), 'utf8');
   assert.match(home, /combineStatus\(demo \?\? task,/);
 });
