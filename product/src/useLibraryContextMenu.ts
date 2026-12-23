@@ -7,7 +7,7 @@ import type { LibraryMenuAction } from './libraryEntryActions';
 import type { PendingLibraryPresses } from './pendingLibraryPress';
 import { libraryTraceAction, traceLibraryButton, traceLibraryEvent } from './libraryInteractionTrace';
 import { useLibraryContextOverlay } from './LibraryContextOverlay';
-import { contextPreviewPlacement, type ContextRect } from './contextMenuLayout';
+import { contextPreviewPlacement, gridPreviewRadius, type ContextRect } from './contextMenuLayout';
 import { createContextMeasurementGuard } from './contextMenuMeasurement';
 import { createLibraryPressGate } from './libraryPressGate';
 import { animateContextPreview, createContextPreviewAnimation, setContextPreviewDestination } from './contextPreviewAnimation';
@@ -26,7 +26,6 @@ type ContextMenuOptions = {
   listViewportRef: { current: HostInstance | null };
   listGeometryRevision: { current: number };
   previewIndex: number;
-  previewRadius: number;
   setContextMenuOpen: (owner: symbol, open: boolean) => void;
   actions: LibraryMenuAction[];
   executeAction: (id: LibraryMenuAction['id'], favoritedAt?: number) => void;
@@ -39,7 +38,7 @@ type ContextMenuOptions = {
 export function useLibraryContextMenu(options: ContextMenuOptions) {
   const { loading, selected, listingStatus, width, windowHeight, reduceMotion, listViewportRef,
     listGeometryRevision, previewIndex, setContextMenuOpen, actions, executeAction,
-    dark, colors, cancelLabel, pendingPresses, previewRadius } = options;
+    dark, colors, cancelLabel, pendingPresses } = options;
   const [measurementGuard] = useState(() => createContextMeasurementGuard<ElementRef<typeof View> | null>());
   const [menuOwner] = useState(() => Symbol('library-context-menu'));
   const overlayId = useId();
@@ -181,7 +180,7 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
       x: rect.x, y: rect.y, targetY: rect.y, viewportY: viewport.y, width: rect.width, height: rect.height, active: true, interactive,
       ready: false, index: previewIndex, revision: listGeometryRevision.current });
     overlay.present({
-      id: overlayId, target: rect, radius: previewRadius, placement, values: previewValues, interactive, actions,
+      id: overlayId, target: rect, radius: gridPreviewRadius, placement, values: previewValues, interactive, actions,
       dismissLabel: cancelLabel, background: dark ? '#252529' : '#F4F4F6', border: colors.border, text: colors.text,
       onReady: () => {
         if (token !== menuVersion.current || phase.current === 'idle') return;

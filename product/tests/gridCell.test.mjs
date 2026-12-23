@@ -13,9 +13,8 @@ test('grid cells are narrow apart sideways and keep the name clear of the next r
   for (const source of [entry, media, trash]) assert.match(source, /libraryStyles\.gridCell|styles\.gridCell/);
 });
 
-test('every grid picture is square with a small corner, the list row stays as it was', () => {
-  assert.match(entry, /const aspectRatios = \{ 1: undefined, 2: 1, 3: 1, 4: 1 \};/);
-  assert.match(entry, /grid=\{currentColumns !== 1\}/);
+test('every grid picture is square with a small corner', () => {
+  assert.match(entry, /ratio=\{1\} grid /);
   assert.match(media, /ratio=\{1\} grid/);
   assert.match(trash, /ratio=\{1\} grid/);
   assert.match(preview, /grid && styles\.gridPreview/);
@@ -30,7 +29,7 @@ test('a folder without a picture looks like a folder until its contents are show
 
 test('grid cards have no menu button; long press and the accessibility action open the menu', () => {
   assert.doesNotMatch(media, /ellipsis/);
-  assert.equal(entry.match(/name="ellipsis"/g).length, 1);
+  assert.doesNotMatch(entry, /ellipsis/);
   for (const source of [entry, media]) {
     assert.match(source, /name: 'menu', label: text\.itemActions/);
     assert.match(source, /openContextMenu\(entryRef\.current\)/);

@@ -97,7 +97,7 @@ export function MediaCard({ rootId, address, item, columns, text, disabled, onPr
       loading: !!disabled, selected: false, listingStatus: 'complete', width, windowHeight: height, reduceMotion,
       listViewportRef: menu.listViewportRef, listGeometryRevision: menu.listGeometryRevision, pendingPresses: menu.pendingPresses,
       previewIndex: index, setContextMenuOpen: menu.setContextMenuOpen,
-      actions, executeAction: onAction, dark, colors, cancelLabel: text.cancel, previewRadius: gridPreviewRadius,
+      actions, executeAction: onAction, dark, colors, cancelLabel: text.cancel,
     });
   const picture = (copy: boolean) => <>
     <LibraryPreview rootId={rootId} address={address} item={item}

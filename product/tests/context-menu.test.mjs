@@ -24,7 +24,7 @@ const animation = source('../src/contextPreviewAnimation.ts');
 test('keeps item labels at the native default size and centred under a card', () => {
   assert.match(styles, /itemLabel: \{ fontSize: 14 \}/);
   assert.match(styles, /gridItemLabel: \{[^}]*textAlign: 'center'/);
-  assert.match(entry, /styles\.itemLabel, currentColumns !== 1 && styles\.gridItemLabel/);
+  assert.match(entry, /styles\.itemLabel, styles\.gridItemLabel/);
 });
 
 test('the lifted picture is drawn by the same window as the shade and the menu', () => {
@@ -33,8 +33,7 @@ test('the lifted picture is drawn by the same window as the shade and the menu',
   // The item only hides its own picture meanwhile; nothing in the list moves or is raised.
   assert.match(entry, /lifted && \{ opacity: 0 \}/);
   assert.doesNotMatch(entry, /previewValues|previewLayer/);
-  assert.match(entry, /<View style=\{\[styles\.fileRow, styles\.caption\]\}>\{animatedPreview\}\{label\}<\/View>/);
-  assert.match(entry, /<>\{animatedPreview\}\{label\}<\/>/);
+  assert.match(entry, /\{animatedPreview\}\s*\{label\}/);
 });
 
 test('opens the shared item menu from long press without force thresholds', () => {
@@ -43,7 +42,8 @@ test('opens the shared item menu from long press without force thresholds', () =
   assert.match(menu, /openContextMenu\(entryRef\.current, true\)/);
   assert.match(entry, /delayLongPress=\{contextLongPressDelay\}/);
   assert.match(menu, /pressGate\.shouldSkip\(activePressToken\.current\)/);
-  assert.match(entry, /testID=\{\x60library\.actions\.\$\{item\.name\}\x60\}/);
+  // A card has no button of its own; only the long press (or its accessibility action) opens the menu.
+  assert.doesNotMatch(entry, /ellipsis|library\.actions\./);
   assert.match(actions, /id: 'select'/);
   assert.match(actions, /id: 'delete'/);
   assert.match(host, /action\.destructive \? '#FF453A'/);
@@ -293,11 +293,9 @@ test('the menu keeps one width whatever the size of the card', () => {
 
 // The shade paints the corners around the lifted picture, so it must round them as the picture does.
 test('the corner shade uses the same radius as the preview it surrounds', async () => {
-  const { gridPreviewRadius, listPreviewRadius } = await import('../src/contextMenuLayout.ts');
+  const { gridPreviewRadius } = await import('../src/contextMenuLayout.ts');
   const preview = source('../src/LibraryPreview.tsx');
-  assert.match(preview, new RegExp(`preview: \\{[^}]*borderRadius: ${listPreviewRadius} \\}`));
   assert.match(preview, new RegExp(`gridPreview: \\{ borderRadius: ${gridPreviewRadius} \\}`));
   assert.match(shade, /Math\.min\(cornerRadius, target\.width \/ 2, target\.height \/ 2\)/);
-  assert.match(source('../src/LibraryEntry.tsx'), /previewRadius: currentColumns === 1 \? listPreviewRadius : gridPreviewRadius/);
-  assert.match(source('../src/MediaGrid.tsx'), /previewRadius: gridPreviewRadius/);
+  assert.match(menu, /radius: gridPreviewRadius/);
 });

@@ -6,7 +6,6 @@ export const contextPreviewStartDelay = 400;
 export const contextMenuWidth = 250;
 // The corner radii of the previews in LibraryPreview, for the shade around a lifted one.
 export const gridPreviewRadius = 2;
-export const listPreviewRadius = 12;
 
 export function contextPressStartDelay(start: number, now: number) {
   return Math.max(0, Math.min(contextPreviewStartDelay, contextPreviewStartDelay - (now - start)));

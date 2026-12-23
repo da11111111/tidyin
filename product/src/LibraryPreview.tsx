@@ -139,7 +139,7 @@ export function useLibraryPreview({ rootId, address, item, revision = 0, enabled
 type PreviewViewProps = {
   item: ScannedEntry;
   data: PreviewData;
-  ratio?: number;
+  ratio: number;
   photoLabel: string;
   videoLabel: string;
   selected?: boolean;
@@ -183,7 +183,7 @@ export function LibraryPreviewView({ item, data: { uri, durationMs }, ratio, sel
       // A chosen card steps back a little.
       grid && { transform: [{ scale: check.progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.93] }) }] },
       grid && styles.gridPreview,
-      ratio ? { aspectRatio: ratio, width: '100%' } : { width: 38, height: 38 },
+      { aspectRatio: ratio, width: '100%' },
       radius !== undefined && { borderRadius: radius }]}>
       {/* A picture shown before needs no icon behind it while a rebuilt row decodes it again. */}
       {(!showImage || (loadedUri !== uri && !displayedPictures.has(uri))) && !(folderShape && (lifted || contents)) && <SymbolView name={folderShape ? 'folder.fill' : symbols[item.kind]} size={grid ? 28 : 20}
@@ -204,9 +204,9 @@ export function LibraryPreviewView({ item, data: { uri, durationMs }, ratio, sel
         {contents}
       </Animated.View>}
       {selected && <View pointerEvents="none" style={[styles.selectionBorder, grid && styles.gridPreview, { borderColor: colors.primary }]} />}
-      {check.mounted && <Animated.View pointerEvents="none" style={[styles.check, !grid && styles.smallCheck,
+      {check.mounted && <Animated.View pointerEvents="none" style={[styles.check,
         { backgroundColor: colors.primary, transform: [{ scale: check.progress }] }]}>
-        <SymbolView name="checkmark" size={grid ? 13 : 9} tintColor="#fff" />
+        <SymbolView name="checkmark" size={13} tintColor="#fff" />
       </Animated.View>}
     </Animated.View>
   );
@@ -231,6 +231,5 @@ const styles = StyleSheet.create({
   durationText: { color: '#fff', fontSize: 11, fontVariant: ['tabular-nums'] },
   folderBadge: { position: 'absolute', left: 4, bottom: 4, borderRadius: 6, padding: 3 },
   check: { position: 'absolute', right: 5, bottom: 5, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  smallCheck: { right: 2, bottom: 2, width: 15, height: 15, borderRadius: 8 },
   selectionBorder: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderWidth: 3, borderRadius: 12 },
 });

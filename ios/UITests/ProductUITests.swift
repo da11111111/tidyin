@@ -21,18 +21,13 @@ class ProductUITestCase: XCTestCase {
 
     func tapContextAction(_ action: String, for item: String, in app: XCUIApplication,
                           file: StaticString = #filePath, line: UInt = #line) {
-        // A list row has a menu button. A grid card opens the same menu by long press.
-        let button = element("library.actions.\(item)", in: app)
-        if button.waitForExistence(timeout: 2) {
-            button.tap()
-        } else {
-            let cards = ["library.item.", "library.folder.", "library.media."].map { element($0 + item, in: app) }
-            guard let card = cards.first(where: { $0.exists }) else {
-                XCTFail("library card \(item)", file: file, line: line)
-                return
-            }
-            card.press(forDuration: 1.0)
+        // A grid card opens its menu by long press.
+        let cards = ["library.item.", "library.folder.", "library.media."].map { element($0 + item, in: app) }
+        guard let card = cards.first(where: { $0.waitForExistence(timeout: 2) }) else {
+            XCTFail("library card \(item)", file: file, line: line)
+            return
         }
+        card.press(forDuration: 1.0)
         tap("library.context.action.\(action)", in: app, file: file, line: line)
     }
 }

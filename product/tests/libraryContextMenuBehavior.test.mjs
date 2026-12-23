@@ -92,7 +92,7 @@ function setup(t) {
   const pendingPresses = createPendingLibraryPress();
   const options = {
     loading: false, selected: false, listingStatus: 'complete', width: 390, windowHeight: 844, reduceMotion: false,
-    listViewportRef: { current: viewport }, listGeometryRevision: revision, previewIndex: 3, previewRadius: 2,
+    listViewportRef: { current: viewport }, listGeometryRevision: revision, previewIndex: 3, 
     pendingPresses, actions: [{ id: 'select', title: 's', symbol: 'x' }], dark: false,
     colors: { border: '', text: '' }, cancelLabel: 'c', executeAction: (id) => seen.ran.push(id),
     setContextMenuOpen: (owner, open) => { seen.locked = open; },
