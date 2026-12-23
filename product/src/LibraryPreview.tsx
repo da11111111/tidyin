@@ -16,6 +16,7 @@ import { playbackTime } from './historyText';
 import { getThumbnail, getVideoDuration } from './rootFiles';
 import { createThumbnailRequests } from './thumbnailRequests';
 import type { FileKind, ScannedEntry } from './scanPlan';
+import { gridPreviewRadius } from './contextMenuLayout';
 
 const symbols: Record<FileKind, SFSymbol> = {
   folder: 'folder', photo: 'photo', video: 'play.rectangle', archive: 'archivebox', other: 'doc',
@@ -182,7 +183,8 @@ export function LibraryPreviewView({ item, data: { uri, durationMs }, ratio, sel
       ratio ? { aspectRatio: ratio, width: '100%' } : { width: 38, height: 38 },
       radius !== undefined && { borderRadius: radius }]}>
       {/* A picture shown before needs no icon behind it while a rebuilt row decodes it again. */}
-      {(!showImage || (loadedUri !== uri && !displayedPictures.has(uri))) && <SymbolView name={folderShape ? 'folder.fill' : symbols[item.kind]} size={grid ? 28 : 20}
+      {/* Lifted, a folder without a cover is a plain card like any other, not an enlarged icon on one. */}
+      {(!showImage || (loadedUri !== uri && !displayedPictures.has(uri))) && !(folderShape && contents) && <SymbolView name={folderShape ? 'folder.fill' : symbols[item.kind]} size={grid ? 28 : 20}
           style={folderShape && styles.folderShape} tintColor={folderShape ? colors.primary : colors.text} />}
       {showImage && <Image accessible={false} source={{ uri }} style={StyleSheet.absoluteFill} fadeDuration={0}
         onLoad={() => { traceLibraryEvent('previewImageLoad', { index: traceIndex, itemKind }); setLoadedUri(uri); displayedPictures.add(uri); }}
@@ -216,7 +218,7 @@ export function LibraryPreview({ rootId, address, item, revision, enabled, ...vi
 /** The contents of one item, with thumbnails for the entries of a folder. */
 export function previewContents(rootId: string, address: string, item: ScannedEntry) {
   return <ContextContents rootId={rootId} address={address} item={item} tile={(path, entry) =>
-    <LibraryPreview rootId={rootId} address={path} item={entry} ratio={16 / 9} radius={3} photoLabel="" videoLabel="" />} />;
+    <LibraryPreview rootId={rootId} address={path} item={entry} ratio={1} radius={gridPreviewRadius} photoLabel="" videoLabel="" />} />;
 }
 
 const styles = StyleSheet.create({

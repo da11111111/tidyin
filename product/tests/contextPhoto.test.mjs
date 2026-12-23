@@ -25,8 +25,8 @@ test('closing the menu fades the opened contents back into the thumbnail', async
   assert.doesNotMatch(hook, /previewProgress/);
 });
 
-test('the small tiles inside a folder have small corners, the list keeps its own', () => {
-  assert.match(source, /ratio=\{16 \/ 9\} radius=\{3\}/);
+test('the small tiles inside a folder are square like the grid, the list keeps its own corners', () => {
+  assert.match(source, /ratio=\{1\} radius=\{gridPreviewRadius\}/);
   assert.match(source, /preview: \{[^}]*borderRadius: 12 \}/);
 });
 

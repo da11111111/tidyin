@@ -37,3 +37,8 @@ test('grid cards have no menu button; long press and the accessibility action op
     assert.match(source, /onContextLongPress/);
   }
 });
+
+test('a lifted folder without a cover shows the card, not its enlarged icon', async () => {
+  const preview = await (await import('node:fs/promises')).readFile(new URL('../src/LibraryPreview.tsx', import.meta.url), 'utf8');
+  assert.match(preview, /&& !\(folderShape && contents\) && <SymbolView/);
+});
