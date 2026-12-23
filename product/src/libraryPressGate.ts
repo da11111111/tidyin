@@ -1,5 +1,3 @@
-export type LibraryPressToken = number;
-
 // Keeps late native callbacks from turning a released or cancelled touch into a long press.
 export function createLibraryPressGate() {
   let generation = 0;

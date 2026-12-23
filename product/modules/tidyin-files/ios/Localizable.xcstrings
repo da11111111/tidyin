@@ -1,10 +1,15 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "compressRemovesSources": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The originals are deleted after compression. On a shared folder this cannot be undone."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮後、元のファイルは削除されます。共有フォルダでは元に戻せません。"}}}},
+    "compressSourceKept": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Compression completed. The originals could not be deleted."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮は完了しました。元のファイルを削除できませんでした。"}}}},
+    "compressSourcePartial": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Compression completed. Some originals could not be deleted."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮は完了しました。一部の元ファイルを削除できませんでした。"}}}},
+    "compressSourcePending": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Compression completed. Check whether the originals were deleted."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮は完了しました。元ファイルの削除状態を確認してください。"}}}},
     "home": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "ホーム" } }, "en": { "stringUnit": { "state": "translated", "value": "Home" } } } },
     "searchFolders": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "フォルダを検索" } }, "en": { "stringUnit": { "state": "translated", "value": "Search folders" } } } },
     "noFolders": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "フォルダがありません。" } }, "en": { "stringUnit": { "state": "translated", "value": "No folders." } } } },
     "noFolderFound": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "見つかりません。" } }, "en": { "stringUnit": { "state": "translated", "value": "No matching folder." } } } },
+    "moveLocation": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"場所: %@"}},"en":{"stringUnit":{"state":"translated","value":"In %@"}}}},
     "moveCount": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "%lld件を移動" } }, "en": { "stringUnit": { "state": "translated", "value": "Move %lld" } } } },
     "optimizingFolder": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "最適化中" } }, "en": { "stringUnit": { "state": "translated", "value": "Optimizing" } } } },
     "backgroundOrganizing": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"整理中…"}},"en":{"stringUnit":{"state":"translated","value":"Tidying…"}}}},
@@ -47,7 +52,6 @@
     "addPhotoShort": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"写真"}},"en":{"stringUnit":{"state":"translated","value":"Photos"}}}},
     "addFileShort": {"localizations":{"ja":{"stringUnit":{"state":"translated","value":"ファイル"}},"en":{"stringUnit":{"state":"translated","value":"Files"}}}},
     "checkingFolder": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "フォルダを確認しています" } }, "en": { "stringUnit": { "state": "translated", "value": "Checking folder" } } } },
-    "cachedFolder": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "保存済みの一覧を表示中" } }, "en": { "stringUnit": { "state": "translated", "value": "Showing saved listing" } } } },
     "importTitle": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "インポート" } }, "en": { "stringUnit": { "state": "translated", "value": "Import" } } } },
     "backgroundProcessing": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "処理を実行しています" } }, "en": { "stringUnit": { "state": "translated", "value": "Processing" } } } },
     "removeAds": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "広告を非表示にする" } }, "en": { "stringUnit": { "state": "translated", "value": "Remove ads" } } } },
@@ -83,7 +87,6 @@
     "currentPin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "現在のパスコード" } }, "en": { "stringUnit": { "state": "translated", "value": "Current passcode" } } } },
     "newPin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "新しいパスコード" } }, "en": { "stringUnit": { "state": "translated", "value": "New passcode" } } } },
     "confirmPin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "パスコードを再入力" } }, "en": { "stringUnit": { "state": "translated", "value": "Confirm passcode" } } } },
-    "pinHint": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "パスコードを入力してください。" } }, "en": { "stringUnit": { "state": "translated", "value": "Enter a passcode." } } } },
     "enableLock": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "ロックを有効にする" } }, "en": { "stringUnit": { "state": "translated", "value": "Enable lock" } } } },
     "disableLock": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "ロックを無効にする" } }, "en": { "stringUnit": { "state": "translated", "value": "Disable lock" } } } },
     "changePin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "パスコードを変更" } }, "en": { "stringUnit": { "state": "translated", "value": "Change passcode" } } } },
@@ -94,34 +97,15 @@
     "biometricOther": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "生体認証" } }, "en": { "stringUnit": { "state": "translated", "value": "Biometrics" } } } },
     "allowBiometricOther": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "生体認証を許可" } }, "en": { "stringUnit": { "state": "translated", "value": "Allow biometrics" } } } },
     "autoLockNever": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "なし" } }, "en": { "stringUnit": { "state": "translated", "value": "Never" } } } },
+    "resetTestAd": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "テスト広告をもう一度出せるようにする" } }, "en": { "stringUnit": { "state": "translated", "value": "Allow the test ad again" } } } },
+    "resetTestAdDone": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "次の操作でテスト広告が出ます。" } }, "en": { "stringUnit": { "state": "translated", "value": "The next action shows a test ad." } } } },
     "biometricReason": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "tidyinのロックを解除します。" } }, "en": { "stringUnit": { "state": "translated", "value": "Unlock tidyin." } } } },
     "invalidPin": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "パスコードが正しくないか、確認入力が一致しません。" } }, "en": { "stringUnit": { "state": "translated", "value": "The passcode is incorrect or the confirmation does not match." } } } },
     "pinCooldown": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "試行回数が多すぎます。しばらく待ってください。" } }, "en": { "stringUnit": { "state": "translated", "value": "Too many attempts. Please wait before trying again." } } } },
     "securityError": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "認証を完了できませんでした。再試行してください。" } }, "en": { "stringUnit": { "state": "translated", "value": "Authentication could not be completed. Try again." } } } },
-    "securitySaved": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "認証設定を保存しました。" } }, "en": { "stringUnit": { "state": "translated", "value": "Security settings saved." } } } },
     "confirmClearCache": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "サムネイルの表示に使用しています。\n削除すると次に表示するときに作り直すため\n時間がかかることがあります。" } }, "en": { "stringUnit": { "state": "translated", "value": "Used to show thumbnails.\nAfter deleting, they are made again the next time they are shown, which can take a while." } } } },
     "confirmClearCacheTitle": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "キャッシュを削除しますか？" } }, "en": { "stringUnit": { "state": "translated", "value": "Delete the cache?" } } } },
     "clearCacheConfirm": { "localizations": { "ja": { "stringUnit": { "state": "translated", "value": "削除" } }, "en": { "stringUnit": { "state": "translated", "value": "Delete" } } } },
-    "deviceStorage": { "localizations": {
-      "ja": { "stringUnit": { "state": "translated", "value": "端末の容量" } },
-      "en": { "stringUnit": { "state": "translated", "value": "Device storage" } }
-    } },
-    "qualityLow": { "localizations": {
-      "ja": { "stringUnit": { "state": "translated", "value": "低" } },
-      "en": { "stringUnit": { "state": "translated", "value": "Low" } }
-    } },
-    "qualityBalanced": { "localizations": {
-      "ja": { "stringUnit": { "state": "translated", "value": "標準" } },
-      "en": { "stringUnit": { "state": "translated", "value": "Balanced" } }
-    } },
-    "qualityHigh": { "localizations": {
-      "ja": { "stringUnit": { "state": "translated", "value": "高" } },
-      "en": { "stringUnit": { "state": "translated", "value": "High" } }
-    } },
-    "indexedStorage": { "localizations": {
-      "ja": { "stringUnit": { "state": "translated", "value": "索引済み" } },
-      "en": { "stringUnit": { "state": "translated", "value": "Indexed" } }
-    } },
     "confirmClearLog": {
       "localizations": {
         "ja": { "stringUnit": { "state": "translated", "value": "保存された診断ログを削除しますか？" } },
@@ -322,22 +306,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose a folder"
-          }
-        }
-      }
-    },
-    "refreshFolder": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh"
           }
         }
       }
@@ -598,22 +566,6 @@
         }
       }
     },
-    "searchAll": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダ全体を検索"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search the entire library"
-          }
-        }
-      }
-    },
     "searchPartial": {
       "localizations": {
         "ja": {
@@ -822,22 +774,6 @@
         }
       }
     },
-    "sortDisplay": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "表示と並び順"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Display and sort"
-          }
-        }
-      }
-    },
     "sortName": {
       "localizations": {
         "ja": {
@@ -982,22 +918,6 @@
         }
       }
     },
-    "resetCover": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自動表紙に戻す"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Restore automatic cover"
-          }
-        }
-      }
-    },
     "coverSaved": {
       "localizations": {
         "ja": {
@@ -1010,38 +930,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cover saved."
-          }
-        }
-      }
-    },
-    "coverTime": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "表紙にする再生位置（秒）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cover position in seconds"
-          }
-        }
-      }
-    },
-    "coverTimeError": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "0以上の秒数を入力してください。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter a time in seconds, starting at 0."
           }
         }
       }
@@ -1110,38 +998,6 @@
         }
       }
     },
-    "shufflePlayback": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ランダム再生順"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shuffle playback order"
-          }
-        }
-      }
-    },
-    "loopPlayback": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ループ再生"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loop playback"
-          }
-        }
-      }
-    },
     "recordHistory": {
       "localizations": {
         "ja": {
@@ -1206,22 +1062,6 @@
         }
       }
     },
-    "availableSpace": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "空き容量"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Available"
-          }
-        }
-      }
-    },
     "importFiles": {
       "localizations": {
         "ja": {
@@ -1234,22 +1074,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Import from Files"
-          }
-        }
-      }
-    },
-    "importPhotos": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "写真から取り込む"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import from Photos"
           }
         }
       }
@@ -1346,22 +1170,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not save the ZIP file."
-          }
-        }
-      }
-    },
-    "archiveCancelled": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "処理を中止しました。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Operation cancelled."
           }
         }
       }
@@ -1554,54 +1362,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "The saved contents could not be verified. Check the source before retrying."
-          }
-        }
-      }
-    },
-    "archiveToTrash": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "取込済みアーカイブをごみ箱に移動"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Move imported archives to Trash"
-          }
-        }
-      }
-    },
-    "archiveToTrashExplanation": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "解凍して保存したファイルと取り込み元は保持します。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extracted files and the original import sources will be kept."
-          }
-        }
-      }
-    },
-    "archiveTrashed": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "解凍元のアーカイブをごみ箱に移しました。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The extracted archive sources were moved to Trash."
           }
         }
       }
@@ -2336,54 +2096,6 @@
         }
       }
     },
-    "mediaStorage": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "メディア"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Media"
-          }
-        }
-      }
-    },
-    "trashStorage": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ごみ箱の容量"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trash storage"
-          }
-        }
-      }
-    },
-    "cacheLimit": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "キャッシュ上限"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cache limit"
-          }
-        }
-      }
-    },
     "cacheQuality": {
       "localizations": {
         "ja": {
@@ -2396,38 +2108,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thumbnail quality"
-          }
-        }
-      }
-    },
-    "clearCache": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "キャッシュを削除"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear cache"
-          }
-        }
-      }
-    },
-    "largeFiles": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "容量の大きいファイル"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Large files"
           }
         }
       }

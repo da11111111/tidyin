@@ -24,7 +24,8 @@ test('the lock screen shows the bare folder mark and a field with its button ins
   assert.match(screen, /dark \? require\('\.\.\/assets\/lock-mark-dark\.png'\) : require\('\.\.\/assets\/lock-mark-light\.png'\)/);
   assert.match(screen, /<TextInput[\s\S]*secureTextEntry/);
   assert.match(screen, /onSubmitEditing/);
-  assert.match(screen, /autoFocus=\{!biometric\}/);
+  // The field is only drawn once it can be typed into, so it takes the focus.
+  assert.match(screen, /secureTextEntry autoFocus\n/);
   assert.match(screen, /autoBiometric\(/);
   // Empty field: Face ID. Typed: the arrow that sends it.
   assert.match(screen, /const faceId = biometric && !passcode;/);
@@ -39,4 +40,21 @@ test('the system name is used on the iPhone and a neutral word elsewhere', async
   assert.equal(catalog.ja.biometricOther, '生体認証');
   assert.equal(catalog.ja.allowBiometricOther, '生体認証を許可');
   assert.match(labels, /Platform\.OS === 'ios' \? labels\s*: \{ \.\.\.labels, biometric: labels\.biometricOther, allowBiometric: labels\.allowBiometricOther \}/);
+});
+
+test('the lock is turned on and off with the same switch row as playback', async () => {
+  const [security, playback] = await Promise.all(['../app/security.tsx', '../app/playback.tsx']
+    .map((path) => readFile(new URL(path, import.meta.url), 'utf8')));
+  assert.match(security, /<SwitchRow title=\{text\.enableLock\} value=\{state\.enabled\}/);
+  assert.match(security, /enabled \? enableStep\(ask, titles\) : disableStep\(ask, titles\)/);
+  assert.match(playback, /<SwitchRow /);
+});
+
+test('a switch beside its label is centred in the row', async () => {
+  // React Native gives Switch alignSelf flex-start, which wins over the row's alignItems.
+  for (const path of ['../src/ui.tsx', '../src/LibrarySortPopover.tsx']) {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8');
+    assert.match(source, /<Switch style=\{styles\.switch\}/, path);
+    assert.match(source, /switch: \{ alignSelf: 'center' \}/, path);
+  }
 });

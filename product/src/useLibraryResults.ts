@@ -6,13 +6,17 @@ import { descendantMedia, type VisibleMedia } from './descendantMedia';
 import { filterVisible, listVisible, type ListingOrder } from './libraryOrder';
 import type { DirectoryListing } from './rootFiles';
 import type { FileKind, ScannedEntry } from './scanPlan';
-import { collectLibrary, type LibraryMatch } from './searchLibrary';
+import { isLeaving } from './hideEntries';
+import type { LibraryMatch } from './searchLibrary';
+import { searchIndexedBelow } from './searchFolders';
 
 type ResultsContext = {
   db: SQLiteDatabase;
   path: readonly string[];
   listing: DirectoryListing;
   indexed: boolean;
+  /** Being moved or deleted: not shown while that runs. */
+  leavingPaths: ReadonlySet<string> | null;
 };
 
 type ExpandedListing = {
@@ -24,7 +28,7 @@ type ExpandedListing = {
   complete: boolean;
 };
 
-export function useLibraryResults({ db, path, listing, indexed }: ResultsContext) {
+export function useLibraryResults({ db, path, listing, indexed, leavingPaths }: ResultsContext) {
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [filter, setFilter] = useState<FileKind | 'all'>('all');
@@ -45,12 +49,9 @@ export function useLibraryResults({ db, path, listing, indexed }: ResultsContext
     const controller = new AbortController();
     const { signal } = controller;
     const source = listing;
-    void collectLibrary((inner) => readIndexedDirectory(db, source.rootId, [...path, ...inner]), source.rootId, signal)
-      .then(({ matches, partial }) => {
-        if (signal.aborted) return;
-        setBelow({ source, partial, entries: matches.map((item) => ({ ...item, parentPath: [...path, ...item.parentPath],
-          ...(item.parentDisplayPath ? { parentDisplayPath: [...path, ...item.parentDisplayPath] } : {}) })) });
-      }).catch((error) => { reportException('index', 'searchBelow', error); });
+    void searchIndexedBelow(db, source.rootId, path).then((entries) => {
+      if (!signal.aborted) setBelow({ source, partial: false, entries });
+    }).catch((error) => { reportException('index', 'searchBelow', error); });
     return () => { controller.abort(); };
   }, [db, searching, listing, path]);
 
@@ -90,11 +91,14 @@ export function useLibraryResults({ db, path, listing, indexed }: ResultsContext
     return () => { controller.abort(); };
   }, [db, expand, indexed, listing, order, path]);
 
-  const files = useMemo(() => listing.status === 'complete'
+  const visible = useMemo(() => listing.status === 'complete'
     ? expand ? filterVisible(currentTree?.entries ?? [], query, filter)
       : listVisible<ScannedEntry | LibraryMatch>(found?.entries ?? listing.entries, query, order,
         filter)
     : [], [listing, query, order, filter, expand, currentTree, found]);
+  const files = useMemo(() => !leavingPaths ? visible : visible.filter((item) =>
+    !isLeaving(leavingPaths, [...('parentPath' in item ? item.parentPath : path), item.name])),
+  [visible, leavingPaths, path]);
 
   return { query, setQuery, searchOpen, setSearchOpen, 
     filter, setFilter, order, setOrder, showDescendants, setShowDescendants, setExpanded,

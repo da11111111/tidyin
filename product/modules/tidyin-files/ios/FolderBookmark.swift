@@ -10,6 +10,29 @@ enum FolderError: Error {
     case unavailable
 }
 
+/// Adds up what each per-item step of a listing takes. Release builds only run the step.
+private struct StepTimes {
+#if DEBUG
+    private var spent = [String: TimeInterval]()
+#endif
+
+    func mark() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    mutating func add(_ stage: String, since began: TimeInterval) {
+#if DEBUG
+        spent[stage, default: 0] += ProcessInfo.processInfo.systemUptime - began
+#endif
+    }
+
+    func report(to trace: RootSelectionTrace) {
+#if DEBUG
+        for (stage, total) in spent {
+            trace.record(stage, started: ProcessInfo.processInfo.systemUptime - total)
+        }
+#endif
+    }
+}
+
 final class FolderBookmark {
     private let lock = NSLock()
     private let manager = FileManager.default
@@ -387,15 +410,16 @@ final class FolderBookmark {
         return (type == mode_t(S_IFDIR), type == mode_t(S_IFREG), type == mode_t(S_IFLNK), metadata)
     }
 
-    func read(segments: [String], progress: ((Int, Int) -> Void)? = nil) throws -> [String: Any] {
+    func read(segments: [String], known: Set<Data>? = nil, progress: ((Int, Int) -> Void)? = nil) throws -> [String: Any] {
         let trace = RootSelectionTrace("readDirectory", includeEnvironment: false)
         let start = ProcessInfo.processInfo.systemUptime
-        var result = try trace.measure("readTotal") { try read(segments: segments, progress: progress, trace: trace) }
+        var result = try trace.measure("readTotal") { try read(segments: segments, known: known, progress: progress, trace: trace) }
         result["nativeReadMs"] = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
         return result
     }
 
-    private func read(segments: [String], progress: ((Int, Int) -> Void)?, trace: RootSelectionTrace) throws -> [String: Any] {
+    private func read(segments: [String], known: Set<Data>?, progress: ((Int, Int) -> Void)?,
+                      trace: RootSelectionTrace) throws -> [String: Any] {
         lock.lock()
         defer { lock.unlock() }
         guard let selection = try diagnosticStep("resolve", { try currentSelection() }) else { return ["status": "unselected"] }
@@ -413,7 +437,7 @@ final class FolderBookmark {
 
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey,
                                          .contentTypeKey, .contentModificationDateKey, .fileSizeKey]
-        var listing: Result<(entries: [[String: Any]], skipped: Int), Error>?
+        var listing: Result<(entries: [[String: Any]], skipped: Int, kept: [String]), Error>?
         var directoryLabel: String?
         try trace.measure("coordinate") {
             var error: NSError?
@@ -423,17 +447,65 @@ final class FolderBookmark {
                     // Coordination can change the access context even when the URL text matches.
                     try trace.targetAttributes(directory, requireNonSymlink: !segments.isEmpty)
                     directoryLabel = Self.displayName(directory)
+#if DEBUG
+                    // Only a full read is measured; a read of changes must not pay for this.
+                    if known == nil {
+                    // Times a listing that asks for names alone. It runs first, so the real
+                    // listing below may be quicker than usual while this is here.
+                    let probeStart = ProcessInfo.processInfo.systemUptime
+                    let names = try? RootSelectionTrace.children(at: directory, keys: [])
+                    trace.record("namesOnly", value: names.map { "count\($0.count)" }, started: probeStart)
+                    // Times another way of getting type, size and date: one stat per name.
+                    let statStart = ProcessInfo.processInfo.systemUptime
+                    let probeDirectory = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                    if probeDirectory >= 0 {
+                        var answered = 0
+                        for name in names ?? [] {
+                            var info = stat()
+                            if fstatat(probeDirectory, name.lastPathComponent, &info, AT_SYMLINK_NOFOLLOW) == 0 { answered += 1 }
+                        }
+                        close(probeDirectory)
+                        trace.record("statEach", value: "count\(answered)", started: statStart)
+                    }
+                    // Can folders be told from files without asking about each one?
+                    let marked = names?.filter { $0.hasDirectoryPath }.count ?? 0
+                    trace.record("namesMarkedFolders", value: "count\(marked)")
+                    let typeListStart = ProcessInfo.processInfo.systemUptime
+                    if let stream = opendir(directory.path) {
+                        var folders = 0
+                        var files = 0
+                        var unknown = 0
+                        while let item = readdir(stream) {
+                            // Hidden entries, "." and ".." included, are not listed.
+                            if withUnsafeBytes(of: item.pointee.d_name, { $0.first }) == UInt8(ascii: ".") { continue }
+                            let type = Int32(item.pointee.d_type)
+                            if type == DT_DIR { folders += 1 } else if type == DT_REG { files += 1 } else { unknown += 1 }
+                        }
+                        closedir(stream)
+                        trace.record("typedFolders", value: "count\(folders)", started: typeListStart)
+                        trace.record("typedFiles", value: "count\(files)")
+                        trace.record("typedUnknown", value: "count\(unknown)")
+                    }
+                    }
+#endif
                     let children = try trace.measure("list") {
-                        try RootSelectionTrace.children(at: directory, keys: Array(keys), trace: trace)
+                        // Asking for details with the names is what takes the time, so a read
+                        // of changes asks for names alone and then about the new ones.
+                        try known == nil ? RootSelectionTrace.children(at: directory, keys: Array(keys), trace: trace)
+                            : RootSelectionTrace.children(at: directory, keys: [], trace: trace)
                     }
                     let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                     defer { if descriptor >= 0 { close(descriptor) } }
                     var entries = [[String: Any]]()
                     var skipped = 0
+                    var kept = [String]()
+                    // Looked up once: resolving the folder again for every entry took seconds.
+                    let listedPaths = [directory.path, directory.resolvingSymlinksInPath().path]
                     var failureCounts = RootSelectionTrace.ChildFailureCounts()
                     var fallbackFailures = RootSelectionTrace.ChildFailureCounts()
                     var boundaryRejections = ChildBoundaryRejections()
                     var firstFailure: Error?
+                    var times = StepTimes()
                     let step = max(1, children.count / 100)
                     progress?(0, children.count)
                     try trace.measure("childProcessing") {
@@ -441,7 +513,12 @@ final class FolderBookmark {
                         defer {
                             if (index + 1) % step == 0 || index + 1 == children.count { progress?(index + 1, children.count) }
                         }
+                        if let known, known.contains(Data(child.lastPathComponent.utf8)) {
+                            kept.append(child.lastPathComponent)
+                            continue
+                        }
                         let values: (isDirectory: Bool, isRegular: Bool, isLink: Bool, metadata: URLResourceValues?)
+                        let typeStart = times.mark()
                         do {
                             values = try childType(child, directory: descriptor, keys: keys, failures: &fallbackFailures)
                         } catch {
@@ -450,11 +527,20 @@ final class FolderBookmark {
                             skipped += 1
                             continue
                         }
+                        times.add("childTypeTime", since: typeStart)
                         if values.isLink || (!values.isDirectory && !values.isRegular) { continue }
                         let optionalMetadata = values.metadata
                         // Reject this child without exposing or indexing it. Requested paths
                         // still use the strict checkChildBoundary above.
-                        let boundary = childBoundary(child, in: directory)
+                        let boundaryStart = times.mark()
+                        // Links were left out above, so a name lying directly in this folder cannot
+                        // lead elsewhere. Anything else gets the full check.
+                        let childName = child.lastPathComponent
+                        // Compared byte for byte: two spellings of a name can be two folders.
+                        let isDirect = childName != ".."
+                            && listedPaths.contains { child.path.utf8.elementsEqual("\($0)/\(childName)".utf8) }
+                        let boundary: ChildBoundaryAssessment = isDirect ? .valid : childBoundary(child, in: directory)
+                        times.add("childBoundaryTime", since: boundaryStart)
                         guard boundary == .valid else {
                             boundaryRejections.record(boundary)
                             if firstFailure == nil { firstFailure = DiagnosticFailure(stage: "boundary", cause: FolderError.invalidChild) }
@@ -472,13 +558,17 @@ final class FolderBookmark {
                             kind = "archive"
                         }
                         else { kind = "other" }
+                        let identityStart = times.mark()
                         let identity = ExclusiveMove.indexIdentity(directory: descriptor, name: child.lastPathComponent)
+                        times.add("childIdentityTime", since: identityStart)
+                        let nameStart = times.mark()
                         var entry: [String: Any] = ["name": child.lastPathComponent, "kind": kind,
                                                     "stableIdentity": identity.map { $0 as Any } ?? NSNull()]
                         if kind == "folder" {
                             entry["displayName"] = Self.displayName(child) { stage, error in
                                 fallbackFailures.add(child, stage: stage, error: error)
                             }
+                            times.add("childNameTime", since: nameStart)
                         }
                         if let date = optionalMetadata?.contentModificationDate {
                             entry["modifiedAt"] = (date.timeIntervalSince1970 * 1000).rounded()
@@ -487,16 +577,20 @@ final class FolderBookmark {
                         entries.append(entry)
                     }
                     }
+                    times.report(to: trace)
+#if DEBUG
+                    trace.record("listedFolders", value: "count\(entries.filter { $0["kind"] as? String == "folder" }.count)")
+#endif
                     trace.record("listedItems", value: "count\(children.count)")
                     trace.recordChildFailures(failureCounts, total: failureCounts.total)
                     trace.recordBoundaryRejections(boundaryRejections)
                     if fallbackFailures.total > 0 {
                         trace.recordChildFailures(fallbackFailures, total: fallbackFailures.total, label: "childFallbackFailures")
                     }
-                    if ChildListingDisposition.assess(validCount: entries.count, failureCount: skipped) == .failed {
+                    if ChildListingDisposition.assess(validCount: entries.count + kept.count, failureCount: skipped) == .failed {
                         throw firstFailure ?? DiagnosticFailure(stage: "childProcessing", cause: FolderError.unavailable)
                     }
-                    return (entries, skipped)
+                    return (entries, skipped, kept)
                 }
             }
             if let error { throw DiagnosticFailure(stage: "coordinate", cause: error) }
@@ -511,6 +605,7 @@ final class FolderBookmark {
             result["skippedCount"] = collected.skipped
         }
         if let directoryLabel { result["directoryLabel"] = directoryLabel }
+        if known != nil { result["kept"] = collected.kept }
         return result
     }
 

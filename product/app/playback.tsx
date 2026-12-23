@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { ScreenBackButton } from '../src/ScreenBackButton';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ScrollView, Switch, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import { saveSetting } from '../src/database';
 import { reportException } from '../src/diagnostics.ts';
 import { useLabels } from '../src/labels';
 import { playbackSwitches, readPlaybackSettings } from '../src/playbackSettings';
-import { SettingsGroup, ui } from '../src/ui';
+import { SettingsGroup, SwitchRow, ui } from '../src/ui';
 
 export default function PlaybackSettings() {
   const { colors } = useTheme();
@@ -30,16 +30,12 @@ export default function PlaybackSettings() {
       <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.playbackSettings}</Text>
     </View>
     {settings && <SettingsGroup>
-      {playbackSwitches.map((key) => <View key={key} style={{ minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={{ color: colors.text, flexShrink: 1 }}>{text[key]}</Text>
-        <Switch accessibilityLabel={text[key]} value={settings[key]} onValueChange={(value) => {
-          void saveSetting(db, key, value).then(() => {
-            setFailed(false);
-            setSettings((previous) => previous && { ...previous, [key]: value });
-          }).catch((error) => { reportException('playbackSettings', 'save', error); setFailed(true); });
-        }} />
-      </View>)}
-
+      {playbackSwitches.map((key) => <SwitchRow key={key} title={text[key]} value={settings[key]} onChange={(value) => {
+        void saveSetting(db, key, value).then(() => {
+          setFailed(false);
+          setSettings((previous) => previous && { ...previous, [key]: value });
+        }).catch((error) => { reportException('playbackSettings', 'save', error); setFailed(true); });
+      }} />)}
     </SettingsGroup>}
     {failed && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.saveError}</Text>}
   </ScrollView>;

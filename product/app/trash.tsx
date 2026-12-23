@@ -73,6 +73,7 @@ export default function Trash() {
       }
       setRows(await listTrash(db, root));
       if (failures) setNotice(text.restoreFailed);
+      else if (!choose.length) notices.succeed();
       if (choose.length) Alert.alert(text.restoreWhere, undefined, [
         { text: text.cancel, style: 'cancel' },
         { text: text.chooseRestoreFolder, onPress: () => router.navigate({
@@ -96,8 +97,10 @@ export default function Trash() {
         acting.current = true;
         void (async () => {
           setNotice('');
-          if (!await purgeTrashEntry(db, root, item.id, true)) setNotice(text.purgeFailed);
+          const purged = await purgeTrashEntry(db, root, item.id, true);
           setRows(await listTrash(db, root));
+          if (purged) notices.succeed();
+          else setNotice(text.purgeFailed);
         })().catch((error) => { reportException('trash', 'purge', error); setNotice(text.purgeFailed); })
           .finally(() => { acting.current = false; });
       } },

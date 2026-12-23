@@ -1,43 +1,21 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { importedArchiveCopies, type ArchiveSource } from './archiveRetention';
 import { readSetting, saveSetting } from './database';
 import { reportDiagnostic, reportException } from './diagnostics';
 import { adoptRenumberedIdentity, currentIdentity, sameEntryIdentity } from './fileIdentity.ts';
 import type { MoveSelection } from './moveSelection';
 import { cancelJournalMove, recordMovePlan } from './operationJournal';
-import { createFolder, moveExclusive, observeFile, readDirectory, trashUptimeMs } from './rootFiles';
+import { createFolder, moveExclusive, observeFile, readDirectory, trashUptimeMs, type DirectoryListing } from './rootFiles';
 import { runFileMove } from './runFileMove';
 import { isReservedTrashPath } from './trashPaths';
 
+export type ArchiveSource = { path: string; fingerprint: string };
 type IndexedArchive = { id: string; source: ArchiveSource; selection: MoveSelection };
 
 export async function newTrashOperationID(db: SQLiteDatabase) {
   const row = await db.getFirstAsync<{ id: string }>('SELECT lower(hex(randomblob(16))) AS id;');
   if (!row) throw new Error('Archive operation identifier unavailable');
   return row.id;
-}
-
-export async function activeImportedArchives(db: SQLiteDatabase, rootId: string, sources: readonly ArchiveSource[]) {
-  const results: IndexedArchive[] = [];
-  for (const source of sources) {
-    const matches = await db.getAllAsync<{ destination: string; fingerprint: string; id: string }>(
-      `SELECT item.relative_path AS destination, op.expected_fingerprint AS fingerprint, item.id
-       FROM operation_items AS op JOIN operations AS job ON job.id = op.operation_id
-       JOIN items AS item ON item.root_id = job.root_id AND item.provider_id = op.expected_fingerprint
-       WHERE job.root_id = ? AND job.kind = 'import' AND op.state = 'committed'
-         AND op.verified = 1 AND item.relative_path = ? AND op.expected_fingerprint = ?
-         AND item.state = 'active' AND item.kind = 'archive' AND item.provider_id = op.expected_fingerprint;`,
-      rootId, source.path, source.fingerprint,
-    );
-    if (!matches.length || !importedArchiveCopies([source], matches).length) continue;
-    const evidence = await observeFile(rootId, source.path);
-    if (evidence.state !== 'present' || evidence.fingerprint !== source.fingerprint) continue;
-    const path = source.path.split('/');
-    const name = path.pop();
-    if (name) results.push({ id: matches[0].id, source, selection: { rootId, path, name, expectedIdentity: source.fingerprint } });
-  }
-  return results;
 }
 
 function trashKey(rootId: string) { return 'archiveTrash:' + rootId; }
@@ -63,16 +41,17 @@ export async function verifiedTrashOwner(db: SQLiteDatabase, rootId: string, loc
 export async function readPublicDirectory(db: SQLiteDatabase, path: readonly string[], request?: string) {
   if (isReservedTrashPath(path)) return { status: 'unavailable' as const };
   const listing = await readDirectory(path, request);
-  if (listing.status !== 'complete' || path.length) return listing;
+  return listing.status === 'complete' ? publicListing(db, listing, path) : listing;
+}
+
+/** Without the app's own trash folders, which only the top level holds. */
+export async function publicListing<T extends Extract<DirectoryListing, { status: 'complete' }>>(
+  db: SQLiteDatabase, listing: T, path: readonly string[],
+): Promise<T> {
+  if (path.length) return listing;
   const folder = await ownedFolder(db, listing.rootId);
   return { ...listing, entries: listing.entries.filter((entry) =>
     !isReservedTrashPath([entry.name]) && (!folder || entry.name !== folder.name)) };
-}
-
-export async function retireArchives(db: SQLiteDatabase, rootId: string, sources: readonly ArchiveSource[]) {
-  const copies = await activeImportedArchives(db, rootId, sources);
-  if (!copies.length || copies.length !== sources.length) return 'blocked' as const;
-  return moveToOwnedTrash(db, rootId, copies, 'archive_retire');
 }
 
 export async function moveToOwnedTrash(

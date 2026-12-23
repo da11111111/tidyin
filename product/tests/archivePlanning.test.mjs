@@ -3,7 +3,6 @@ import test from 'node:test';
 
 import { planExtraction } from '../src/archiveEntries.ts';
 import { extractionFolderName } from '../src/archiveDestination.ts';
-import { importedArchiveCopies } from '../src/archiveRetention.ts';
 import { publishImport } from '../src/importRecovery.ts';
 import { planRarGroup } from '../src/rarVolumes.ts';
 import { planZipSelection } from '../src/zipSelection.ts';
@@ -12,21 +11,6 @@ const file = (name, bytes = 12) => ({ name, kind: 'file', bytes });
 const directory = (name) => ({ name, kind: 'directory', bytes: 0 });
 const first = (name) => ({ name, header: 'first' });
 const next = (name) => ({ name, header: 'continuation' });
-
-test('treats only the same verified imported identity as a managed archive copy', () => {
-  const candidates = [
-    { path: 'folder/a.rar', fingerprint: 'same' },
-    { path: 'folder/b.rar', fingerprint: 'replaced' },
-    { path: 'folder/c.rar', fingerprint: 'original' },
-    { path: '../a.rar', fingerprint: 'invalid' },
-  ];
-  const imports = [
-    { destination: 'folder/a.rar', fingerprint: 'same' },
-    { destination: 'folder/b.rar', fingerprint: 'previous' },
-    { destination: '../a.rar', fingerprint: 'invalid' },
-  ];
-  assert.deepEqual(importedArchiveCopies([...candidates, candidates[0]], imports), [candidates[0]]);
-});
 
 test('derives extraction folders from the first volume and advances past existing names', () => {
   assert.equal(extractionFolderName('Trip.part001.rar', 'rar', 'numbered', ['trip', 'Trip (1)']), 'Trip (2)');

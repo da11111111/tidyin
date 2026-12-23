@@ -7,12 +7,12 @@ import type { useLabels } from './labels';
 export const gridColumns = [2, 3, 4] as const;
 export type GridColumns = typeof gridColumns[number];
 
-export function LibraryGridPopover({ anchor, text, columns, onSelect, onClose }: {
-  anchor: PopoverAnchor; text: ReturnType<typeof useLabels>; columns: GridColumns;
+export function LibraryGridPopover({ anchor, reduceMotion, text, columns, onSelect, onClose }: {
+  anchor: PopoverAnchor | null; reduceMotion: boolean; text: ReturnType<typeof useLabels>; columns: GridColumns;
   onSelect: (columns: GridColumns) => void; onClose: () => void;
 }) {
   const { colors, dark } = useTheme();
-  return <AnchoredPopover anchor={anchor} dismissLabel={text.cancel}
+  return <AnchoredPopover anchor={anchor} reduceMotion={reduceMotion} dismissLabel={text.cancel}
     closeTestID="library.grid.close" onClose={onClose} maxWidth={200} estimatedHeight={80}>
     <View style={styles.row}>{gridColumns.map((count) => {
       const active = columns === count;

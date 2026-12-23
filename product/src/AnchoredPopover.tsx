@@ -1,16 +1,18 @@
 import { useState, type PropsWithChildren } from 'react';
 import { useTheme } from 'expo-router/react-navigation';
 import { SymbolView } from 'expo-symbols';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ui } from './ui';
+import { useAppear } from './useAppear';
 
 export type PopoverAnchor = { x: number; y: number; width: number; height: number };
 
 export function AnchoredPopover({ anchor, title, dismissLabel, closeTestID, onClose, maxWidth = 340,
-  estimatedHeight, children }: PropsWithChildren<{
-    anchor: PopoverAnchor; title?: string; dismissLabel: string; closeTestID: string; onClose: () => void;
+  estimatedHeight, reduceMotion, children }: PropsWithChildren<{
+    /** null closes it; it shrinks back to the button before it goes. */
+    anchor: PopoverAnchor | null; reduceMotion: boolean; title?: string; dismissLabel: string; closeTestID: string; onClose: () => void;
     maxWidth?: number; estimatedHeight: number;
   }>) {
   const { colors } = useTheme();
@@ -19,13 +21,19 @@ export function AnchoredPopover({ anchor, title, dismissLabel, closeTestID, onCl
   const [height, setHeight] = useState(estimatedHeight);
   const width = Math.min(maxWidth, screenWidth - 24);
   const left = Math.max(12, screenWidth - width - 12);
-  const top = Math.max(insets.top + 8, Math.min(anchor.y + anchor.height + 8, screenHeight - insets.bottom - height - 8));
+  const { mounted, progress } = useAppear(!!anchor, reduceMotion, 280, 140, { bounce: true });
+  const [last, setLast] = useState(anchor);
+  if (anchor && anchor !== last) setLast(anchor);
+  const at = anchor ?? last;
+  if (!mounted || !at) return null;
+  const top = Math.max(insets.top + 8, Math.min(at.y + at.height + 8, screenHeight - insets.bottom - height - 8));
   return <Modal transparent visible animationType="none" onRequestClose={onClose}>
     <View style={StyleSheet.absoluteFill}>
       <Pressable accessibilityLabel={dismissLabel} onPress={onClose} style={StyleSheet.absoluteFill} />
-      <View accessibilityViewIsModal onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
+      <Animated.View accessibilityViewIsModal onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
         style={[styles.card, { width, left, top, maxHeight: screenHeight - insets.top - insets.bottom - 16,
-          backgroundColor: colors.card, borderColor: colors.border }]}>
+          backgroundColor: colors.card, borderColor: colors.border, opacity: progress, transformOrigin: 'right top',
+          transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.15, 1] }) }] }]}>
         <ScrollView bounces={false}>
           {title && <View style={styles.header}>
             <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{title}</Text>
@@ -35,7 +43,7 @@ export function AnchoredPopover({ anchor, title, dismissLabel, closeTestID, onCl
           </View>}
           {children}
         </ScrollView>
-      </View>
+      </Animated.View>
     </View>
   </Modal>;
 }

@@ -9,7 +9,8 @@ import type { ListingOrder, SortField } from './libraryOrder';
 import type { FileKind } from './scanPlan';
 
 type Props = {
-  anchor: PopoverAnchor;
+  anchor: PopoverAnchor | null;
+  reduceMotion: boolean;
   text: ReturnType<typeof useLabels>;
   order: ListingOrder;
   setOrder: Dispatch<SetStateAction<ListingOrder>>;
@@ -21,7 +22,7 @@ type Props = {
 // ALL and etc stay as words: no symbol says either one.
 const kindSymbols = { all: null, folder: 'folder', video: 'video', photo: 'photo', archive: 'archivebox', other: null } as const;
 
-export function LibrarySortPopover({ anchor, text, order, setOrder, filter, setFilter, onClose }: Props) {
+export function LibrarySortPopover({ anchor, reduceMotion, text, order, setOrder, filter, setFilter, onClose }: Props) {
   const { colors, dark } = useTheme();
   const fields: { field: SortField; title: string }[] = [
     { field: 'addedAt', title: text.sortAdded }, { field: 'modifiedAt', title: text.sortModified },
@@ -30,7 +31,7 @@ export function LibrarySortPopover({ anchor, text, order, setOrder, filter, setF
   const filters: (FileKind | 'all')[] = ['all', 'folder', 'video', 'photo', 'archive', 'other'];
   const selectedBackground = dark ? '#264666' : '#D3E6FC';
   const divider = <View style={[styles.divider, { backgroundColor: colors.border }]} />;
-  return <AnchoredPopover anchor={anchor} dismissLabel={text.cancel} closeTestID="library.sort.close"
+  return <AnchoredPopover anchor={anchor} reduceMotion={reduceMotion} dismissLabel={text.cancel} closeTestID="library.sort.close"
     onClose={onClose} maxWidth={280} estimatedHeight={310}>
     <View style={styles.kinds}>{filters.map((kind) => {
       const active = filter === kind;
@@ -60,7 +61,7 @@ export function LibrarySortPopover({ anchor, text, order, setOrder, filter, setF
     {divider}
     <View style={styles.line}>
       <Text style={[styles.lineText, { color: colors.text }]}>{text.foldersFirst}</Text>
-      <Switch testID="library.sort.folders-first" accessibilityLabel={text.foldersFirst} value={order.foldersFirst}
+      <Switch style={styles.switch} testID="library.sort.folders-first" accessibilityLabel={text.foldersFirst} value={order.foldersFirst}
         onValueChange={(foldersFirst) => setOrder((current) => ({ ...current, foldersFirst }))} />
     </View>
   </AnchoredPopover>;
@@ -72,5 +73,6 @@ const styles = StyleSheet.create({
   kindText: { fontSize: 14, fontWeight: '700' },
   line: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderRadius: 10, paddingHorizontal: 10 },
   lineText: { flex: 1, fontSize: 15, fontWeight: '500' },
+  switch: { alignSelf: 'center' },
   divider: { height: StyleSheet.hairlineWidth, marginVertical: 6 },
 });

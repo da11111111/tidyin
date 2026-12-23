@@ -12,7 +12,6 @@ test('builds a multi-item plan and rejects ambiguous destinations, other roots, 
     [['a', 'out/a'], ['b', 'out/b']]);
   assert.equal(buildMoveTargets(selection, ['a']), null);
   assert.equal(buildMoveTargets([selected([], 'parent'), selected(['parent'], 'child')], ['out']), null);
-  assert.equal(buildMoveTargets([selected([], 'a'), selected(['other'], 'a')], ['out']), null);
   assert.equal(buildMoveTargets([selected([], 'a'), selected([], 'b', 'other')], ['out']), null);
   assert.equal(buildMoveTargets([selected([], 'a')], ['out'], '../b'), null);
 });

@@ -15,7 +15,7 @@ import { formatBytes } from '../src/storageFormat';
 import { useAppearance } from '../src/appearance';
 import { themePreferences } from '../src/database';
 import { useLanguage } from '../src/language';
-import { useMonetization } from '../src/monetization';
+import { adTrigger, useMonetization } from '../src/monetization';
 import { useLabels } from '../src/labels';
 import { languages } from '../src/localization';
 import { activeRootId, clearDiagnostics, exportDiagnostics, selectRoot, storageStats, watchDirectoryProgress } from '../src/rootFiles';
@@ -24,6 +24,7 @@ import { FolderOptimizationModal, type OptimizationProgress } from '../src/Folde
 import { ActionButton as Button, SettingsGroup, SettingsRow, ui } from '../src/ui';
 import { checkBackup, type BackupCheck } from '../src/backupCheck';
 import { sendDevelopmentDiagnostics } from '../src/sendDevelopmentDiagnostics';
+import { statusDemo } from '../src/statusDemo';
 import { useSQLiteContext } from 'expo-sqlite';
 
 export default function Screen() {
@@ -131,6 +132,7 @@ export default function Screen() {
       const { root: result, complete, returned } = await openFolder(previous, root, {
         reuse: (next) => reuseSelectedDirectory(db, next, request.signal),
         organize: (next) => optimizeSelectedDirectory(db, next, { progressId: 'settings', signal: request.signal }),
+        advertise: () => adTrigger('organize'),
       });
       if (request.signal.aborted) return;
       if (result.listing.status !== 'complete' || (!result.indexed && !result.listing.partial)) {
@@ -216,6 +218,10 @@ export default function Screen() {
           onPress={() => { if (!monetization.busy) void purchase(true); }} />
         {monetization.state.privacyRequired && <SettingsRow symbol="hand.raised" title={text.adPrivacy}
           onPress={() => { void monetization.privacy().then((ok) => { if (!ok) setPurchaseNotice(text.adReportUnavailable); }); }} />}
+        {monetization.state.adsTest && <SettingsRow symbol="arrow.counterclockwise" title={text.resetTestAd}
+          testID="settings.reset-test-ad" onPress={() => {
+            void monetization.resetAdDay().then((done) => { if (done) Alert.alert(text.resetTestAdDone); });
+          }} />}
         {monetization.state.canReport && <SettingsRow symbol="exclamationmark.bubble" title={text.reportAd} onPress={reportAd} />}
       </SettingsGroup>
       {!!purchaseNotice && <Text accessibilityRole="alert" style={{ color: colors.text }}>{purchaseNotice}</Text>}
@@ -234,6 +240,17 @@ export default function Screen() {
           onPress={() => router.push('/contact')} />
       </SettingsGroup>
       {__DEV__ && <>
+        <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>
+          {language === 'ja' ? 'ステータスカードの確認' : 'Status card trial'}
+        </Text>
+        {(['done', 'failed'] as const).map((outcome) => <Button key={outcome}
+          title={outcome === 'done' ? (language === 'ja' ? '成功を表示' : 'Show success') : (language === 'ja' ? '失敗を表示' : 'Show failure')}
+          onPress={() => {
+            statusDemo.start(outcome, language === 'ja'
+              ? { running: '取り込み中', done: '完了しました', failed: '失敗（確認用）', detail: '表示の確認用です。ファイルは変わりません。' }
+              : { running: 'Importing', done: 'Done', failed: 'Failed (trial)', detail: 'For display only. No files change.' });
+            router.navigate('/');
+          }} />)}
         <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.log}</Text>
           <Button title={text.exportLog} disabled={logBusy} onPress={() => {
             setLogError(false); setLogEmpty(false); setLogSent(null); setLogBusy(true);

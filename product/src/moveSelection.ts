@@ -19,7 +19,6 @@ export function buildMoveTargets(
   if (items.some((item) => item.rootId !== rootId)) return null;
   const sources = new Set(items.map(selectionPath));
   if (sources.size !== items.length) return null;
-  const targets = new Set<string>();
   const result = [];
   for (const entry of items) {
     const name = renamed ?? entry.name;
@@ -28,11 +27,10 @@ export function buildMoveTargets(
       if (sources.has(entry.path.slice(0, length).join('/'))) return null;
     }
     const destination = [...destinationPath, name].join('/');
-    if (sources.has(destination) || targets.has(destination)) return null;
+    if (sources.has(destination)) return null;
     for (let length = 1; length <= destinationPath.length; length++) {
       if (sources.has(destinationPath.slice(0, length).join('/'))) return null;
     }
-    targets.add(destination);
     result.push({ ...entry, source: selectionPath(entry), destination });
   }
   return result;

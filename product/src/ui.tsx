@@ -1,7 +1,7 @@
 import { useTheme } from 'expo-router/react-navigation';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import type { PropsWithChildren } from 'react';
-import { Pressable, StyleSheet, Text, View, type AccessibilityRole, type ColorValue, type ViewStyle, Image, type ImageSourcePropType } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type AccessibilityRole, type ColorValue, type ViewStyle, Image, type ImageSourcePropType, Switch } from 'react-native';
 
 type ActionProps = {
   title: string;
@@ -32,8 +32,7 @@ export function IconButton({ symbol, label, onPress, testID, selected, disabled,
   return <Pressable accessibilityRole={role} accessibilityLabel={label}
     accessibilityState={{ selected: !!selected, disabled: !!disabled }} disabled={disabled}
     testID={testID} onPress={onPress}
-    style={({ pressed }) => [styles.icon, { backgroundColor: colors.card, borderColor: selected ? colors.primary : colors.border,
-      opacity: disabled ? 0.45 : pressed ? 0.65 : 1 }, style]}>
+    style={({ pressed }) => [styles.icon, { opacity: disabled ? 0.45 : pressed ? 0.65 : 1 }, style]}>
     <SymbolView name={symbol} size={21} tintColor={tint ?? (selected ? colors.primary : colors.text)} />
   </Pressable>;
 }
@@ -59,6 +58,18 @@ export function SettingsRow({ symbol, image, title, detail, onPress, testID }: {
   </Pressable>;
 }
 
+/** A setting that is on or off, shown inside a SettingsGroup. */
+export function SwitchRow({ title, value, disabled, onChange }: {
+  title: string; value: boolean; disabled?: boolean; onChange: (value: boolean) => void;
+}) {
+  const { colors } = useTheme();
+  return <View style={styles.switchRow}>
+    <Text style={{ color: colors.text, flexShrink: 1 }}>{title}</Text>
+    {/* React Native pins a switch to the top of a row unless told otherwise. */}
+    <Switch style={styles.switch} accessibilityLabel={title} value={value} disabled={disabled} onValueChange={onChange} />
+  </View>;
+}
+
 export const ui = StyleSheet.create({
   page: { flex: 1, padding: 16, gap: 12 },
   heading: { fontSize: 18, fontWeight: '600' },
@@ -73,9 +84,11 @@ const styles = StyleSheet.create({
   action: { minHeight: 44, justifyContent: 'center', alignItems: 'center', borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   actionText: { fontSize: 15, fontWeight: '600', textAlign: 'center' },
-  icon: { minWidth: 44, minHeight: 44, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth,
+  icon: { minWidth: 44, minHeight: 44,
     alignItems: 'center', justifyContent: 'center' },
   group: { borderRadius: 14, overflow: 'hidden' },
+  switchRow: { minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  switch: { alignSelf: 'center' },
   setting: { minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10,
     borderBottomWidth: StyleSheet.hairlineWidth },
   settingTitle: { flex: 1, fontSize: 16 },

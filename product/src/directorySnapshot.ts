@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { DirectoryListing } from './rootFiles';
 import type { ScannedEntry } from './scanPlan';
 import { clearPartialDirectories } from './partialDirectoryCache.ts';
-import { clearPreviewCache, invalidateDirectoryPreviews } from './previewCache.ts';
+import { refreshPreviewCache, invalidateDirectoryPreviews } from './previewCache.ts';
 import { isReservedTrashPath } from './trashPaths.ts';
 
 type Snapshot = { parent_id: string | null; label: string; directory_label: string | null; identity: string | null };
@@ -93,26 +93,9 @@ export async function readDirectorySnapshotIdentity(
 
 /** Invalidate a changed directory without discarding unrelated subtrees. */
 export async function invalidateDirectoryListing(db: Pick<SQLiteDatabase, 'runAsync'>, rootId: string, path: readonly string[]) {
-  clearPreviewCache();
+  refreshPreviewCache();
   clearPartialDirectories(rootId);
   await db.runAsync('DELETE FROM directory_snapshots WHERE root_id = ? AND path = ?;', rootId, path.join('/'));
-}
-
-export async function invalidateDirectorySnapshots(
-  db: Pick<SQLiteDatabase, 'runAsync'>, rootId: string, path?: readonly string[],
-) {
-  clearPartialDirectories(rootId);
-  clearPreviewCache();
-  if (!path?.length) {
-    await db.runAsync('DELETE FROM directory_snapshots WHERE root_id = ?;', rootId);
-    return;
-  }
-  const directory = path.join('/');
-  await db.runAsync(
-    `DELETE FROM directory_snapshots WHERE root_id = ? AND
-       (path = ? OR path = ? OR substr(path, 1, length(?) + 1) = ? || '/');`,
-    rootId, directory, path.slice(0, -1).join('/'), directory, directory,
-  );
 }
 
 /** A failed refresh must not leave a complete marker for the next visit.

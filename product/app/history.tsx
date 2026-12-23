@@ -92,6 +92,7 @@ export default function History() {
     perform(async (scope) => {
       await clearPlayback(db, scope, item.id);
       await reload(scope);
+      notices.succeed();
     });
   }
 
@@ -101,6 +102,7 @@ export default function History() {
       { text: text.clearHistory, style: 'destructive', onPress: () => perform(async (scope) => {
         await clearPlayback(db, scope);
         await reload(scope);
+        notices.succeed();
       }) },
     ]);
   }

@@ -21,6 +21,7 @@ import { directoryVisitEpoch } from './directoryVisitEpoch';
 import { directoryBackgroundRefresh, shouldRefreshSelectedRoot } from './directoryBackgroundRefresh';
 import { reconcileCoverVisit, subscribeCoverReplacements } from './coverNavigation';
 import { openFolder, pickFolder } from './selectFolder';
+import { adTrigger } from './monetization';
 import { optimizeSelectedDirectory, resumeFolderScan, reuseSelectedDirectory } from './optimizeSelectedDirectory';
 import type { GridColumns } from './LibraryGridPopover';
 import type { useLabels } from './labels';
@@ -286,13 +287,16 @@ export function useLibraryNavigation({
       const selection = selecting && selectedRoot ? await openFolder(previousRoot, selectedRoot, {
         reuse: (next) => reuseSelectedDirectory(db, next, request.signal),
         organize: (next) => optimizeSelectedDirectory(db, next, { signal: request.signal, progressId: request.id }),
+        advertise: () => adTrigger('organize'),
       }) : undefined;
       if (selection && !selection.complete && isCurrent()
           && !(selection.root.listing.status === 'complete' && selection.root.listing.partial)) setNotice(text.folderPartial);
       const next = selection?.root ?? cachedVisit ?? await readAndIndex(db, segments, undefined, {
-        useCache: !force, progressId: selecting ? request.id : undefined, signal: request.signal, initialListing,
+        useCache: !force, changesOnly: force && !selecting && !initialListing,
+        progressId: selecting ? request.id : undefined, signal: request.signal, initialListing,
         onListing: (initial) => {
-          if (!isCurrent()) return;
+          // A refresh keeps the list that is there until the whole answer has arrived.
+          if (!isCurrent() || (force && sameDirectory(segments, previousPath))) return;
           if (!selecting) restoration.queueOnce();
           focusPath.current = segments;
           setPath(segments);

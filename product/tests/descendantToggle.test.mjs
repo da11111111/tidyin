@@ -26,5 +26,6 @@ test('it stays while it is on so that it can be turned off', () => {
 
 test('the screen uses this condition', async () => {
   const screen = await readFile(new URL('../app/index.tsx', import.meta.url), 'utf8');
-  assert.match(screen, /\{showsDescendantToggle\(listing, path\.length, returning, showDescendants\) && \(/);
+  assert.match(screen, /descendantsOffered=\{showsDescendantToggle\(listing, path\.length, returning, showDescendants\)\}/);
+  assert.match(await readFile(new URL('../src/LibraryToolbar.tsx', import.meta.url), 'utf8'), /\{descendantsOffered && \(/);
 });

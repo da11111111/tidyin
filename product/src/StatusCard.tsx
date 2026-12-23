@@ -1,13 +1,23 @@
 import { useTheme } from 'expo-router/react-navigation';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { Animated, Easing, PlatformColor, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 
 import type { useLabels } from './labels';
 import { folderScan } from './optimizeSelectedDirectory';
 import type { CardStatus, Failure, TaskAction } from './statusSummary';
 
-const CARD_WIDTH = 100;
+const CARD_WIDTH = 90;
 const CARD_HEIGHT = 36;
+const RING = 24;
+const DOT = 12;
+const GAP = 6;
+const LABEL_WIDTH = 50;
+const PAD = (CARD_WIDTH - RING - GAP - LABEL_WIDTH) / 2;
+// Where the spinner or dot stays, from the left edge of the card.
+const MARK_CENTER = PAD + RING / 2;
+// How long the lone mark rests before the card opens, and after it closes.
+const HOLD = 250;
+const CLOSE_HOLD = 180;
 
 function ProgressRing({ percent }: { percent: number }) {
   const { colors } = useTheme();
@@ -94,19 +104,57 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
   const small = status ?? (!showScan ? undefined
     : scan === 'running' ? { kind: 'running' as const, label: text.backgroundOrganizing, percent: scanPercent }
     : scan === 'done' ? { kind: 'done' as const } : undefined);
-  const label = !small ? '' : small.kind === 'running' ? small.label
-    : small.kind === 'done' ? text.backgroundOrganized : text.taskFailed;
+  // What the small card shows. It is kept while the card closes, after the status is gone.
+  const [kept, setKept] = useState<{ kind: CardStatus['kind']; label: string; percent: number }>();
+  const drawn = small ? { kind: small.kind, percent: small.kind === 'running' ? small.percent : 0,
+    label: small.kind === 'running' ? small.label : small.kind === 'done' ? text.backgroundOrganized : text.taskFailed } : kept;
+  if (small && drawn && (kept?.kind !== drawn.kind || kept.label !== drawn.label || kept.percent !== drawn.percent)) setKept(drawn);
 
-  const card = small ? <View style={[styles.slot, open && styles.hidden]} onLayout={({ nativeEvent: { layout } }) => {
+  const present = !!small;
+  // 0: nothing, 1: the mark alone, 2: the whole card.
+  const [stage] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    // A width cannot run on the native driver.
+    const to = (toValue: number, duration: number) =>
+      Animated.timing(stage, { toValue, duration, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    const animation = Animated.sequence(present
+      ? [to(1, 200), Animated.delay(HOLD), to(2, 280)]
+      : [to(1, 200), Animated.delay(CLOSE_HOLD), to(0, 150)]);
+    animation.start(({ finished }) => { if (finished && !present) setKept(undefined); });
+    return () => animation.stop();
+  }, [present, stage]);
+  const markSize = drawn?.kind === 'running' ? RING : DOT;
+  const grow = (from: number, to: number) => stage.interpolate({ inputRange: [0, 1, 2], outputRange: [from, from, to] });
+  // The spinner gives way to the result without a jump.
+  const [swap] = useState(() => new Animated.Value(1));
+  useLayoutEffect(() => {
+    swap.setValue(0);
+    const animation = Animated.timing(swap, { toValue: 1, duration: 220, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [drawn?.kind, swap]);
+
+  const card = drawn ? <View style={[styles.slot, open && styles.hidden]} onLayout={({ nativeEvent: { layout } }) => {
     if (layout.x !== cardPlace.x || layout.y !== cardPlace.y) setCardPlace({ x: layout.x, y: layout.y });
   }}>
-    <Pressable testID={small.kind === 'failed' ? 'library.notice' : undefined} accessibilityRole={opens ? 'button' : 'text'} disabled={!opens} onPress={() => setOpen(true)}
-      accessibilityLabel={small.kind === 'running' ? `${label} ${small.percent}%` : label}
-      style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      {small.kind === 'running' ? <ProgressRing percent={small.percent} /> : <View style={styles.ring}>
-        <View style={[styles.dot, small.kind === 'failed' && styles.failedDot]} />
-      </View>}
-      <Text numberOfLines={1} style={[styles.label, small.kind !== 'running' && styles.besideDot, { color: colors.text }]}>{label}</Text>
+    <Pressable testID={drawn.kind === 'failed' ? 'library.notice' : undefined} accessibilityRole={opens ? 'button' : 'text'} disabled={!opens} onPress={() => setOpen(true)}
+      accessibilityLabel={drawn.kind === 'running' ? `${drawn.label} ${drawn.percent}%` : drawn.label} style={styles.card}>
+      {/* Grows out from behind the mark, so it is never seen around the mark alone. */}
+      <Animated.View style={[styles.frame, { backgroundColor: colors.card, borderColor: colors.border,
+        left: grow(MARK_CENTER - markSize / 2, 0), top: grow((CARD_HEIGHT - markSize) / 2, 0),
+        width: grow(markSize, CARD_WIDTH), height: grow(markSize, CARD_HEIGHT), borderRadius: grow(markSize / 2, 10),
+        opacity: stage.interpolate({ inputRange: [0, 1, 1.01, 2], outputRange: [0, 0, 1, 1] }) }]} />
+      <Animated.View style={[styles.content, { opacity: swap }]}>
+        <Animated.View style={[styles.markSlot, { transform: [
+          { scale: stage.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 1, 1] }) },
+        ] }]}>
+          {drawn.kind === 'running' ? <ProgressRing percent={drawn.percent} />
+            : <View style={[styles.dot, drawn.kind === 'failed' && styles.failedDot]} />}
+        </Animated.View>
+        <Animated.Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}
+          style={[styles.label, { color: colors.text,
+            opacity: stage.interpolate({ inputRange: [0, 1.4, 2], outputRange: [0, 0, 1] }) }]}>{drawn.label}</Animated.Text>
+      </Animated.View>
     </Pressable>
   </View> : null;
 
@@ -144,18 +192,19 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
 }
 
 const styles = StyleSheet.create({
-  slot: { width: CARD_WIDTH, height: CARD_HEIGHT },
+  slot: { width: CARD_WIDTH, height: CARD_HEIGHT, alignItems: 'center', justifyContent: 'center' },
   hidden: { opacity: 0 },
-  card: { width: CARD_WIDTH, height: CARD_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: 8, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
-  ring: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
-  arc: { borderRadius: 14, borderWidth: 2 },
-  // The 12pt dot leaves 8pt of the 28pt ring box empty on each side.
-  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: PlatformColor('systemGreen') },
-  besideDot: { marginLeft: -5 },
+  card: { width: CARD_WIDTH, height: CARD_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: PAD },
+  frame: { position: 'absolute', borderWidth: StyleSheet.hairlineWidth },
+  content: { flexDirection: 'row', alignItems: 'center', gap: GAP },
+  markSlot: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
+  ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
+  arc: { borderRadius: RING / 2, borderWidth: 2 },
+  dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: PlatformColor('systemGreen') },
   failedDot: { backgroundColor: PlatformColor('systemRed') },
   percent: { fontSize: 8, fontVariant: ['tabular-nums'] },
-  label: { flexShrink: 1, fontSize: 12 },
+  label: { width: LABEL_WIDTH, fontSize: 12, textAlign: 'center' },
   shade: { backgroundColor: 'rgba(0, 0, 0, 0.25)' },
   panel: { position: 'absolute', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
   body: { position: 'absolute', left: 0, top: 0, padding: 16, gap: 10 },

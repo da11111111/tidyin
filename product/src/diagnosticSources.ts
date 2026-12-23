@@ -1,9 +1,28 @@
 // Fixed application source names. Never derive a log value from a user path.
 const knownSources = new Set(`
 app/_layout
-app/large-files
 app/contact
 src/useNotices
+src/pendingRecovery
+src/changedListing
+src/reflow
+src/useAppear
+src/useCellMotion
+src/LibraryBreadcrumb
+src/LibraryHeader
+src/LibraryMoveSheet
+src/LibraryToolbar
+src/useDisplayMeasurement
+src/useLibraryGrid
+src/useLibraryStatus
+src/fileActionContext
+src/retireSources
+src/useArchiveActions
+src/useEntryChangeActions
+src/useFileOperation
+src/useImportActions
+src/useTaskOutcome
+src/useTrashActions
 src/statusSummary
 src/StatusCard
 src/appInfo
@@ -14,7 +33,6 @@ app/index
 app/playback
 app/security
 app/settings
-app/storage
 app/trash
 src/albumCover
 src/albumCoverSave
@@ -23,7 +41,6 @@ src/appearance
 src/archiveDestination
 src/archiveDisposal
 src/archiveEntries
-src/archiveRetention
 src/backgroundWork
 src/backupCheck
 src/backupPolicy
@@ -95,7 +112,6 @@ src/sendDevelopmentDiagnostics
 src/storage
 src/storageFormat
 src/storageSettings
-src/TabPage
 src/thumbnailRequests
 src/trash
 src/trashBackground

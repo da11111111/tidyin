@@ -11,7 +11,7 @@ workflows:
         TIDYIN_DEVICE_DEV_BUILD: "1"
         EXPO_NO_TELEMETRY: "1"
         TIDYIN_ADS_APPROVED: "0"
-        TIDYIN_ADS_TEST: "0"
+        TIDYIN_ADS_TEST: "1"
     scripts:
       - name: Install and verify dependencies
         script: |

@@ -1,4 +1,4 @@
-import { createContext, type ElementRef, type PropsWithChildren, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Button, Image, KeyboardAvoidingView, Pressable, Text, TextInput, View } from 'react-native';
 import { useTheme } from 'expo-router/react-navigation';
 import { SymbolView } from 'expo-symbols';
@@ -96,15 +96,18 @@ function LockScreen() {
   const text = useLabels();
   const [notice, setNotice] = useState('');
   const [passcode, setPasscode] = useState('');
-  const input = useRef<ElementRef<typeof TextInput>>(null);
   const biometric = state.biometric && state.biometricAvailable && !state.recoveryRequired;
   const faceId = biometric && !passcode;
+  // Nothing is drawn while Face ID is being checked: the list takes a moment to arrive after
+  // it passes, and the lock screen would show through in that moment.
+  const [checking, setChecking] = useState(biometric);
 
   async function unlockBiometric() {
+    setChecking(true);
     const result = await run((native) => native.unlockBiometric(text.biometricReason));
     setNotice(securityMessage(result, text));
-    // Cancelled or refused: the passcode can be typed straight away.
-    if (result !== 'ok') input.current?.focus();
+    // Cancelled or refused: the form comes back, ready for the passcode.
+    if (result !== 'ok') setChecking(false);
   }
   async function unlockPasscode() {
     if (!passcode) return;
@@ -123,7 +126,7 @@ function LockScreen() {
         if (!securityNative || !await securityNative.securityScreenReady()) throw new Error('Lock screen not ready');
       } catch (error) {
         reportException('security', 'screenReady', error);
-        if (active) timer = setTimeout(() => { void ready(); }, 1000);
+        if (active) { setChecking(false); timer = setTimeout(() => { void ready(); }, 1000); }
         return;
       }
       if (!active || !biometric) return;
@@ -135,6 +138,8 @@ function LockScreen() {
     return () => { active = false; subscription?.remove(); if (timer) clearTimeout(timer); };
   }, [biometric]);
 
+  if (checking) return <View testID="lock.checking" style={{ flex: 1, backgroundColor: colors.background }} />;
+
   return <KeyboardAvoidingView behavior="padding"
     style={{ flex: 1, justifyContent: 'center', padding: 28, gap: 18, backgroundColor: colors.background }}>
     <Image accessible={false}
@@ -143,7 +148,7 @@ function LockScreen() {
     {state.recoveryRequired ? <Button title={text.recoverLock} disabled={busy} onPress={() => {
       void run((native) => native.recoverSecurity(text.recoverReason)).then((result) => setNotice(securityMessage(result, text)));
     }} /> : <View style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 12, backgroundColor: colors.card }}>
-      <TextInput ref={input} value={passcode} onChangeText={setPasscode} secureTextEntry autoFocus={!biometric}
+      <TextInput value={passcode} onChangeText={setPasscode} secureTextEntry autoFocus
         autoCapitalize="none" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => { void unlockPasscode(); }}
         accessibilityLabel={text.pin} placeholder={text.pin} placeholderTextColor="#8E8E93" testID="lock.passcode"
         style={{ flex: 1, minHeight: 50, paddingLeft: 16, fontSize: 17, color: colors.text }} />

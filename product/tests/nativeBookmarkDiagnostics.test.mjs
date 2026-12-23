@@ -87,7 +87,7 @@ test('coordinated directory reads use shallow enumeration and fallback only on f
   const read = bookmark.slice(bookmark.indexOf('func read(segments:'), bookmark.indexOf('func withSelectedRoot'));
   assert.match(read, /NSFileCoordinator\(\)\.coordinate[\s\S]*?RootSelectionTrace\.children\(at: directory/);
   assert.match(read, /target = try trace\.measure\("resolveChild"\) \{ try selectedChild\(segment, in: target, root: root, trace: trace\) \}/);
-  assert.match(read, /let boundary = childBoundary\(child, in: directory\)[\s\S]*?guard boundary == \.valid else \{[\s\S]*?skipped \+= 1\s*continue/);
+  assert.match(read, /if values\.isLink[\s\S]*?let boundary: ChildBoundaryAssessment = isDirect \? \.valid : childBoundary\(child, in: directory\)[\s\S]*?guard boundary == \.valid else \{[\s\S]*?skipped \+= 1\s*continue/);
   assert.match(read, /if values\.isLink \|\| \(!values\.isDirectory && !values\.isRegular\) \{ continue \}/);
   assert.doesNotMatch(read, /checkBoundary\(directory, root: root\)/);
   const child = bookmark.slice(bookmark.indexOf('private func selectedChild('), bookmark.indexOf('func read(segments:'));
@@ -107,7 +107,7 @@ test('target and child failures are separated and diagnostics contain only fixed
   assert.match(read, /try trace\.targetAttributes\(directory,?[\s\S]*?RootSelectionTrace\.children/);
   assert.match(read, /catch \{\s*failureCounts\.add\(child, stage: "childItemAttributes", error: error\)[\s\S]*?skipped \+= 1\s*continue/);
   assert.match(read, /trace\.recordBoundaryRejections\(boundaryRejections\)/);
-  assert.match(read, /ChildListingDisposition\.assess\(validCount: entries\.count, failureCount: skipped\) == \.failed[\s\S]*?throw firstFailure/);
+  assert.match(read, /ChildListingDisposition\.assess\(validCount: entries\.count \+ kept\.count, failureCount: skipped\) == \.failed[\s\S]*?throw firstFailure/);
   assert.match(read, /if collected\.skipped > 0 \{\s*result\["partial"\] = true/);
   assert.match(read, /trace\.inspectTarget\(root: root, target: directory\)[\s\S]*?trace\.targetAttributes\(directory/);
   assert.doesNotMatch(read, /alreadyValidated|if !alreadyValidated/);

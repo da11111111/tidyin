@@ -25,6 +25,12 @@ struct AdImpressionDay {
 
     func hasShown(on day: String) -> Bool { lastDay == day }
 
+    /// For trying test ads again on the same day.
+    mutating func reset() {
+        lastDay = nil
+        defaults.removeObject(forKey: Self.key)
+    }
+
     mutating func record(on day: String) {
         guard lastDay != day else { return }
         lastDay = day

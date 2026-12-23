@@ -7,7 +7,7 @@ import type { FileObservation } from './moveRecovery';
 import { identityDifference, readWithCurrentIdentity } from './fileIdentity.ts';
 import { traceLibraryEvent } from './libraryInteractionTrace';
 import { forgetThumbnailIdentities, thumbnailIdentityMemory } from './thumbnailIdentities';
-import { clearPreviewCache } from './previewCache';
+import { clearPreviewCache, refreshPreviewCache } from './previewCache';
 import { clearPartialDirectories } from './partialDirectoryCache';
 import type { StageFailure } from './operationFailures';
 
@@ -56,6 +56,7 @@ type RootFilesModule = {
   probeRoot?: (check: ProbeCheck, attempts: number, intervalMs: number) => Promise<ProbeRow[]>;
   readDirectory: (segments: readonly string[]) => Promise<DirectoryListing>;
   readDirectoryWithProgress?: (segments: readonly string[], request: string) => Promise<DirectoryListing>;
+  readDirectoryChanges?: (segments: readonly string[], known: readonly string[]) => Promise<DirectoryListing & { kept?: readonly string[] }>;
   activeRootId: () => Promise<string | null>;
   validateDirectory?: (rootId: string, segments: readonly string[], identity: string | null) => Promise<boolean>;
   thumbnail: (rootId: string, path: string, identity: string, video: boolean, timeMs: number) => Promise<string | null>;
@@ -129,7 +130,7 @@ export function verifyTrashContents(rootId: string, path: string, owner: string,
 }
 export async function purgeTrash(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
   try { return await (rootFiles?.purgeTrash?.(rootId, path, owner, manifest) ?? Promise.resolve('unchanged' as const)); }
-  finally { clearPartialDirectories(rootId); clearPreviewCache(); }
+  finally { clearPartialDirectories(rootId); refreshPreviewCache(); }
 }
 
 export type PickedFile = { id: string; name: string };
@@ -268,6 +269,14 @@ export async function readDirectory(segments: readonly string[], request?: strin
   return listing;
 }
 
+/** undefined where the installed app is older than this. */
+export async function readDirectoryChanges(segments: readonly string[], known: readonly string[]) {
+  const start = performanceNow();
+  const listing = await rootFiles?.readDirectoryChanges?.(segments, known);
+  if (listing) reportPerformance('changesRoundTrip', performanceNow() - start, known.length);
+  return listing;
+}
+
 export async function activeRootId(): Promise<string | null> {
   const root = await (rootFiles?.activeRootId() ?? Promise.resolve(null));
   if (!root) { clearPartialDirectories(); clearPreviewCache(); }
@@ -285,7 +294,7 @@ export function observeFile(rootId: string, path: string): Promise<FileObservati
 export async function moveExclusive(rootId: string, address: { source: string; destination: string; fingerprint: string }) {
   if (!rootFiles) throw new Error('The native file module is unavailable');
   try { await rootFiles.moveExclusive(rootId, address.source, address.destination, address.fingerprint); }
-  finally { clearPartialDirectories(rootId); clearPreviewCache(); }
+  finally { clearPartialDirectories(rootId); refreshPreviewCache(); }
 }
 
 export async function createFolder(rootId: string, path: string): Promise<void> {

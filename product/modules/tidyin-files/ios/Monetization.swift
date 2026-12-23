@@ -33,12 +33,19 @@ final class Monetization: NSObject, FullScreenContentDelegate {
               let unit = info["TidyinAdUnitID"] as? String, !unit.isEmpty, unit != sampleUnit else { return nil }
         return unit
     }
+    /// True only in a development build showing Google's sample ads.
+    private var testing: Bool { unit == sampleUnit }
+    func resetAdDay() -> Bool {
+        guard testing else { return false }
+        impressionDay?.reset()
+        return true
+    }
     private var privacyRequired: Bool {
         unit != nil && ConsentInformation.shared.privacyOptionsRequirementStatus == .required
     }
     func state() -> [String: Any] {
         ["ready": ready, "paid": paid, "price": price, "privacyRequired": privacyRequired,
-         "adsConfigured": unit != nil, "canReport": UserDefaults.standard.string(forKey: responseKey) != nil]
+         "adsConfigured": unit != nil, "adsTest": testing, "canReport": UserDefaults.standard.string(forKey: responseKey) != nil]
     }
     func start(host: UIViewController?) async -> [String: Any] {
         if started { return state() }
@@ -57,6 +64,7 @@ final class Monetization: NSObject, FullScreenContentDelegate {
         }
         await purchases.start()
         ready = true
+        note("start", unit == nil ? "noUnit" : paid ? "paid" : testing ? "test" : "live")
         onChange?()
         Task { [weak self] in await self?.purchases.loadProduct() }
         if unit != nil && !paid && AppSecurity.shared.canPresentContent {
@@ -86,7 +94,10 @@ final class Monetization: NSObject, FullScreenContentDelegate {
             }
         } catch { tidyinDiagnostic("ads", "consent", error) }
         onChange?()
-        guard ConsentInformation.shared.canRequestAds, !paid else { return }
+        guard ConsentInformation.shared.canRequestAds, !paid else {
+            if !paid { note("prepare", "consentNotAllowed") }
+            return
+        }
         if !sdkStarted {
             guard !sdkStarting else { return }
             sdkStarting = true
@@ -111,6 +122,7 @@ final class Monetization: NSObject, FullScreenContentDelegate {
             guard !paid, ConsentInformation.shared.canRequestAds else { return }
             loaded.fullScreenContentDelegate = self
             ad = loaded
+            note("load", "loaded")
         } catch { tidyinDiagnostic("ads", "load", error) }
     }
     private func day() -> String {
@@ -124,17 +136,32 @@ final class Monetization: NSObject, FullScreenContentDelegate {
     private func shownToday() -> Bool {
         impressionDay?.hasShown(on: day()) ?? false
     }
+    /// What the ads did, without any user data, so a missing ad can be explained from the log.
+    private func note(_ stage: String, _ result: String) {
+        DiagnosticStore.shared.append("ads", stage, result, nil)
+    }
+    private func skip(_ reason: String) -> String {
+        note("present", reason)
+        return "skipped"
+    }
     func present(host: UIViewController?) async -> String {
-        guard ready, !paid, unit != nil, !shownToday(), presenting == nil,
-              AppSecurity.shared.canPresentContent, UIApplication.shared.applicationState == .active,
-              let host, host.presentedViewController == nil else { return "skipped" }
+        guard ready else { return skip("notReady") }
+        guard !paid else { return skip("paid") }
+        guard unit != nil else { return skip("noUnit") }
+        guard !shownToday() else { return skip("shownToday") }
+        guard presenting == nil else { return skip("busy") }
+        guard AppSecurity.shared.canPresentContent, UIApplication.shared.applicationState == .active
+        else { return skip("inactive") }
+        guard let host else { return skip("noHost") }
+        guard host.presentedViewController == nil else { return skip("hostBusy") }
         guard let ad else {
             Task {
                 if sdkStarted { await preload() }
                 else { await prepareAds(host: nil) }
             }
-            return "skipped"
+            return skip("notLoaded")
         }
+        note("present", "presented")
         self.ad = nil
         presenting = ad
         return await withCheckedContinuation { continuation in
