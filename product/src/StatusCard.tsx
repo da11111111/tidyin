@@ -121,7 +121,7 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
   const card = drawn ? <View style={[styles.slot, open && styles.hidden]} onLayout={({ nativeEvent: { layout } }) => {
     if (layout.x !== cardPlace.x || layout.y !== cardPlace.y) setCardPlace({ x: layout.x, y: layout.y });
   }}>
-    {/* Unrolls from the left and folds back: the card keeps its size and is uncovered. */}
+    {/* Opens from the middle and closes back: the card keeps its size and is uncovered. */}
     <Animated.View style={[styles.reveal, { width: appear.interpolate({ inputRange: [0, 1], outputRange: [0, CARD_WIDTH] }) }]}>
       <Pressable testID={drawn.kind === 'failed' ? 'library.notice' : undefined} accessibilityRole={opens ? 'button' : 'text'} disabled={!opens} onPress={() => setOpen(true)}
         accessibilityLabel={drawn.kind === 'running' ? `${drawn.label} ${drawn.percent}%` : drawn.label}
@@ -169,9 +169,9 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
 }
 
 const styles = StyleSheet.create({
-  slot: { width: CARD_WIDTH, height: CARD_HEIGHT },
+  slot: { width: CARD_WIDTH, height: CARD_HEIGHT, alignItems: 'center' },
   hidden: { opacity: 0 },
-  reveal: { overflow: 'hidden' },
+  reveal: { overflow: 'hidden', alignItems: 'center' },
   card: { width: CARD_WIDTH, height: CARD_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingHorizontal: 6, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
   content: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
