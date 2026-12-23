@@ -20,6 +20,9 @@ export function useNotices(text: ReturnType<typeof useLabels>) {
 
   const succeed = useCallback(() => setSucceeded((count) => count + 1), []);
 
+  // For a screen where each new attempt replaces the answer to the last one.
+  const clear = useCallback(() => { setMessages([]); setSucceeded(0); }, []);
+
   useEffect(() => {
     if (!succeeded) return;
     const timer = setTimeout(() => setSucceeded(0), 2000);
@@ -31,5 +34,5 @@ export function useNotices(text: ReturnType<typeof useLabels>) {
     dismiss: () => setMessages((current) => current.filter((other) => other !== message)),
   }));
 
-  return { setNotice, succeed, failures, succeeded: succeeded > 0 };
+  return { setNotice, succeed, clear, failures, succeeded: succeeded > 0 };
 }

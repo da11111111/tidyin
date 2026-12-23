@@ -7,6 +7,9 @@ import { reportException } from './diagnostics';
 import type { useLabels } from './labels';
 import { buildMoveTargets, selectionPath, type MoveSelection } from './moveSelection';
 import type { DirectoryListing } from './rootFiles';
+import { useStatusCard } from './StatusCard';
+import { combineStatus } from './statusSummary';
+import { useNotices } from './useNotices';
 import type { FolderMatch } from './searchFolders';
 
 type Row = { path: readonly string[]; label: string; location?: string };
@@ -25,6 +28,9 @@ export function MoveSheet({ items, start, text, read, search, createFolder, onCa
   onMove: (path: readonly string[]) => void;
 }) {
   const { colors } = useTheme();
+  // The sheet covers the library, so it has a card of its own.
+  const notices = useNotices(text);
+  const status = useStatusCard(combineStatus(undefined, notices.failures, notices.succeeded, text.backgroundOrganized), text);
   const [path, setPath] = useState<readonly string[]>(start);
   const [shown, setShown] = useState<{ key: string; listing: DirectoryListing } | null>(null);
   const [version, setVersion] = useState(0);
@@ -88,7 +94,13 @@ export function MoveSheet({ items, start, text, read, search, createFolder, onCa
     Alert.prompt(text.createFolder, undefined, [
       { text: text.cancel, style: 'cancel' },
       { text: text.createFolder, onPress: (value?: string) => {
-        if (value) void createFolder(path, value).then((created) => { if (created) setVersion((current) => current + 1); });
+        if (!value) return;
+        notices.setNotice('');
+        void createFolder(path, value).then((created) => {
+          if (created) notices.succeed();
+          else notices.setNotice(text.renameBlocked);
+          if (created) setVersion((current) => current + 1);
+        });
       } },
     ], 'plain-text');
   }
@@ -107,6 +119,7 @@ export function MoveSheet({ items, start, text, read, search, createFolder, onCa
             <SymbolView name="folder.badge.plus" size={22} tintColor={colors.primary} />
           </Pressable>
         </View>
+        <View style={styles.notice} {...status.header}>{status.card}</View>
         <View style={[styles.search, { backgroundColor: colors.background }]}>
           <SymbolView name="magnifyingglass" size={16} tintColor={colors.text} />
           <TextInput value={query} onChangeText={setQuery} placeholder={text.searchFolders} testID="move.search"
@@ -140,6 +153,7 @@ export function MoveSheet({ items, start, text, read, search, createFolder, onCa
           style={({ pressed }) => [styles.move, { backgroundColor: colors.primary, opacity: !allowed ? 0.4 : pressed ? 0.7 : 1 }]}>
           <Text style={styles.moveText}>{text.moveHere}</Text>
         </Pressable>
+        {status.panel}
       </View>
     </Modal>
   );
@@ -150,6 +164,8 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center' },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   off: { opacity: 0.4 },
+  // Beside the new-folder button, without moving the title.
+  notice: { position: 'absolute', top: 16, right: 64 },
   title: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '600' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, paddingHorizontal: 10, height: 36, marginVertical: 8 },
   searchInput: { flex: 1, fontSize: 15, paddingVertical: 0 },

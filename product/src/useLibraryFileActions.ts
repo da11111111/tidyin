@@ -50,11 +50,12 @@ type FileActionContext = {
   setRecoveryPending: (value: boolean) => void;
   setLoading: (value: boolean) => void;
   setNotice: (value: string) => void;
+  succeed: () => void;
 };
 
 export function useLibraryFileActions(context: FileActionContext) {
   const { db, text, path, listing, indexed, restoringTrash, clearRestoringTrash, inFlight, selected, selection,
-    setSelected, setMoving, setListing, setIndexed, onRefreshed, setRecoveryPending, setLoading, setNotice, onCreated, setLeavingPaths } = context;
+    setSelected, setMoving, setListing, setIndexed, onRefreshed, setRecoveryPending, setLoading, setNotice, succeed, onCreated, setLeavingPaths } = context;
   const importJob = useRef<AbortController | null>(null);
   const [importProgress, setImportProgress] = useState<{ file: number; count: number; percent: number }>();
   const [zipProgress, setZipProgress] = useState<{ mode: 'compress' | 'extract'; percent: number }>();
@@ -382,7 +383,10 @@ export function useLibraryFileActions(context: FileActionContext) {
       setIndexed(refreshed.indexed);
       onRefreshed(refreshed);
       setRecoveryPending(refreshed.recoveryPending);
-      if (complete) setSelected(null);
+      if (complete) {
+        setSelected(null);
+        succeed();
+      }
       else setNotice(permanent ? text.purgeFailed : text.trashBlocked);
     } catch (error) {
       reportException('index', 'confirmDelete', error);
@@ -407,6 +411,7 @@ export function useLibraryFileActions(context: FileActionContext) {
       }
       clearRestoringTrash();
       if (restored !== wanted.size) setNotice(text.restoreFailed);
+      else succeed();
       return restored ? 'committed' : 'handled';
     });
   }
@@ -545,6 +550,8 @@ export function useLibraryFileActions(context: FileActionContext) {
       if (result.pending) return 'pending';
       if (!result.committed) return 'blocked';
       if (result.blocked) setNotice(text.skippedMove + ' ' + result.blocked);
+      // A renamed entry shows its new name; only a move needs saying.
+      if (nextName === undefined && !result.blocked) succeed();
       return 'committed';
     });
   }
@@ -568,7 +575,11 @@ export function useLibraryFileActions(context: FileActionContext) {
     Alert.prompt(text.createFolder, undefined, [
       { text: text.cancel, style: 'cancel' },
       { text: text.createFolder, onPress: (value) => {
-        if (value) runOperation(() => createIndexedFolder(db, rootId, path, value));
+        if (value) runOperation(async () => {
+          const result = await createIndexedFolder(db, rootId, path, value);
+          if (result === 'committed') succeed();
+          return result;
+        });
       } },
     ], 'plain-text');
   }

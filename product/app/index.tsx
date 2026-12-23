@@ -12,7 +12,7 @@ import { useTheme } from 'expo-router/react-navigation';
 import { FlatList as GestureFlatList, GestureDetector, RefreshControl } from 'react-native-gesture-handler';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
-import { Alert, ActivityIndicator, Button, Pressable, Text, TextInput, useWindowDimensions, View, type HostInstance } from 'react-native';
+import { ActivityIndicator, Button, Pressable, Text, TextInput, useWindowDimensions, View, type HostInstance } from 'react-native';
 
 import { LibraryEntry } from '../src/LibraryEntry';
 import { createLibraryEntryActionServices } from '../src/libraryEntryActionServices';
@@ -158,6 +158,7 @@ export default function Library() {
     task, resetTask } = useLibraryFileActions({
       db, text, path, listing, indexed, restoringTrash, clearRestoringTrash: () => router.setParams({ restoreTrash: undefined }),
       inFlight, selected, selection, setSelected, setMoving, setListing, setIndexed, setRecoveryPending, setLoading, setNotice,
+      succeed: notices.succeed,
       onRefreshed: (result) => setPartialAccess(partialAccessFor(result)),
       setLeavingPaths,
       onCreated: (folder, name) => setCreated({ folder: folder.join('/') || '/', name }),
@@ -442,7 +443,6 @@ export default function Library() {
             createFolder={async (target, name) => {
               const result = await createIndexedFolder(db, moving[0].rootId, target, name)
                 .catch((error) => { reportException('index', 'createFolder', error); return 'blocked' as const; });
-              if (result !== 'committed') Alert.alert(text.createFolder, text.renameBlocked);
               return result === 'committed';
             }}
             onMove={(target) => { traceLibraryButton('buttonMoveHere', () => { setMoving(null); runChange(moving, undefined, target); })(); }} />}

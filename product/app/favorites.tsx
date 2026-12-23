@@ -12,7 +12,10 @@ import { restoreDetachedMarks } from '../src/detachedMarks';
 import { getFavorites, setFavorite, type MediaRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
 import { activeRootId } from '../src/rootFiles';
+import { useStatusCard } from '../src/StatusCard';
+import { combineStatus } from '../src/statusSummary';
 import { ui } from '../src/ui';
+import { useNotices } from '../src/useNotices';
 
 const pageSize = 50;
 
@@ -26,7 +29,12 @@ export default function Favorites() {
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
-  const grid = useGridColumns(db, text, () => setError(true));
+  const notices = useNotices(text);
+  const { setNotice } = notices;
+  const status = useStatusCard(combineStatus(undefined, notices.failures, notices.succeeded, text.backgroundOrganized), text);
+  // `error` also keeps the empty-list line from claiming there are no favorites.
+  const fail = useCallback(() => { setError(true); setNotice(text.readError); }, [setNotice, text.readError]);
+  const grid = useGridColumns(db, text, fail);
   const menu = useMediaMenuList<MediaRow>(grid.columns);
 
   useFocusEffect(useCallback(() => {
@@ -46,13 +54,13 @@ export default function Favorites() {
           setRoot(null);
           setRows([]);
           setMore(false);
-          setError(true);
+          fail();
         }
       }
     }
     void load();
     return () => { active = false; };
-  }, [db]));
+  }, [db, fail]));
 
   async function remove(item: MediaRow) {
     if (!root || loading) return;
@@ -64,7 +72,7 @@ export default function Favorites() {
       setMore(page.length === pageSize);
       setError(false);
     } catch (error) { reportException('favorites', 'refresh', error);
-      setError(true);
+      fail();
     } finally {
       setLoading(false);
     }
@@ -82,7 +90,7 @@ export default function Favorites() {
       setMore(page.length === pageSize);
       setError(false);
     } catch (error) { reportException('favorites', 'update', error);
-      setError(true);
+      fail();
     } finally {
       setLoading(false);
     }
@@ -99,20 +107,20 @@ export default function Favorites() {
       rootId: root, path: item.relative_path, identity: item.provider_id, kind: item.kind,
       dismissTitle: text.closeViewer, speedTitle: text.speed, cancelTitle: text.cancel,
       coverTitle: text.setCover, favoriteTitle: text.addFavorite,
-    }).then((opened) => { if (!opened) setError(true); })
-      .catch((error) => { reportException('favorites', 'open', error); setError(true); })
+    }).then((opened) => { if (!opened) fail(); })
+      .catch((error) => { reportException('favorites', 'open', error); fail(); })
       .finally(() => setLoading(false));
   }
 
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
-      <View style={[ui.screenTitle, styles.titleRow]}>
+      <View style={[ui.screenTitle, styles.titleRow]} {...status.header}>
         <Text accessibilityRole="header" testID="screen.favorites" style={[ui.heading, styles.title, { color: colors.text }]}>
           {text.favorites}
         </Text>
+        {status.card}
         {grid.control}
       </View>
-      {error && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.readError}</Text>}
       <View {...menu.frame} style={styles.grid}>
         <MediaCellLayer.Provider value={menu.activeRow}>
           <FlatList {...menu.list} key={grid.columns} numColumns={grid.columns} CellRendererComponent={LibraryCell}
@@ -137,6 +145,7 @@ export default function Favorites() {
           />
         </MediaCellLayer.Provider>
       </View>
+      {status.panel}
     </View>
   );
 }
