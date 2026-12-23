@@ -9,8 +9,7 @@ async function readDiscoveryStage<T>(stage: SelectedDirectoryDiscoveryError['sta
   catch (error) { throw new SelectedDirectoryDiscoveryError(stage, error); }
 }
 
-/** Read snapshots first. discover() verifies before a fresh provider read and validate() after it,
- * so a fresh plan must be validated before it is saved. */
+/** Read snapshots first, and verify a fresh provider listing on both sides of the read. */
 export function createSelectedDirectoryDiscovery(ports: {
   active: () => Promise<boolean>;
   validateIdentity: (path: readonly string[], identity: string | null) => Promise<boolean>;
@@ -35,7 +34,8 @@ export function createSelectedDirectoryDiscovery(ports: {
       await requireActive();
       const listing = await readDiscoveryStage('discoveryProviderError', () => ports.read(path));
       await requireActive();
-      // Whether it is still the same folder after this read is what validate() asks next.
+      if (path.length && !await ports.validateIdentity(path, identity)) throw new SelectedFolderIdentityError();
+      await requireActive();
       return { listing, cached: false, revision };
     },
     async validate(plan: DirectoryPlan) {
