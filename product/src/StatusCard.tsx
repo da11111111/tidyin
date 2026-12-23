@@ -1,5 +1,5 @@
 import { useTheme } from 'expo-router/react-navigation';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { Animated, Easing, PlatformColor, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 
 import type { useLabels } from './labels';
@@ -94,19 +94,45 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
   const small = status ?? (!showScan ? undefined
     : scan === 'running' ? { kind: 'running' as const, label: text.backgroundOrganizing, percent: scanPercent }
     : scan === 'done' ? { kind: 'done' as const } : undefined);
-  const label = !small ? '' : small.kind === 'running' ? small.label
-    : small.kind === 'done' ? text.backgroundOrganized : text.taskFailed;
+  // What the small card shows. It is kept while the card folds away, after the status is gone.
+  const [kept, setKept] = useState<{ kind: CardStatus['kind']; label: string; percent: number }>();
+  const drawn = small ? { kind: small.kind, percent: small.kind === 'running' ? small.percent : 0,
+    label: small.kind === 'running' ? small.label : small.kind === 'done' ? text.backgroundOrganized : text.taskFailed } : kept;
+  if (small && drawn && (kept?.kind !== drawn.kind || kept.label !== drawn.label || kept.percent !== drawn.percent)) setKept(drawn);
 
-  const card = small ? <View style={[styles.slot, open && styles.hidden]} onLayout={({ nativeEvent: { layout } }) => {
+  const present = !!small;
+  const [appear] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    // A width cannot run on the native driver.
+    const animation = Animated.timing(appear, { toValue: present ? 1 : 0, duration: 240,
+      easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    animation.start(({ finished }) => { if (finished && !present) setKept(undefined); });
+    return () => animation.stop();
+  }, [present, appear]);
+  // The spinner gives way to the result without a jump.
+  const [swap] = useState(() => new Animated.Value(1));
+  useLayoutEffect(() => {
+    swap.setValue(0);
+    const animation = Animated.timing(swap, { toValue: 1, duration: 220, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [drawn?.kind, swap]);
+
+  const card = drawn ? <View style={[styles.slot, open && styles.hidden]} onLayout={({ nativeEvent: { layout } }) => {
     if (layout.x !== cardPlace.x || layout.y !== cardPlace.y) setCardPlace({ x: layout.x, y: layout.y });
   }}>
-    <Pressable testID={small.kind === 'failed' ? 'library.notice' : undefined} accessibilityRole={opens ? 'button' : 'text'} disabled={!opens} onPress={() => setOpen(true)}
-      accessibilityLabel={small.kind === 'running' ? `${label} ${small.percent}%` : label}
-      style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      {small.kind === 'running' ? <ProgressRing percent={small.percent} />
-        : <View style={[styles.dot, small.kind === 'failed' && styles.failedDot]} />}
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.label, { color: colors.text }]}>{label}</Text>
-    </Pressable>
+    {/* Unrolls from the left and folds back: the card keeps its size and is uncovered. */}
+    <Animated.View style={[styles.reveal, { width: appear.interpolate({ inputRange: [0, 1], outputRange: [0, CARD_WIDTH] }) }]}>
+      <Pressable testID={drawn.kind === 'failed' ? 'library.notice' : undefined} accessibilityRole={opens ? 'button' : 'text'} disabled={!opens} onPress={() => setOpen(true)}
+        accessibilityLabel={drawn.kind === 'running' ? `${drawn.label} ${drawn.percent}%` : drawn.label}
+        style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <Animated.View style={[styles.content, { opacity: swap }]}>
+          {drawn.kind === 'running' ? <ProgressRing percent={drawn.percent} />
+            : <View style={[styles.dot, drawn.kind === 'failed' && styles.failedDot]} />}
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.label, { color: colors.text }]}>{drawn.label}</Text>
+        </Animated.View>
+      </Pressable>
+    </Animated.View>
   </View> : null;
 
   // The live status while open, so progress keeps moving.
@@ -145,8 +171,10 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
 const styles = StyleSheet.create({
   slot: { width: CARD_WIDTH, height: CARD_HEIGHT },
   hidden: { opacity: 0 },
+  reveal: { overflow: 'hidden' },
   card: { width: CARD_WIDTH, height: CARD_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingHorizontal: 6, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
+  content: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   ring: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   arc: { borderRadius: 12, borderWidth: 2 },
   dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: PlatformColor('systemGreen') },
