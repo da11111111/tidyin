@@ -1012,13 +1012,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "所属フォルダの表紙に設定"
+            "value": "表紙に設定"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Set as containing folder cover"
+            "value": "Set as cover"
           }
         }
       }
