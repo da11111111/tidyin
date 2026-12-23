@@ -1,6 +1,33 @@
+import AVFoundation
 import AVKit
 import ImageIO
 import UIKit
+
+/// A video is something the user chose to watch, so it sounds even with the silent switch on.
+/// Photos never ask for this, and leave music from another app playing.
+@MainActor
+enum ViewerAudio {
+    private static var held = false
+
+    static func hold() {
+        guard !held else { return }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            held = true
+        } catch { tidyinDiagnostic("playback", "audioSession", error) }
+    }
+
+    /// Gives the sound back, so music that the video stopped can resume.
+    static func release() {
+        guard held else { return }
+        held = false
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setActive(false, options: .notifyOthersOnDeactivation)
+            try session.setCategory(.soloAmbient)
+        } catch { tidyinDiagnostic("playback", "audioRelease", error) }
+    }
+}
 
 struct MediaPageDescriptor: Decodable {
     let path: String
@@ -100,10 +127,12 @@ final class MediaPagerController: UIViewController, UIScrollViewDelegate, UIGest
         CGRect(x: pager.bounds.width * CGFloat(page) + gap, y: 0, width: view.bounds.width, height: view.bounds.height)
     }
 
+    var initialFailure: [String: String] { pages[index]?.failure ?? [:] }
+
     func prepareInitialPage() async -> Bool {
         view.layoutIfNeeded()
         let page = makePage(index)
-        guard let lease = initialLease, await page.load(lease: lease) else { return false }
+        guard let lease = initialLease, await page.load(lease: lease) else { return tidyinGaveUp(false) }
         initialLease = nil
         loadNeighbours(around: index)
         return true
@@ -150,6 +179,7 @@ final class MediaPagerController: UIViewController, UIScrollViewDelegate, UIGest
             resume = (seen["completed"] as? Bool) == true ? 0 : seen["positionMs"] as? Double ?? 0
         }
         let controller = MediaPageController(video: descriptor.video, resumeMs: resume, rate: rate)
+        controller.messages = options
         controller.onTap = { [weak self] in self?.onTap?() }
         controller.onEnd = { [weak self] in self?.advance(from: page) }
         pages[page] = controller
@@ -293,12 +323,15 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
     var onTap: (() -> Void)?
     var onEnd: (() -> Void)?
 
+    private(set) var failure: [String: String] = [:]
+    var messages: [String: String] = [:]
     private let video: Bool
     private let resumeMs: Double
     private var rate: Float
     private var lease: MediaLease?
     private var player: AVPlayer?
     private var didEnd: NSObjectProtocol?
+    private var itemStatus: NSKeyValueObservation?
     private var ended = false
     private var watched = false
     private var wantsPlay = false
@@ -349,23 +382,31 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
 
     func load(lease: MediaLease?) async -> Bool {
         loadViewIfNeeded()
-        guard !released, let lease else { showFailure(); return false }
+        guard !released, let lease else {
+            showFailure()
+            return tidyinFailed("playback", released ? "released" : "noLease", false)
+        }
         self.lease = lease
-        let loaded = video ? await loadVideo(lease.url) : await loadPhoto(lease.url)
-        if !loaded && !released { showFailure() }
+        let loaded = video ? await loadVideo(lease) : await loadPhoto(lease)
+        if !loaded && !released {
+            failure = await Task.detached { MediaProbe.why(lease) }.value
+            showFailure()
+        }
         return loaded
     }
 
-    private func loadPhoto(_ url: URL) async -> Bool {
-        let image = await Task.detached(priority: .userInitiated) { MediaPageController.decode(url) }.value
-        guard !released, let image else { return false }
+    private func loadPhoto(_ lease: MediaLease) async -> Bool {
+        let image = await Task.detached(priority: .userInitiated) {
+            diagnosticOptional("playback", "readSource", { try lease.readableURL() }).flatMap(MediaPageController.decode)
+        }.value
+        guard !released, let image else { return tidyinGaveUp(false) }
         imageView.image = image
         fit()
         return true
     }
 
     nonisolated private static func decode(_ url: URL) -> UIImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return tidyinGaveUp(nil) }
         let count = CGImageSourceGetCount(source)
         let animated = (CGImageSourceGetType(source) as String?) == "com.compuserve.gif" && count > 1
         let settings: [CFString: Any] = [
@@ -421,16 +462,26 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
 
     @objc private func tapped() { onTap?() }
 
-    private func loadVideo(_ url: URL) async -> Bool {
-        let asset = AVURLAsset(url: url)
+    private func loadVideo(_ lease: MediaLease) async -> Bool {
+        let asset = lease.asset()
         do {
-            guard try await asset.load(.isPlayable) else { return false }
+            guard try await asset.load(.isPlayable) else {
+                await Task.detached { MediaProbe.report("openMedia", lease: lease) }.value
+                return false
+            }
         } catch {
             tidyinDiagnostic("playback", "isPlayable", error)
+            await Task.detached { MediaProbe.report("openMedia", lease: lease) }.value
             return false
         }
-        guard !released else { return false }
+        guard !released else { return tidyinGaveUp(false) }
         let item = AVPlayerItem(asset: asset)
+        // A video can also fail after it was judged playable, such as when a share stops answering.
+        itemStatus = item.observe(\.status) { item, _ in
+            guard item.status == .failed, let error = item.error else { return }
+            tidyinDiagnostic("playback", "itemFailed", error)
+            DispatchQueue.global(qos: .utility).async { MediaProbe.report("playback", lease: lease) }
+        }
         let player = AVPlayer(playerItem: item)
         player.defaultRate = rate
         if resumeMs.isFinite && resumeMs > 0 {
@@ -442,7 +493,7 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
                 let _: Bool = await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
             }
         }
-        guard !released else { return false }
+        guard !released else { return tidyinGaveUp(false) }
         let controller = AVPlayerViewController()
         controller.player = player
         controller.allowsPictureInPicturePlayback = false
@@ -478,9 +529,19 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
         icon.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
         icon.autoresizingMask = [.flexibleTopMargin, .flexibleBottomMargin, .flexibleLeftMargin, .flexibleRightMargin]
         view.addSubview(icon)
+        let key = failure["reason"] == "unsupported" ? "unsupportedMessage" : "unreadableMessage"
+        guard let message = messages[key], !message.isEmpty else { return }
+        let label = UILabel(frame: CGRect(x: 24, y: view.bounds.midY + 28, width: view.bounds.width - 48, height: 80))
+        label.text = failure["detail"].map { "\(message) (\($0))" } ?? message
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.textColor = .secondaryLabel
+        label.autoresizingMask = [.flexibleWidth, .flexibleTopMargin, .flexibleBottomMargin]
+        view.addSubview(label)
     }
 
     func activate(play: Bool) {
+        if video { ViewerAudio.hold() }
         watched = true
         wantsPlay = play
         guard play, let player else { return }

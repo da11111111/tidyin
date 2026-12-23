@@ -108,3 +108,30 @@ test('a later read with other numbers keeps favorites on the same entry', async 
     { name, kind: name.endsWith('jpg') ? 'photo' : 'video', stableIdentity: `7:${index + 50}:900:500:0:600:0` })) }, []);
   assert.deepEqual((await getFavorites(db, 'root', 10)).map((row) => row.name), ['c.jpg']);
 });
+
+const { listPlaylist } = await import('../src/listPlaylist.ts');
+
+test('a saved list is swiped in its own order, without folders', () => {
+  const row = (relative_path, kind) => ({ relative_path, provider_id: relative_path, kind });
+  assert.deepEqual(listPlaylist([row('c.jpg', 'photo'), row('dir', 'folder'), row('a.mp4', 'video'), row('n.txt', 'other')]),
+    [{ path: 'c.jpg', identity: 'c.jpg', kind: 'photo' }, { path: 'a.mp4', identity: 'a.mp4', kind: 'video' }]);
+});
+
+test('swiping in the history moves to the next row and records both', async (t) => {
+  const { db, opened, history } = await library(t, [
+    closed({ positionMs: 1000, durationMs: 9000, mediaIndex: 1,
+      playbacks: [{ index: 0, positionMs: 1000, durationMs: 9000 }, { index: 1, positionMs: 2000, durationMs: 9000 }] })]);
+  const rows = ['b.mp4', 'a.mp4'].map((relative_path) => ({ relative_path, provider_id: video(relative_path === 'a.mp4' ? 0 : 1) }));
+  await openLibraryMedia(db, { rootId: 'root', dismissTitle: 'x', ...listPlaylist(rows)[0] }, listPlaylist(rows));
+  assert.deepEqual(JSON.parse(opened[0].options.mediaItems).map((item) => item.path), ['b.mp4', 'a.mp4']);
+  assert.equal(opened[0].options.next, 'true');
+  assert.deepEqual((await history()).sort(), [['a.mp4', 2000], ['b.mp4', 1000]]);
+});
+
+test('the history and favorites screens hand their whole list to the viewer', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const screen of ['history', 'favorites']) {
+    const source = await readFile(new URL(`../app/${screen}.tsx`, import.meta.url), 'utf8');
+    assert.match(source, /openLibraryMedia\(db, \{[\s\S]*?\}, listPlaylist\(rows\)\)/, screen);
+  }
+});

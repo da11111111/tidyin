@@ -13,7 +13,6 @@ export function useLibraryListScroll<Item>() {
   const [pendingPresses] = useState(createPendingLibraryPress);
   const [restoreVersion, setRestoreVersion] = useState(0);
   const [menuOwners, setMenuOwners] = useState<ReadonlySet<symbol>>(() => new Set());
-  const [previewIndex, setActivePreviewIndex] = useState<number | null>(null);
   const [visibleIndices, setVisibleIndices] = useState<ReadonlySet<number>>(() => new Set());
   const [viewabilityConfig] = useState(() => ({ itemVisiblePercentThreshold: 1 }));
   const dragging = useRef(false);
@@ -46,9 +45,6 @@ export function useLibraryListScroll<Item>() {
     setVisibleIndices((previous) => previous.size === next.size && [...next].every((index) => previous.has(index))
       ? previous : next);
   }, [scroll]);
-  const setPreviewLayer = useCallback((index: number, active: boolean) => {
-    setActivePreviewIndex((current) => active ? index : current === index ? null : current);
-  }, []);
 
   const onListLayout = useCallback((event: LayoutChangeEvent) => {
     const { x, y, width, height } = event.nativeEvent.layout;
@@ -131,7 +127,7 @@ export function useLibraryListScroll<Item>() {
   return {
     listRef, listViewportRef, listGeometryRevision: scroll.geometryRevision,
     contextMenuOpen, setContextMenuOpen, isScrollLocked,
-    previewIndex, visibleIndices, viewabilityConfig, onViewableItemsChanged, setPreviewLayer,
+    visibleIndices, viewabilityConfig, onViewableItemsChanged,
     onListLayout, onListScroll, onListScrollBeginDrag, onListScrollEndDrag, onListMomentumScrollBegin, onListMomentumScrollEnd,
     pendingPresses, resetScrollPosition, settleScrollPosition, clearScrollPositions, queueScrollPosition, restoreScrollPosition, restoreVersion,
   };

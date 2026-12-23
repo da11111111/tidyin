@@ -1,6 +1,47 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "smbStepConnect": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connecting"}},"ja": {"stringUnit": {"state": "translated","value": "接続中"}}}},
+    "smbStepSignin": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Signing in"}},"ja": {"stringUnit": {"state": "translated","value": "サインイン中"}}}},
+    "smbStepRead": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Loading"}},"ja": {"stringUnit": {"state": "translated","value": "読み込み中"}}}},
+    "smbFailedAt": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Failed while: {step}."}},"ja": {"stringUnit": {"state": "translated","value": "「{step}」で失敗しました。"}}}},
+    "onThisDevice": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "This iPhone"}},"ja": {"stringUnit": {"state": "translated","value": "このiPhone"}}}},
+    "filesShare": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "SMB through Files"}},"ja": {"stringUnit": {"state": "translated","value": "「ファイル」経由のSMB"}}}},
+    "smbConnected": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connected"}},"ja": {"stringUnit": {"state": "translated","value": "接続中"}}}},
+    "smbNotConnected": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Cannot connect"}},"ja": {"stringUnit": {"state": "translated","value": "接続できません"}}}},
+    "addFolder": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Add"}},"ja": {"stringUnit": {"state": "translated","value": "追加"}}}},
+    "pickDeviceFolder": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Choose from iPhone"}},"ja": {"stringUnit": {"state": "translated","value": "iPhoneから選ぶ"}}}},
+    "smbConnection": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "SMB connection"}},"ja": {"stringUnit": {"state": "translated","value": "SMB接続"}}}},
+    "recentFolders": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "History"}},"ja": {"stringUnit": {"state": "translated","value": "履歴"}}}},
+    "noRecentFolders": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "No folders yet"}},"ja": {"stringUnit": {"state": "translated","value": "まだありません"}}}},
+    "removeFromList": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Remove from list"}},"ja": {"stringUnit": {"state": "translated","value": "一覧から削除"}}}},
+    "smbServer": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Server (address or name)"}},"ja": {"stringUnit": {"state": "translated","value": "サーバー（アドレスか名前）"}}}},
+    "smbUser": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "User name"}},"ja": {"stringUnit": {"state": "translated","value": "ユーザー名"}}}},
+    "smbPassword": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Password"}},"ja": {"stringUnit": {"state": "translated","value": "パスワード"}}}},
+    "smbGuest": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connect as guest"}},"ja": {"stringUnit": {"state": "translated","value": "ゲストで接続"}}}},
+    "smbRemember": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Save password"}},"ja": {"stringUnit": {"state": "translated","value": "パスワードを保存"}}}},
+    "smbConnect": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connect"}},"ja": {"stringUnit": {"state": "translated","value": "接続"}}}},
+    "smbShares": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Shared folders"}},"ja": {"stringUnit": {"state": "translated","value": "共有フォルダ"}}}},
+    "smbNoShares": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "No shared folders were found."}},"ja": {"stringUnit": {"state": "translated","value": "共有フォルダがありません。"}}}},
+    "smbNoFolders": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "No folders inside"}},"ja": {"stringUnit": {"state": "translated","value": "中にフォルダはありません"}}}},
+    "smbRetry": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connect again"}},"ja": {"stringUnit": {"state": "translated","value": "接続し直す"}}}},
+    "smbEdit": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Edit connection"}},"ja": {"stringUnit": {"state": "translated","value": "編集"}}}},
+    "smbOpenSettings": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Open Settings"}},"ja": {"stringUnit": {"state": "translated","value": "設定を開く"}}}},
+    "smbNeedsUpdate": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Update the app to use this."}},"ja": {"stringUnit": {"state": "translated","value": "この機能はアプリの更新後に使えます。"}}}},
+    "smbReadOnly": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "SMB folders are read-only for now."}},"ja": {"stringUnit": {"state": "translated","value": "SMB接続のフォルダは、今は読み取り専用です。"}}}},
+    "smbErrorNotFound": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The server was not found. Check the address and that you are on the same Wi-Fi."}},"ja": {"stringUnit": {"state": "translated","value": "サーバーが見つかりません。アドレスと、同じWi-Fiにいるかを確認してください。"}}}},
+    "smbErrorTimeout": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "No answer from the server. Check that the computer is awake and on the same Wi-Fi."}},"ja": {"stringUnit": {"state": "translated","value": "サーバーから応答がありません。PCがスリープしていないか、同じWi-Fiにいるかを確認してください。"}}}},
+    "smbErrorRefused": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The server refused the connection. Check that file sharing is turned on."}},"ja": {"stringUnit": {"state": "translated","value": "接続を拒否されました。ファイル共有がオンか確認してください。"}}}},
+    "smbErrorLocalNetwork": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Local network access is not allowed. Allow it in Settings."}},"ja": {"stringUnit": {"state": "translated","value": "ローカルネットワークの使用が許可されていません。設定で許可してください。"}}}},
+    "smbErrorAuth": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The user name or password is wrong."}},"ja": {"stringUnit": {"state": "translated","value": "ユーザー名かパスワードが違います。"}}}},
+    "smbErrorAccount": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "This account cannot be used. It may be locked, disabled, or its password expired."}},"ja": {"stringUnit": {"state": "translated","value": "このアカウントは使えません。ロック中、無効、またはパスワードの期限切れの可能性があります。"}}}},
+    "smbErrorShareMissing": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The shared folder was not found."}},"ja": {"stringUnit": {"state": "translated","value": "共有フォルダが見つかりません。"}}}},
+    "smbErrorDenied": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "You do not have permission to open this folder."}},"ja": {"stringUnit": {"state": "translated","value": "このフォルダを開く権限がありません。"}}}},
+    "smbErrorFolderMissing": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The folder was not found. It may have been moved or deleted."}},"ja": {"stringUnit": {"state": "translated","value": "フォルダが見つかりません。移動か削除された可能性があります。"}}}},
+    "smbErrorDisconnected": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The connection was lost."}},"ja": {"stringUnit": {"state": "translated","value": "接続が切れました。"}}}},
+    "smbErrorAccess": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The folder can no longer be opened. Choose it again."}},"ja": {"stringUnit": {"state": "translated","value": "このフォルダは開けなくなりました。選び直してください。"}}}},
+    "smbErrorUnknown": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Could not connect."}},"ja": {"stringUnit": {"state": "translated","value": "接続できませんでした。"}}}},
+    "smbErrorCode": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Error code: {code}"}},"ja": {"stringUnit": {"state": "translated","value": "エラーコード: {code}"}}}},
     "compressRemovesSources": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The originals are deleted after compression. On a shared folder or an external drive this cannot be undone."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮後、元のファイルは削除されます。共有フォルダや外付けドライブでは元に戻せません。"}}}},
     "compressSourceKept": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Compression completed. The originals could not be deleted."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮は完了しました。元のファイルを削除できませんでした。"}}}},
     "compressSourcePartial": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Compression completed. Some originals could not be deleted."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮は完了しました。一部の元ファイルを削除できませんでした。"}}}},
@@ -694,18 +735,82 @@
         }
       }
     },
-    "mediaUnavailable": {
+    "mediaUnsupported": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ファイルを開けません。形式やアクセス権を確認してください。"
+            "value": "iPhoneが対応していない形式のため開けません。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not open the file. Check the format and access."
+            "value": "The iPhone does not support this format."
+          }
+        }
+      }
+    },
+    "mediaUnreadable": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルを読み込めません。接続やアクセス権を確認してください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the file. Check the connection and access."
+          }
+        }
+      }
+    },
+    "mediaMissing": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルが見つかりません。移動または削除された可能性があります。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file was not found. It may have been moved or deleted."
+          }
+        }
+      }
+    },
+    "mediaBusy": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別の画面を表示しているため開けません。閉じてからもう一度開いてください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another screen is open. Close it and try again."
+          }
+        }
+      }
+    },
+    "mediaUnavailable": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生や表示ができません。ファイルが壊れているか、iPhoneが対応していない形式の可能性があります。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open the file. It may be damaged or in an unsupported format."
           }
         }
       }
@@ -907,13 +1012,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "所属フォルダの表紙に設定"
+            "value": "表紙に設定"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Set as containing folder cover"
+            "value": "Set as cover"
           }
         }
       }

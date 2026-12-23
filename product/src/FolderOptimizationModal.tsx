@@ -2,12 +2,23 @@ import { useEffect, useState } from 'react';
 import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from 'expo-router/react-navigation';
 
-export type OptimizationProgress = { completed?: number; total?: number };
+import { useLabels } from './labels';
+import type { ConnectStep } from './rootFiles';
+import { stepLabels } from './smbText';
+
+/** `step` is set while a share is still being connected to; the counts belong to organizing. */
+export type OptimizationProgress = { completed?: number; total?: number; step?: ConnectStep; server?: string };
+
+const steps: readonly ConnectStep[] = ['connect', 'signin', 'read'];
 
 export function FolderOptimizationModal({ progress, title, checking, cancelLabel, onCancel }: {
   progress: OptimizationProgress | null; title: string; checking: string; cancelLabel: string; onCancel?: () => void;
 }) {
   const { colors } = useTheme();
+  const text = useLabels();
+  const step = progress?.step;
+  // Each finished part fills a third; the bar keeps moving because a part has no length of its own.
+  const done = step ? steps.indexOf(step) : 0;
   const [trackWidth, setTrackWidth] = useState(0);
   const [motion] = useState(() => new Animated.Value(0));
   const percent = progress?.total && progress.completed !== undefined
@@ -24,13 +35,16 @@ export function FolderOptimizationModal({ progress, title, checking, cancelLabel
   return <Modal transparent visible={progress !== null} animationType="fade" onRequestClose={() => onCancel?.()}>
     <View style={styles.backdrop}>
       <View accessibilityViewIsModal style={[styles.card, { backgroundColor: colors.card }]}>
-        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{title}</Text>
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{step ? text[stepLabels[step]] : title}</Text>
         {percent === null ? <>
-          <Text style={{ color: colors.text }}>{checking}</Text>
+          {step ? <Text style={{ color: colors.text }}>{progress?.server}</Text>
+            : <Text style={{ color: colors.text }}>{checking}</Text>}
           <View onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
+            accessibilityRole="progressbar" accessibilityValue={step ? { min: 0, max: 3, now: done } : undefined}
             style={[styles.track, { backgroundColor: colors.border }]}>
+            {done > 0 && <View style={[styles.done, { width: `${done * 100 / 3}%`, backgroundColor: colors.primary }]} />}
             <Animated.View style={[styles.indeterminate, { backgroundColor: colors.primary,
-              transform: [{ translateX: motion.interpolate({ inputRange: [0, 1], outputRange: [-trackWidth / 3, trackWidth] }) }],
+              opacity: step ? 0.6 : 1, transform: [{ translateX: motion.interpolate({ inputRange: [0, 1], outputRange: [-trackWidth / 3, trackWidth] }) }],
             }]} />
           </View>
         </> : <>
@@ -54,5 +68,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: '600' },
   track: { width: '100%', height: 6, borderRadius: 3, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3 },
+  done: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   indeterminate: { width: '33.333%', height: '100%', borderRadius: 3 },
 });

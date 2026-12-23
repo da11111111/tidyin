@@ -47,12 +47,14 @@ final class LivePreviewView: ExpoView {
         let leaseFor = Self.leaseFor
         // Looking the file up on SMB may block, so it stays off the main thread.
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let lease = leaseFor?(root, path, identity) else { return }
-            let image = kind == "photo" ? Self.decode(lease.url) : nil
+            guard let lease = leaseFor?(root, path, identity) else { return tidyinGaveUp(()) }
+            let file = kind == "photo"
+                ? diagnosticOptional("livePreview", "readSource", { try lease.readableURL() }) : nil
+            let image = file.flatMap { Self.decode($0) }
             DispatchQueue.main.async {
                 guard let self, self.request == token else { return }
                 self.lease = lease
-                if kind == "video" { self.play(lease.url) } else if let image { self.reveal(image) }
+                if kind == "video" { self.play(lease.asset()) } else if let image { self.reveal(image) }
             }
         }
     }
@@ -62,7 +64,7 @@ final class LivePreviewView: ExpoView {
         var failure: NSError?
         // A file on a share has to be coordinated before it can be read, as the thumbnails do.
         NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &failure) { coordinated in
-            guard let source = CGImageSourceCreateWithURL(coordinated as CFURL, nil) else { return }
+            guard let source = CGImageSourceCreateWithURL(coordinated as CFURL, nil) else { return tidyinGaveUp(()) }
             let settings: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
@@ -81,8 +83,8 @@ final class LivePreviewView: ExpoView {
         imageView.image = image
     }
 
-    private func play(_ url: URL) {
-        let item = AVPlayerItem(url: url)
+    private func play(_ asset: AVURLAsset) {
+        let item = AVPlayerItem(asset: asset)
         let player = AVPlayer(playerItem: item)
         player.isMuted = true
         player.preventsDisplaySleepDuringVideoPlayback = false

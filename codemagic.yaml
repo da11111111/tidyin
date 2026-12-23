@@ -35,7 +35,8 @@ workflows:
           xcodebuild -workspace ios/tidyin.xcworkspace -scheme tidyin \
             -configuration Debug -destination 'generic/platform=iOS' \
             -derivedDataPath "$CM_BUILD_DIR/build/tidyin-product" \
-            -showBuildTimingSummary build CODE_SIGNING_ALLOWED=NO
+            -showBuildTimingSummary build CODE_SIGNING_ALLOWED=NO \
+            -IDEBuildingContinueBuildingAfterErrors=YES
       - name: Package the development IPA
         script: |
           set -euo pipefail

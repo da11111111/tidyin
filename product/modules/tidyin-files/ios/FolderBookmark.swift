@@ -36,6 +36,19 @@ private struct StepTimes {
 final class FolderBookmark {
     private let lock = NSLock()
     private let manager = FileManager.default
+    private(set) var records: FolderRecords!
+    private(set) var share: SmbShare!
+
+    init() {
+        records = FolderRecords { [unowned self] in try self.managedFolder() }
+        share = SmbShare(records: records)
+    }
+
+    /// The share being managed, when the managed folder is one the app connects to itself.
+    func managedShare(_ scope: String? = nil) throws -> FolderRecord? {
+        guard let record = try records.activeShare(), scope == nil || record.id == scope else { return nil }
+        return record
+    }
 
     private func scopeIdentifier(_ bookmark: Data) -> String {
         SHA256.hash(data: bookmark).map { String(format: "%02x", $0) }.joined()
@@ -47,19 +60,24 @@ final class FolderBookmark {
 
     // Failing to remember only means organizing that folder again, never a failed selection.
     private func remember(_ bookmark: Data) {
-        guard let folder = try? knownFolders() else { return }
-        try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? bookmark.write(to: folder.appendingPathComponent(scopeIdentifier(bookmark)),
+        guard let folder = diagnosticOptional("knownFolders", "locate", { try knownFolders() }) else { return }
+        _ = diagnosticOptional("knownFolders", "create") { try manager.createDirectory(at: folder, withIntermediateDirectories: true) }
+        do { try bookmark.write(to: folder.appendingPathComponent(scopeIdentifier(bookmark)),
                             options: [.atomic, .completeFileProtection])
+        } catch { tidyinDiagnostic("knownFolders", "write", error) }
     }
 
     private func knownBookmark(for url: URL) -> Data? {
-        guard let folder = try? knownFolders() else { return nil }
-        let files = (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        guard let folder = diagnosticOptional("knownFolders", "locate", { try knownFolders() }) else { return nil }
+        let files = diagnosticOptional("knownFolders", "list", ignoreMissing: true) {
+            try manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        } ?? []
         for file in files {
             var stale = false
-            guard let saved = try? Data(contentsOf: file),
-                  let resolved = try? URL(resolvingBookmarkData: saved, bookmarkDataIsStale: &stale),
+            guard let saved = diagnosticOptional("knownFolders", "readSaved", { try Data(contentsOf: file) }),
+                  let resolved = diagnosticOptional("knownFolders", "resolveSaved", {
+                      try URL(resolvingBookmarkData: saved, bookmarkDataIsStale: &stale)
+                  }),
                   !stale, resolved.standardizedFileURL == url.standardizedFileURL,
                   resolved.startAccessingSecurityScopedResource() else { continue }
             resolved.stopAccessingSecurityScopedResource()
@@ -83,6 +101,8 @@ final class FolderBookmark {
     }
 
     private func currentSelection() throws -> Selection? {
+        // A folder on this device must not come back while a share is managed.
+        if try records.activeShare() != nil { return nil }
         if let sessionSelection { return sessionSelection }
         if let restoredSelection { return restoredSelection }
 #if targetEnvironment(simulator)
@@ -170,7 +190,7 @@ final class FolderBookmark {
         catch CocoaError.fileReadNoSuchFile { return nil }
         var stale = false
         let root = try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
-        guard !stale else { throw FolderError.requiresAccess }
+        guard !stale else { throw tidyinGaveUp(FolderError.requiresAccess) }
         let selection = Selection(root: root, id: scopeIdentifier(bookmark), securityScoped: true)
         restoredSelection = selection
         return selection
@@ -232,7 +252,7 @@ final class FolderBookmark {
         defer { lock.unlock() }
         try trace.measure("access") {
             try diagnosticStep("access") {
-                guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
+                guard url.startAccessingSecurityScopedResource() else { throw tidyinGaveUp(FolderError.requiresAccess) }
             }
         }
         var ownsScope = true
@@ -259,6 +279,7 @@ final class FolderBookmark {
             try trace.measure("sessionMarker") {
                 try Data("session-only".utf8).write(to: sessionMarker(), options: [.atomic, .completeFileProtection])
             }
+            try records.activate(nil)
             releaseSession()
             sessionSelection = Selection(root: url, id: "session-" + UUID().uuidString, securityScoped: true)
             ownsScope = false
@@ -285,9 +306,94 @@ final class FolderBookmark {
                 try kept.write(to: destination, options: [.atomic, .completeFileProtection])
                 remember(kept)
                 try removeSessionMarker()
+                try records.activate(nil)
+                _ = diagnosticOptional("folderHistory", "add") { try records.record(localRecord(kept, url: url)) }
             }
         }
         releaseSession()
+    }
+
+    private func localRecord(_ bookmark: Data, url: URL) -> FolderRecord {
+        FolderRecord(id: scopeIdentifier(bookmark), kind: "local", label: Self.displayName(url),
+                     used: Date().timeIntervalSince1970 * 1000, bookmark: bookmark,
+                     network: ExclusiveMove.isNetworkLocation(url))
+    }
+
+    /// The last folders, newest first. A folder chosen before this list existed is added to it.
+    func history() throws -> [[String: Any]] {
+        lock.lock()
+        defer { lock.unlock() }
+        let shared = try records.activeShare()
+        var current = shared?.id
+        if shared == nil, try !hasSessionMarker() {
+            let saved = diagnosticOptional("folderHistory", "readCurrent", ignoreMissing: true) {
+                try Data(contentsOf: storage())
+            }
+            if let saved {
+                current = scopeIdentifier(saved)
+                if !records.all().contains(where: { $0.id == current }) {
+                    _ = diagnosticOptional("folderHistory", "addCurrent") {
+                        var stale = false
+                        let url = try URL(resolvingBookmarkData: saved, bookmarkDataIsStale: &stale)
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                        try records.record(localRecord(saved, url: url))
+                    }
+                }
+            }
+        }
+        return records.all().map { record in
+            var item: [String: Any] = ["id": record.id, "kind": record.kind, "label": record.label,
+                                       "used": record.used, "active": record.id == current]
+            if let server = record.server { item["server"] = server }
+            if let user = record.user { item["user"] = user }
+            if let shareName = record.share { item["share"] = shareName }
+            if let path = record.path { item["path"] = path }
+            if record.network == true { item["network"] = true }
+            return item
+        }
+    }
+
+    /// Opens a folder of the list again. The share is read before anything is switched.
+    func openRecent(_ id: String) throws {
+        guard var record = records.all().first(where: { $0.id == id }) else {
+            throw tidyinGaveUp(FolderError.unavailable)
+        }
+        record.used = Date().timeIntervalSince1970 * 1000
+        if record.kind == "smb" {
+            try manage(record, account: try share.account(record))
+            return
+        }
+        guard let bookmark = record.bookmark else { throw tidyinGaveUp(FolderError.requiresAccess) }
+        lock.lock()
+        defer { lock.unlock() }
+        var stale = false
+        let url = try diagnosticStep("resolve") {
+            try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
+        }
+        guard !stale, url.startAccessingSecurityScopedResource() else { throw tidyinGaveUp(FolderError.requiresAccess) }
+        defer { url.stopAccessingSecurityScopedResource() }
+        let trace = RootSelectionTrace("openRecent", includeEnvironment: false)
+        try trace.probeList(url, stage: "directList")
+        remember(bookmark)
+        try bookmark.write(to: storage(), options: [.atomic, .completeFileProtection])
+        try removeSessionMarker()
+        try records.activate(nil)
+        releaseSession()
+        try records.record(record)
+    }
+
+    /// Makes a share the managed folder once it has been listed.
+    func manage(_ record: FolderRecord, account: SmbAccount) throws {
+        let path = try SmbShare.safe(record.path ?? "")
+        _ = try share.browse.run(account, stage: "open", seconds: 120) { try await $0.listDirectory(path: path) }
+        // Cancelled while it was still being read: the managed folder stays as it was.
+        if share.browse.wasCancelled { throw SmbFailure("cancelled") }
+        lock.lock()
+        defer { lock.unlock() }
+        try records.activate(record)
+        releaseSession()
+        try records.record(record)
     }
 
 #if DEBUG
@@ -302,7 +408,7 @@ final class FolderBookmark {
                 let bookmark: Data
                 do {
                     try trace.measure("access") {
-                        guard url.startAccessingSecurityScopedResource() else { throw FolderError.requiresAccess }
+                        guard url.startAccessingSecurityScopedResource() else { throw tidyinGaveUp(FolderError.requiresAccess) }
                     }
                     defer {
                         url.stopAccessingSecurityScopedResource()
@@ -345,14 +451,14 @@ final class FolderBookmark {
 
     private func selectedChild(_ segment: String, in parent: URL, root: URL, trace: RootSelectionTrace) throws -> URL {
         guard !segment.isEmpty, segment != ".", segment != "..",
-              !segment.contains("/"), !segment.contains("\0") else { throw FolderError.invalidChild }
+              !segment.contains("/"), !segment.contains("\0") else { throw tidyinGaveUp(FolderError.invalidChild) }
         var error: NSError?
         var child: Result<URL, Error>?
         NSFileCoordinator().coordinate(readingItemAt: parent, options: .withoutChanges, error: &error) { directory in
             child = Result {
                 let entries = try RootSelectionTrace.children(at: directory, keys: [.isDirectoryKey, .isSymbolicLinkKey])
                 let matches = entries.filter { $0.lastPathComponent.utf8.elementsEqual(segment.utf8) }
-                guard matches.count == 1, let match = matches.first else { throw FolderError.invalidChild }
+                guard matches.count == 1, let match = matches.first else { throw tidyinGaveUp(FolderError.invalidChild) }
                 trace.inspectTarget(root: root, target: match)
                 try trace.targetAttributes(match, requireNonSymlink: true)
                 try checkChildBoundary(match, in: directory)
@@ -360,7 +466,7 @@ final class FolderBookmark {
             }
         }
         if let error { throw DiagnosticFailure(stage: "coordinate", cause: error) }
-        guard let child else { throw DiagnosticFailure(stage: "coordinate", cause: FolderError.unavailable) }
+        guard let child else { throw tidyinGaveUp(DiagnosticFailure(stage: "coordinate", cause: FolderError.unavailable)) }
         return try child.get()
     }
 
@@ -401,16 +507,21 @@ final class FolderBookmark {
         }
         let name = child.lastPathComponent
         guard directory >= 0, !name.isEmpty, name != ".", name != "..",
-              !name.contains("/"), !name.contains("\0") else { throw FolderError.invalidChild }
+              !name.contains("/"), !name.contains("\0") else { throw tidyinGaveUp(FolderError.invalidChild) }
         var info = stat()
         guard fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+            let code = Int(errno)
+            tidyinRefusal("FolderBookmark", "childStat")
+            throw NSError(domain: NSPOSIXErrorDomain, code: code)
         }
         let type = info.st_mode & mode_t(S_IFMT)
         return (type == mode_t(S_IFDIR), type == mode_t(S_IFREG), type == mode_t(S_IFLNK), metadata)
     }
 
     func read(segments: [String], known: Set<Data>? = nil, progress: ((Int, Int) -> Void)? = nil) throws -> [String: Any] {
+        if let record = try managedShare() {
+            return try share.list(record, segments: segments, known: known, progress: progress)
+        }
         let trace = RootSelectionTrace("readDirectory", includeEnvironment: false)
         let start = ProcessInfo.processInfo.systemUptime
         var result = try trace.measure("readTotal") { try read(segments: segments, known: known, progress: progress, trace: trace) }
@@ -422,7 +533,7 @@ final class FolderBookmark {
                       trace: RootSelectionTrace) throws -> [String: Any] {
         lock.lock()
         defer { lock.unlock() }
-        guard let selection = try diagnosticStep("resolve", { try currentSelection() }) else { return ["status": "unselected"] }
+        guard let selection = try diagnosticStep("resolve", { try currentSelection() }) else { return tidyinGaveUp(["status": "unselected"]) }
         let root = selection.root
         guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
             releaseSession()
@@ -594,9 +705,9 @@ final class FolderBookmark {
                 }
             }
             if let error { throw DiagnosticFailure(stage: "coordinate", cause: error) }
-            guard listing != nil else { throw FolderError.unavailable }
+            guard listing != nil else { throw tidyinGaveUp(FolderError.unavailable) }
         }
-        guard let listing else { throw DiagnosticFailure(stage: "coordinate", cause: FolderError.unavailable) }
+        guard let listing else { throw tidyinGaveUp(DiagnosticFailure(stage: "coordinate", cause: FolderError.unavailable)) }
         let collected = try listing.get()
         var result: [String: Any] = ["status": "complete", "label": Self.displayName(root),
                                      "rootId": selection.id, "entries": collected.entries]
@@ -630,7 +741,7 @@ final class FolderBookmark {
     func withSelectedRoot<T>(matching scope: String, _ body: (URL) throws -> T) throws -> T {
         lock.lock()
         defer { lock.unlock() }
-        guard let selection = try currentSelection(), selection.id == scope else { throw FolderError.requiresAccess }
+        guard let selection = try currentSelection(), selection.id == scope else { throw tidyinGaveUp(FolderError.requiresAccess) }
         let root = selection.root
         guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
             releaseSession()
@@ -648,9 +759,10 @@ final class FolderBookmark {
     }
 
     func activeRootID() throws -> String? {
+        if let record = try managedShare() { return record.id }
         lock.lock()
         defer { lock.unlock() }
-        guard let selection = try currentSelection() else { return nil }
+        guard let selection = try currentSelection() else { return tidyinGaveUp(nil) }
         if selection.securityScoped {
             guard selection.root.startAccessingSecurityScopedResource() else { releaseSession(); return nil }
             selection.root.stopAccessingSecurityScopedResource()
@@ -661,16 +773,26 @@ final class FolderBookmark {
     // Check the current security scope and target without enumerating children.
     // A cached listing is never exposed when this check fails.
     func validateDirectory(scope: String, segments: [String], identity: String?) throws -> Bool {
-        try withSelectedRoot(matching: scope) { root in
+        if let record = try managedShare(scope) {
+            if segments.isEmpty {
+                _ = try share.browse.run(try share.account(record), stage: "validate", seconds: 10) {
+                    try await $0.keepAlive()
+                }
+                return true
+            }
+            let found = try share.entry(record, path: segments.joined(separator: "/"), link: share.browse)
+            return found?.isDirectory == true && found?.identity == identity
+        }
+        return try withSelectedRoot(matching: scope) { root in
             let trace = RootSelectionTrace("validateDirectory", includeEnvironment: false)
             var target = root
             if !segments.isEmpty {
-                guard let identity else { return false }
+                guard let identity else { return tidyinGaveUp(false) }
                 let address = try RelativeFileAddress(segments.joined(separator: "/"))
                 // openParent walks each component with O_NOFOLLOW. Never trust a
                 // joined URL without checking its filesystem identity first.
                 guard case .present(let actual) = ExclusiveMove.observe(root: root, address: address),
-                      actual == identity else { return false }
+                      actual == identity else { return tidyinFailed("validateDirectory", "identity", false) }
                 target = address.url(in: root)
                 let readable = diagnosticOptional("validateDirectory", "attributes") {
                     try target.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isReadableKey]).isReadable
@@ -684,16 +806,19 @@ final class FolderBookmark {
             }
             let boundary = root.resolvingSymlinksInPath().standardizedFileURL.pathComponents
             let resolved = target.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-            guard resolved.starts(with: boundary) else { throw FolderError.invalidChild }
+            guard resolved.starts(with: boundary) else { throw tidyinGaveUp(FolderError.invalidChild) }
             let values = try target.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isReadableKey])
             return values.isDirectory == true && values.isSymbolicLink == false && values.isReadable == true
         }
     }
 
-    func mediaLease(scope: String, path: String, expected: String?) throws -> MediaLease {
+    func mediaLease(scope: String, path: String, expected: String?, operation: String = "openMedia") throws -> MediaLease {
+        if let record = try managedShare(scope) {
+            return try share.lease(record, path: path, expected: expected, operation: operation)
+        }
         lock.lock()
         defer { lock.unlock() }
-        guard let selection = try currentSelection(), selection.id == scope else { throw FolderError.requiresAccess }
+        guard let selection = try currentSelection(), selection.id == scope else { throw tidyinGaveUp(FolderError.requiresAccess) }
         let root = selection.root
         guard !selection.securityScoped || root.startAccessingSecurityScopedResource() else {
             releaseSession()
@@ -702,10 +827,10 @@ final class FolderBookmark {
         do {
             let address = try RelativeFileAddress(path)
             guard case .present(let fingerprint) = ExclusiveMove.observe(root: root, address: address),
-                  expected == nil || expected == fingerprint else { throw FolderError.invalidChild }
+                  expected == nil || expected == fingerprint else { throw tidyinGaveUp(FolderError.invalidChild) }
             let url = address.url(in: root)
             let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-            guard info.isRegularFile == true, info.isSymbolicLink == false else { throw FolderError.invalidChild }
+            guard info.isRegularFile == true, info.isSymbolicLink == false else { throw tidyinGaveUp(FolderError.invalidChild) }
             return MediaLease(url: url, root: root, scoped: selection.securityScoped)
         } catch {
             if selection.securityScoped { root.stopAccessingSecurityScopedResource() }

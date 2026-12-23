@@ -25,7 +25,7 @@ test('the lock screen shows the bare folder mark and a field with its button ins
   assert.match(screen, /<TextInput[\s\S]*secureTextEntry/);
   assert.match(screen, /onSubmitEditing/);
   // The field is only drawn once it can be typed into, so it takes the focus.
-  assert.match(screen, /secureTextEntry autoFocus\n/);
+  assert.match(screen, /secureTextEntry autoFocus\r?\n/);
   assert.match(screen, /autoBiometric\(/);
   // Empty field: Face ID. Typed: the arrow that sends it.
   assert.match(screen, /const faceId = biometric && !passcode;/);

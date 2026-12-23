@@ -6,7 +6,7 @@ extension TidyinFilesModule {
         do {
             let address = try RelativeFileAddress(temporary)
             guard address.name.range(of: "^\\.tidyin-import-[a-f0-9]{32}\\.partial$", options: .regularExpression) != nil else {
-                throw FileCopyError.unsafeFile
+                throw tidyinGaveUp(FileCopyError.unsafeFile)
             }
             var reportedAt = ProcessInfo.processInfo.systemUptime - 1
             let progress: (UInt64, UInt64) -> Void = { copied, total in
@@ -43,11 +43,11 @@ extension TidyinFilesModule {
         do {
             let address = try RelativeFileAddress(temporary)
             guard address.name.range(of: "^\\.tidyin-import-[a-f0-9]{32}\\.partial$", options: .regularExpression) != nil else {
-                throw FileCopyError.unsafeFile
+                throw tidyinGaveUp(FileCopyError.unsafeFile)
             }
             let inputs = try entries.map { item in
                 guard let path = item["path"], let fingerprint = item["fingerprint"], let prefix = item["prefix"] else {
-                    throw ZipCreation.Failure.unsupportedItem
+                    throw tidyinGaveUp(ZipCreation.Failure.unsupportedItem)
                 }
                 return try ZipCreation.Input(source: RelativeFileAddress(path), fingerprint: fingerprint, prefix: prefix)
             }
@@ -77,7 +77,7 @@ extension TidyinFilesModule {
                                     temporary: String, retainCopy: Bool) -> [String: Any] {
         stageExtraction(operation: "extractZip", scope: scope, temporary: temporary) { root, staged, check, progress in
             let archive = try RelativeFileAddress(source)
-            guard archive.name.lowercased().hasSuffix(".zip") else { throw ZipExtraction.Failure.invalidArchive }
+            guard archive.name.lowercased().hasSuffix(".zip") else { throw tidyinGaveUp(ZipExtraction.Failure.invalidArchive) }
             try withArchiveSource(root: root, address: archive, fingerprint: fingerprint) { url in
                 try ZipExtraction.read(zip: url, staging: staged.url(in: root), checkCancellation: check, progress: progress)
                 if retainCopy {
@@ -100,7 +100,7 @@ extension TidyinFilesModule {
             for entry in entries {
                 try check()
                 guard let path = entry["path"], let fingerprint = entry["fingerprint"] else {
-                    throw RarExtraction.Failure.invalidArchive
+                    throw tidyinGaveUp(RarExtraction.Failure.invalidArchive)
                 }
                 let archive = try RelativeFileAddress(path)
                 try ArchiveOutput.validate(archive.name, directory: false)
@@ -111,12 +111,12 @@ extension TidyinFilesModule {
                 }
                 volumes.append((target, entry["retain"] != "false"))
             }
-            guard let first = volumes.first else { throw RarExtraction.Failure.invalidArchive }
+            guard let first = volumes.first else { throw tidyinGaveUp(RarExtraction.Failure.invalidArchive) }
             try RarExtraction.read(first: first.address.url(in: scratch), staging: destination, checkCancellation: check, progress: progress)
             for (volume, retain) in volumes where retain {
                 try check()
                 let target = volume.url(in: destination)
-                guard !files.fileExists(atPath: target.path) else { throw ArchiveOutput.Failure.invalidEntry }
+                guard !files.fileExists(atPath: target.path) else { throw tidyinGaveUp(ArchiveOutput.Failure.invalidEntry) }
                 let local = volume.url(in: scratch)
                 // The private source and final directory may be on different volumes.
                 _ = try VerifiedFileCopy.stage(source: local, root: destination, temporary: volume,
@@ -128,7 +128,7 @@ extension TidyinFilesModule {
     private func withArchiveSource(root: URL, address: RelativeFileAddress, fingerprint: String,
                                    use: (URL) throws -> Void) throws {
         guard case .present(let before?) = ExclusiveMove.observe(root: root, address: address),
-              before == fingerprint, !before.hasPrefix("folder:") else { throw ExclusiveMoveError.sourceChanged }
+              before == fingerprint, !before.hasPrefix("folder:") else { throw tidyinGaveUp(ExclusiveMoveError.sourceChanged) }
         let original = address.url(in: root)
         var error: NSError?
         var outcome: Result<Void, Error>?
@@ -136,14 +136,14 @@ extension TidyinFilesModule {
             outcome = Result {
                 guard coordinated.standardizedFileURL == original.standardizedFileURL,
                       case .present(let seen) = ExclusiveMove.observe(root: root, address: address),
-                      seen == fingerprint else { throw ExclusiveMoveError.sourceChanged }
+                      seen == fingerprint else { throw tidyinGaveUp(ExclusiveMoveError.sourceChanged) }
                 try use(coordinated)
                 guard case .present(let after) = ExclusiveMove.observe(root: root, address: address),
-                      after == fingerprint else { throw ZipExtraction.Failure.verification }
+                      after == fingerprint else { throw tidyinGaveUp(ZipExtraction.Failure.verification) }
             }
         }
         if let error { throw error }
-        guard let outcome else { throw ZipExtraction.Failure.invalidArchive }
+        guard let outcome else { throw tidyinGaveUp(ZipExtraction.Failure.invalidArchive) }
         try outcome.get()
     }
 
@@ -165,20 +165,20 @@ extension TidyinFilesModule {
         do {
             let staged = try RelativeFileAddress(temporary)
             guard staged.name.range(of: "^\\.tidyin-import-[a-f0-9]{32}\\.partial$", options: .regularExpression) != nil else {
-                throw FileCopyError.unsafeFile
+                throw tidyinGaveUp(FileCopyError.unsafeFile)
             }
             let identity = try bookmark.withSelectedRoot(matching: scope) { root in
                 try checkCancellation()
                 try ExclusiveMove.createFolder(root: root, address: staged)
                 guard case .present(let owner?) = ExclusiveMove.observe(root: root, address: staged),
-                      owner.hasPrefix("folder:") else { throw ZipExtraction.Failure.invalidArchive }
+                      owner.hasPrefix("folder:") else { throw tidyinGaveUp(ZipExtraction.Failure.invalidArchive) }
                 var complete = false
                 defer {
                     if !complete, case .present(let current) = ExclusiveMove.observe(root: root, address: staged),
                        current == owner {
                         tidyinCleanup(operationName, "discardStaging") {
                             guard try VerifiedFileCopy.discard(root: root, staged: staged, identity: owner) else {
-                                throw ExclusiveMoveError.sourceChanged
+                                throw tidyinGaveUp(ExclusiveMoveError.sourceChanged)
                             }
                         }
                     }
@@ -192,7 +192,7 @@ extension TidyinFilesModule {
                 }
                 try checkCancellation()
                 guard case .present(let current) = ExclusiveMove.observe(root: root, address: staged), current == owner else {
-                    throw ZipExtraction.Failure.verification
+                    throw tidyinGaveUp(ZipExtraction.Failure.verification)
                 }
                 complete = true
                 return owner

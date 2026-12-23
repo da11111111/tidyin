@@ -1,3 +1,4 @@
+import { reportException } from './diagnostics.ts';
 /** Compare native identities for reading and indexing. SMB providers assign a new
  * file number (inode) on later listings and a new device number after a
  * reconnection, so those two may differ while creation time and, for files, size
@@ -43,7 +44,7 @@ type Observed = { state: string; fingerprint?: string | null };
  * differs from the saved one only by renumbering, otherwise the saved one, so a
  * replaced file is still rejected. */
 export async function currentIdentity(saved: string, observe: () => Promise<Observed>): Promise<string> {
-  const seen = await observe().catch(() => null);
+  const seen = await observe().catch((error) => { reportException('fileIdentity', 'observe', error); return null; });
   return seen?.state === 'present' && seen.fingerprint && sameEntryIdentity(saved, seen.fingerprint)
     ? seen.fingerprint : saved;
 }
@@ -57,7 +58,7 @@ export async function readWithCurrentIdentity<T>(
   saved: string, read: (identity: string) => Promise<T | null>, observe: () => Promise<Observed>,
   memory?: IdentityMemory,
 ): Promise<T | null> {
-  const remembered = await memory?.get().catch(() => null);
+  const remembered = await memory?.get().catch((error) => { reportException('fileIdentity', 'recall', error); return null; });
   // Never accept a remembered value that is more than a renumbering away.
   const tried = remembered && sameEntryIdentity(saved, remembered) ? remembered : saved;
   const first = await read(tried);
@@ -65,7 +66,7 @@ export async function readWithCurrentIdentity<T>(
   const current = await currentIdentity(saved, observe);
   if (current === tried) return null;
   const result = await read(current);
-  if (result !== null) await memory?.set(current).catch(() => {});
+  if (result !== null) await memory?.set(current).catch((error) => reportException('fileIdentity', 'remember', error));
   return result;
 }
 

@@ -55,6 +55,15 @@ type RootFilesModule = {
   };
   descendantAccessibilityLabel: (language: string) => string | null;
   selectRoot: () => Promise<boolean>;
+  folderHistory?: () => Promise<RecentFolder[]>;
+  openRecentFolder?: (id: string) => Promise<SmbAnswer>;
+  removeRecentFolder?: (id: string) => Promise<boolean>;
+  smbShares?: (server: string, user: string, password: string) => Promise<SmbAnswer>;
+  smbFolders?: (server: string, user: string, password: string, share: string, path: string) => Promise<SmbAnswer>;
+  smbManage?: (server: string, user: string, password: string, share: string, path: string, remember: boolean) => Promise<SmbAnswer>;
+  smbCancel?: () => void;
+  isSharedRoot?: (rootId: string) => boolean;
+  smbLastFailure?: () => { reason: string; code: string; step?: string } | null;
   probeRoot?: (check: ProbeCheck, attempts: number, intervalMs: number) => Promise<ProbeRow[]>;
   readDirectory: (segments: readonly string[]) => Promise<DirectoryListing>;
   readDirectoryWithProgress?: (segments: readonly string[], request: string) => Promise<DirectoryListing>;
@@ -75,7 +84,7 @@ type RootFilesModule = {
 };
 
 type MediaResult =
-  | { status: 'unavailable' }
+  | { status: 'unavailable'; reason?: string; detail?: string }
   | { status: 'closed'; positionMs?: number; durationMs?: number; completed?: boolean; fullscreen?: boolean;
         photoIndex?: number; action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover';
         /** Set by the viewer that pages through photos and videos by itself. */
@@ -117,7 +126,7 @@ export async function configureThumbnailQuality(quality: string) {
 }
 export async function clearThumbnailCache() {
   const result = await (rootFiles?.clearThumbnailCache() ?? Promise.resolve(false));
-  await forgetThumbnailIdentities().catch(() => {});
+  await forgetThumbnailIdentities().catch((error) => reportException('thumbnailCache', 'forget', error));
   clearPreviewCache();
   return result;
 }
@@ -149,7 +158,11 @@ export type RarInput = { path: string; fingerprint: string; retain?: 'false' };
 type RarHeader = 'standalone' | 'first' | 'continuation' | 'unreadable';
 type ImportProgress = { id: string; copied: number; total: number };
 type ArchiveProgress = { completed: number; total: number };
-export type DirectoryProgress = { stage: 'select' | 'read'; request?: string; completed?: number; total?: number };
+/** The parts of connecting to a share, in order. */
+export type ConnectStep = 'connect' | 'signin' | 'read';
+export type DirectoryProgress = {
+  stage: 'select' | 'read' | 'connect'; step?: ConnectStep; request?: string; completed?: number; total?: number;
+};
 
 export function watchDirectoryProgress(listener: (event: DirectoryProgress) => void) {
   return rootFiles?.addListener('onDirectoryProgress', listener);
@@ -262,15 +275,69 @@ export function getCoverImage(rootId: string, path: string, identity: string, vi
   return rootFiles?.coverImage(rootId, path, identity, video, timeMs) ?? Promise.resolve(null);
 }
 
-export async function selectRoot(): Promise<boolean> {
+export type RecentFolder = {
+  id: string; kind: 'local' | 'smb'; label: string; used: number; active: boolean;
+  server?: string; user?: string; share?: string; path?: string;
+  /** A folder chosen in the Files app that turned out to be on a share. */
+  network?: boolean;
+};
+export type SmbAnswer = { status: 'ok'; names?: string[] } | { status: 'failed'; reason: string; code: string; step?: string };
+
+/** False on an installed app older than the managed folder screen. */
+export function folderScreenAvailable() { return !!rootFiles?.folderHistory; }
+export function folderHistory() { return rootFiles?.folderHistory?.() ?? Promise.resolve([]); }
+export function removeRecentFolder(id: string) { return rootFiles?.removeRecentFolder?.(id) ?? Promise.resolve(false); }
+const outdated: SmbAnswer = { status: 'failed', reason: 'outdated', code: '' };
+export function smbShares(server: string, user: string, password: string) {
+  return rootFiles?.smbShares?.(server, user, password) ?? Promise.resolve(outdated);
+}
+export function smbFolders(server: string, user: string, password: string, share: string, path: string) {
+  return rootFiles?.smbFolders?.(server, user, password, share, path) ?? Promise.resolve(outdated);
+}
+export function smbCancel() { rootFiles?.smbCancel?.(); }
+export function isSharedRoot(rootId: string) { return rootFiles?.isSharedRoot?.(rootId) ?? false; }
+export function smbLastFailure() { return rootFiles?.smbLastFailure?.() ?? null; }
+
+/** A share or a recent folder that could not be opened, with the reason to show. */
+export class FolderFailure extends Error {
+  readonly reason: string;
+  readonly code: string;
+  readonly step: string;
+  constructor(reason: string, code: string, step = '') {
+    super(`Folder could not be opened: ${reason}`);
+    this.reason = reason;
+    this.code = code;
+    this.step = step;
+  }
+}
+
+async function switched(change: () => Promise<boolean>): Promise<boolean> {
   const previousRoot = await activeRootId();
-  const selected = await (rootFiles?.selectRoot() ?? Promise.resolve(false));
+  const selected = await change();
   if (selected) {
     clearPartialDirectories();
     const currentRoot = await activeRootId();
     if (!previousRoot || !currentRoot || previousRoot !== currentRoot) clearPreviewCache();
   }
   return selected;
+}
+
+async function accepted(answer: Promise<SmbAnswer>) {
+  const result = await answer;
+  if (result.status === 'failed') throw new FolderFailure(result.reason, result.code, result.step);
+  return true;
+}
+
+export function selectRoot(): Promise<boolean> {
+  return switched(() => rootFiles?.selectRoot() ?? Promise.resolve(false));
+}
+
+export function openRecentFolder(id: string) {
+  return switched(() => accepted(rootFiles?.openRecentFolder?.(id) ?? Promise.resolve(outdated)));
+}
+
+export function manageShare(server: string, user: string, password: string, share: string, path: string, remember: boolean) {
+  return switched(() => accepted(rootFiles?.smbManage?.(server, user, password, share, path, remember) ?? Promise.resolve(outdated)));
 }
 
 export async function readDirectory(segments: readonly string[], request?: string): Promise<DirectoryListing> {

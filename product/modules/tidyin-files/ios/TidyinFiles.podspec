@@ -12,6 +12,7 @@ Pod::Spec.new do |s|
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.dependency 'ZIPFoundation', '= 0.9.20'
+  s.dependency 'SMBClient', '= 0.3.1'
   s.dependency 'Google-Mobile-Ads-SDK', '= 13.13.0'
   s.dependency 'GoogleUserMessagingPlatform', '= 3.1.0'
   s.dependency 'GoogleMobileAdsMediationAppLovin', '= 13.7.0.0'

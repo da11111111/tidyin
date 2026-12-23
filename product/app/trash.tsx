@@ -3,7 +3,7 @@ import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, FlatList, Text, useWindowDimensions, View } from 'react-native';
-import { ActionButton, ui } from '../src/ui';
+import { ActionButton, ui, HeaderLine } from '../src/ui';
 import { ScreenBackButton } from '../src/ScreenBackButton';
 
 import { useLabels } from '../src/labels';
@@ -18,6 +18,7 @@ import { readSetting } from '../src/database';
 import { gridColumns, type GridColumns } from '../src/LibraryGridPopover';
 import { libraryStyles } from '../src/libraryStyles';
 import { TrashGridItem } from '../src/TrashGridItem';
+import { EmptyState } from '../src/EmptyState';
 
 export default function Trash() {
   const db = useSQLiteContext();
@@ -111,8 +112,9 @@ export default function Trash() {
 
   return (
     <View style={[libraryStyles.page, { backgroundColor: colors.background }]}>
-      <ScreenBackButton destination="/settings" label={text.settings} testID="trash.back" />
       <View style={libraryStyles.noticeHeader} {...status.header}>
+        <HeaderLine />
+        <ScreenBackButton destination="/settings" label={text.settings} testID="trash.back" />
         <Text accessibilityRole="header" testID="screen.trash" style={[ui.heading, { color: colors.text }]}>{text.trash}</Text>
         {status.card}
       </View>
@@ -128,7 +130,7 @@ export default function Trash() {
         renderItem={({ item }) => focused && root ? <TrashGridItem item={item} rootId={root} columns={columns}
           width={width} visible={focused} text={text} onRestore={() => { void restore([item]); }}
           onPurge={() => confirmPurge(item)} /> : null}
-        ListEmptyComponent={<Text style={{ color: colors.text }}>{text.trashEmpty}</Text>}
+        ListEmptyComponent={<EmptyState symbol="trash" label={text.trashEmpty} />}
       />
       {status.panel}
     </View>

@@ -18,7 +18,7 @@ export function DirectoryTitle({ path, motion, swiped, onSettled, back, hasBack,
   back: ReactNode; hasBack: boolean;
   /** Behind the back button, so a passing name does not show through it. */
   cover: ColorValue;
-  /** The folder's counts, at the right of its name. */
+  /** The folder's counts, under its name. */
   counts: ReactNode; children: ReactNode;
 }) {
   const key = JSON.stringify(path);
@@ -68,14 +68,12 @@ export function DirectoryTitle({ path, motion, swiped, onSettled, back, hasBack,
   return <View style={styles.box} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
     <Animated.View style={[styles.layer, { transform: [{ translateX: x(0) }] }]}>
       {hasBack && <View style={styles.backSpace} />}
-      {children}
-      {counts}
+      <View style={styles.names}>{children}{counts}</View>
     </Animated.View>
     {other !== undefined && <Animated.View pointerEvents="none" accessibilityElementsHidden
       style={[StyleSheet.absoluteFill, styles.layer, { transform: [{ translateX: x(-move.side) }] }]}>
       {other.back && <View style={styles.backSpace} />}
-      {other.node}
-      {other.counts}
+      <View style={styles.names}>{other.node}{other.counts}</View>
     </Animated.View>}
     {/* Always animated: swapping the native-driven value for a plain number leaves it invisible. */}
     {(hasBack || other?.back) && <Animated.View pointerEvents={hasBack ? 'auto' : 'none'}
@@ -89,6 +87,7 @@ export function DirectoryTitle({ path, motion, swiped, onSettled, back, hasBack,
 const styles = StyleSheet.create({
   box: { flex: 1, overflow: 'hidden', minHeight: 44, justifyContent: 'center' },
   layer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  names: { flex: 1 },
   // The button's width and the row's gap, kept free for the button above.
   backSpace: { width: 44 },
   back: { position: 'absolute', left: 0, top: 0, bottom: 0, justifyContent: 'center' },

@@ -29,8 +29,8 @@ export function LibraryBreadcrumb({ text, path, listing, loading, canReturn, scr
         {(['folder', 'video', 'photo'] as const).map((kind) => {
           const count = listing.entries.filter((item) => item.kind === kind).length;
           return count > 0 && <View key={kind} style={styles.folderStat}>
-            <SymbolView name={kind} size={15} tintColor={colors.text} />
-            <Text style={{ color: colors.text }}>{count}</Text>
+            <SymbolView name={kind} size={12} tintColor={colors.text} />
+            <Text style={{ color: colors.text, fontSize: 12 }}>{count}</Text>
           </View>;
         })}
       </View>}

@@ -27,5 +27,9 @@ test('it stays while it is on so that it can be turned off', () => {
 test('the screen uses this condition', async () => {
   const screen = await readFile(new URL('../app/index.tsx', import.meta.url), 'utf8');
   assert.match(screen, /descendantsOffered=\{showsDescendantToggle\(listing, path\.length, returning, showDescendants\)\}/);
-  assert.match(await readFile(new URL('../src/LibraryToolbar.tsx', import.meta.url), 'utf8'), /\{descendantsOffered && \(/);
+  assert.match(await readFile(new URL('../src/LibraryToolbar.tsx', import.meta.url), 'utf8'), /<SlidingSlot shown=\{descendantsOffered\}/);
+  // Not offered means gone once it has slid away, and not to be pressed on the way.
+  const slot = await readFile(new URL('../src/SlidingSlot.tsx', import.meta.url), 'utf8');
+  assert.match(slot, /if \(!mounted\) return null;/);
+  assert.match(slot, /pointerEvents=\{shown \? 'auto' : 'none'\}/);
 });

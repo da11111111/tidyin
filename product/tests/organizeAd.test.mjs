@@ -26,7 +26,7 @@ test('choosing a folder that is already organized offers the ad as well', async 
 });
 
 test('both places that choose a folder offer the ad', async () => {
-  for (const path of ['../app/settings.tsx', '../src/useLibraryNavigation.ts']) {
+  for (const path of ['../src/useManagedFolderSwitch.ts', '../src/useLibraryNavigation.ts']) {
     assert.match(await readFile(new URL(path, import.meta.url), 'utf8'), /advertise: \(\) => adTrigger\('organize'\)/, path);
   }
 });

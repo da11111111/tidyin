@@ -56,8 +56,8 @@ final class ThumbnailStore {
     }
 
     func duration(lease: MediaLease, scope: String, path: String, key: String) throws -> Double? {
-        let seconds = CMTimeGetSeconds(AVURLAsset(url: lease.url).duration)
-        guard seconds.isFinite, seconds > 0 else { return nil }
+        let seconds = CMTimeGetSeconds(lease.asset().duration)
+        guard seconds.isFinite, seconds > 0 else { return tidyinGaveUp(nil) }
         let milliseconds = (seconds * 1000).rounded()
         try manager.createDirectory(at: try sourceDirectory(scope: scope, path: path), withIntermediateDirectories: true)
         try String(milliseconds).write(to: try durationFile(scope: scope, path: path, key: key), atomically: true, encoding: .utf8)
@@ -72,7 +72,7 @@ final class ThumbnailStore {
         let result = directory.appendingPathComponent(hash("\(quality)|\(key)") + ".jpg")
         guard let bytes = imageData(lease: lease, video: video, timeMs: timeMs, quality: quality) else { return nil }
         guard let free = try cache.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity else {
-            throw CocoaError(.fileReadUnknown)
+            throw tidyinGaveUp(CocoaError(.fileReadUnknown))
         }
         guard free >= bytes.count else {
             if !reportedDiskFull {
@@ -89,7 +89,7 @@ final class ThumbnailStore {
     func imageData(lease: MediaLease, video: Bool, timeMs: Double, quality: CGFloat = 0.82) -> Data? {
         let image: CGImage?
         if video {
-            let extractor = AVAssetImageGenerator(asset: AVURLAsset(url: lease.url))
+            let extractor = AVAssetImageGenerator(asset: lease.asset())
             extractor.appliesPreferredTrackTransform = true
             extractor.maximumSize = CGSize(width: 512, height: 512)
             let seconds = timeMs.isFinite ? min(max(0, timeMs), 315_360_000_000) / 1000 : 0
@@ -98,12 +98,17 @@ final class ThumbnailStore {
                 extractor.requestedTimeToleranceAfter = .zero
             }
             do { image = try extractor.copyCGImage(at: CMTime(seconds: seconds, preferredTimescale: 600), actualTime: nil) }
-            catch { tidyinDiagnostic("thumbnail", "videoFrame", error); return nil }
+            catch {
+                tidyinDiagnostic("thumbnail", "videoFrame", error)
+                MediaProbe.reportSome("thumbnail", lease: lease)
+                return nil
+            }
         } else {
             var photo: CGImage?
             var error: NSError?
-            NSFileCoordinator().coordinate(readingItemAt: lease.url, options: [], error: &error) { url in
-                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return }
+            guard let file = diagnosticOptional("thumbnail", "readSource", { try lease.readableURL() }) else { return nil }
+            NSFileCoordinator().coordinate(readingItemAt: file, options: [], error: &error) { url in
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return tidyinGaveUp(()) }
                 photo = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,
@@ -135,7 +140,7 @@ final class ThumbnailStore {
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
         var enumerationError: Error?
         guard let entries = manager.enumerator(at: directory, includingPropertiesForKeys: Array(keys),
-            errorHandler: { _, error in enumerationError = error; return false }) else { throw CocoaError(.fileReadUnknown) }
+            errorHandler: { _, error in enumerationError = error; return false }) else { throw tidyinGaveUp(CocoaError(.fileReadUnknown)) }
         var files: [URL] = []
         for case let url as URL in entries {
             let values = try url.resourceValues(forKeys: keys)
@@ -161,7 +166,7 @@ final class ThumbnailStore {
 
     func configure(qualityName: String) throws -> Bool {
         let qualities: [String: CGFloat] = ["low": 0.55, "balanced": 0.82, "high": 0.95]
-        guard let nextQuality = qualities[qualityName] else { return false }
+        guard let nextQuality = qualities[qualityName] else { return tidyinGaveUp(false) }
         // Quality is part of the cache key. Keep existing images for other
         // quality settings and for manual removal.
         quality = nextQuality

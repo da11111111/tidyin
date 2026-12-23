@@ -11,14 +11,14 @@ import { useTheme } from 'expo-router/react-navigation';
 import { FlatList as GestureFlatList, GestureDetector, RefreshControl } from 'react-native-gesture-handler';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
-import { ActivityIndicator, Button, Pressable, Text, useWindowDimensions, View, type HostInstance } from 'react-native';
+import { Animated, ActivityIndicator, Button, Pressable, Text, useWindowDimensions, View, type HostInstance } from 'react-native';
 
 import { LibraryEntry } from '../src/LibraryEntry';
 import { createLibraryEntryActionServices } from '../src/libraryEntryActionServices';
 import { useLibraryContextOverlay } from '../src/LibraryContextOverlay';
 import { useLibraryListScroll } from '../src/useLibraryListScroll';
+import { useHideOnScroll } from '../src/useHideOnScroll';
 import { partialAccessFor, useLibraryNavigation } from '../src/useLibraryNavigation';
-import { LibraryCell, LibraryCellLayer } from '../src/LibraryCell';
 import { useHighlightedEntry } from '../src/useHighlightedEntry';
 import { useReduceMotion } from '../src/useReduceMotion';
 import { FolderStack } from '../src/FolderStack';
@@ -41,7 +41,7 @@ import { useLibraryStatus } from '../src/useLibraryStatus';
 import { createReflow, useLeaving } from '../src/reflow';
 import { useLanguage } from '../src/language';
 import { selectionPath, type MoveSelection } from '../src/moveSelection';
-import { pickImportFiles, pickImportPhotos } from '../src/rootFiles';
+import { pickImportFiles, pickImportPhotos, isSharedRoot, smbLastFailure } from '../src/rootFiles';
 import type { ScannedEntry } from '../src/scanPlan';
 import type { ZipSelection } from '../src/zipSelection';
 import type { LibraryMatch } from '../src/searchLibrary';
@@ -51,8 +51,10 @@ import { FolderOptimizationModal } from '../src/FolderOptimizationModal';
 import { useStatusCard } from '../src/StatusCard';
 import { useNotices } from '../src/useNotices';
 import { SelectionBar } from '../src/SelectionBar';
+import { smbFailureText } from '../src/smbText';
 import { AddMenuPanel, type AddAction } from '../src/AddMenuPanel';
 import { partialEntryKey } from '../src/partialDirectoryAccess';
+import { EmptyState } from '../src/EmptyState';
 
 export default function Library() {
   const focused = useIsFocused();
@@ -75,7 +77,7 @@ export default function Library() {
   const { measurementVersion, beginDisplayMeasurement, thumbnailDisplayed } = measurements;
   const {
     listRef, listViewportRef, listGeometryRevision, pendingPresses, contextMenuOpen, setContextMenuOpen, isScrollLocked,
-    previewIndex, visibleIndices, viewabilityConfig, onViewableItemsChanged, setPreviewLayer,
+    visibleIndices, viewabilityConfig, onViewableItemsChanged,
     onListLayout, onListScroll, onListScrollBeginDrag, onListScrollEndDrag, onListMomentumScrollBegin, onListMomentumScrollEnd,
     resetScrollPosition, settleScrollPosition, clearScrollPositions, queueScrollPosition, restoreScrollPosition, restoreVersion,
   } = useLibraryListScroll<ScannedEntry | LibraryMatch>();
@@ -113,6 +115,8 @@ export default function Library() {
     });
   usePreviewPrefetch(listing.status === 'complete' ? listing.rootId : '', path, files, focused && !loading);
   const currentColumns = columns;
+  // Held while selecting, where its button ends the selection.
+  const folderRow = useHideOnScroll(JSON.stringify([path, currentColumns, filter, searchOpen, query]), !!selected);
   useLayoutEffect(() => { resetScrollPosition(); }, [currentColumns, resetScrollPosition]);
   const partialListing = listing.status === 'complete' && listing.partial;
   useEffect(() => {
@@ -195,8 +199,8 @@ export default function Library() {
   const renderEntry = (item: ScannedEntry | LibraryMatch, index: number) => <LibraryEntry item={item} ctx={{
               highlighted: item === highlighted,
               entryActionServices, reflow, fading: leave.fading, path, expand, selected, selectedPaths, loading, listing, files, currentColumns, colors, dark, reduceMotion,
-              width, windowHeight, listViewportRef, listGeometryRevision, pendingPresses, previewIndex: index, previewVisible: visibleIndices.has(index), previewActive: previewIndex === index, setPreviewLayer, setContextMenuOpen,
-              text, selection, setFilter, setMoving, setNotice,
+              width, windowHeight, listViewportRef, listGeometryRevision, pendingPresses, previewIndex: index, previewVisible: visibleIndices.has(index), setContextMenuOpen,
+              text, selection, readOnly, setFilter, setMoving, setNotice,
               requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, load, rememberMedia,
               beginMediaReturn: () => beginDisplayMeasurement('mediaReturn', path),
               thumbnailDisplayed, measurementVersion, closeSearch: () => { setQuery(''); setSearchOpen(false); },
@@ -213,11 +217,14 @@ export default function Library() {
   // The list's own buttons for a subfolder go as soon as the way back starts, not when it ends.
   if (leaving !== null && leaving !== JSON.stringify(path)) setLeaving(null);
   const returning = leaving !== null || swipedFrom === JSON.stringify(path);
-  const settleSwipe = useCallback(() => setSwipedFrom(null), []);
+  const settleSwipe = useCallback(() => setSwipedFrom(null), [setSwipedFrom]);
   const status = useStatusCard(useLibraryStatus({ text, listing, recoveryPending, path, load, task, notices }), text, true);
   if (addOpen && (loading || !focused)) setAddOpen(false);
   const pickAdd = (run: () => void) => () => { setAddOpen(false); run(); };
-  const addActions: AddAction[] = indexed && !expanding ? [
+  // A share the app connects to itself can be looked at, not changed.
+  const readOnly = listing.status === 'complete' && isSharedRoot(listing.rootId);
+  const sharedFailure = listing.status === 'complete' || listing.status === 'unselected' ? null : smbLastFailure();
+  const addActions: AddAction[] = indexed && !expanding && !readOnly ? [
     { symbol: 'folder.badge.plus', label: text.createFolder, onPress: pickAdd(requestFolder) },
     { symbol: 'photo.badge.plus', label: text.addPhotoShort, onPress: pickAdd(() => { void importFiles(pickImportPhotos); }) },
     { symbol: 'doc.badge.plus', label: text.addFileShort, onPress: pickAdd(() => { void importFiles(pickImportFiles, false, true); }) },
@@ -248,19 +255,10 @@ export default function Library() {
       {/* Only while there is no list yet: replacing one would rebuild every folder screen. */}
       {loading && listing.status !== 'complete' ? <DelayedSpinner /> : listing.status === 'complete' ? (
         <>
-          <LibraryBreadcrumb text={text} path={path} listing={listing} loading={loading} canReturn={canReturn}
-            screenMotion={screenMotion} swipedFrom={swipedFrom} settleSwipe={settleSwipe}
-            back={() => { setSearchOpen(false); setQuery(''); goBack(); }} />
           {restoringTrash.length > 0 && <View style={styles.fileRow}>
             <Button title={text.restoreHere} disabled={!indexed} onPress={traceLibraryButton('buttonRestore', restoreHere)} />
             <Button title={text.cancel} onPress={traceLibraryButton('buttonCancel', () => router.setParams({ restoreTrash: undefined }))} />
           </View>}
-          <LibraryToolbar text={text} language={language}
-            selectable={indexed || (partialAccess?.listing === listing && partialAccess.keys.size > 0)} selected={!!selected}
-            toggleSelecting={() => { directoryBackgroundRefresh.cancel(); setSelected(selected ? null : []); }}
-            descendantsOffered={showsDescendantToggle(listing, path.length, returning, showDescendants)} showDescendants={showDescendants}
-            toggleDescendants={() => { setExpanded(null); setShowDescendants(!showDescendants); }}
-            sortButton={sortButton} gridButton={gridButton} chooseSort={chooseSort} chooseGrid={chooseGrid} />
           <LibrarySortPopover anchor={sortAnchor} reduceMotion={reduceMotion} text={text} order={order} setOrder={chooseOrder}
             filter={filter} setFilter={chooseFilter} onClose={() => setSortAnchor(null)} />
           <LibraryGridPopover anchor={gridAnchor} reduceMotion={reduceMotion} text={text} columns={columns}
@@ -273,24 +271,41 @@ export default function Library() {
           <View ref={listViewportRef} collapsable={false} style={{ flex: 1, marginHorizontal: -12 }} onLayout={onListLayout}>
           <FolderStack root={listing.status === 'complete' ? listing.rootId : ''} path={path} background={colors.background}
             nativeBack={nativeBack && swipesAllowed} onBack={goBack} onMotion={setScreenMotion} onSwiped={setSwipedFrom} onLeaving={setLeaving} render={() => <>
-          <LibraryCellLayer.Provider value={previewIndex === null ? null : Math.floor(previewIndex / currentColumns)}>
           <GestureFlatList ref={(list) => { listRef.current = list; }} simultaneousWith={directorySwipes} key={currentColumns} testID={`library.layout.${currentColumns}`} numColumns={currentColumns} data={files}
-            CellRendererComponent={LibraryCell} extraData={{ previewIndex, visibleIndices, highlighted }} scrollEnabled={!contextMenuOpen}
+            extraData={{ visibleIndices, highlighted }} scrollEnabled={!contextMenuOpen}
             onScrollToIndexFailed={onScrollToIndexFailed}
             initialNumToRender={8} maxToRenderPerBatch={8} windowSize={5}
             viewabilityConfig={viewabilityConfig} onViewableItemsChanged={onViewableItemsChanged}
-            refreshControl={<RefreshControl refreshing={pulled} tintColor={colors.text}
+            refreshControl={<RefreshControl refreshing={pulled} tintColor={colors.text} progressViewOffset={folderRow.height}
               onRefresh={() => { setPulled(true); void load(path, false, true).finally(() => setPulled(false)); }} />}
-            scrollEventThrottle={16} onScrollBeginDrag={onListScrollBeginDrag} onScrollEndDrag={(event) => { settleScrollPosition(path, event); onListScrollEndDrag(); }}
-            onMomentumScrollBegin={onListMomentumScrollBegin} onMomentumScrollEnd={(event) => { settleScrollPosition(path, event); onListMomentumScrollEnd(); }} onScroll={(event) => onListScroll(path, event)}
+            scrollEventThrottle={16} onScrollBeginDrag={() => { folderRow.onDrag(); onListScrollBeginDrag(); }} onScrollEndDrag={(event) => { settleScrollPosition(path, event); onListScrollEndDrag(); }}
+            onMomentumScrollBegin={onListMomentumScrollBegin} onMomentumScrollEnd={(event) => { settleScrollPosition(path, event); onListMomentumScrollEnd(); }} onScroll={(event) => { folderRow.onScroll(event); onListScroll(path, event); }}
             keyExtractor={(item) => 'parentPath' in item ? [...item.parentPath, item.name].join('/') : item.name}
             renderItem={({ item, index }) => renderEntry(item, index)}
             keyboardShouldPersistTaps="handled"
             // Keep the last row reachable above the floating selection bar.
-            contentContainerStyle={selected ? { paddingBottom: 80 } : undefined}
-            ListEmptyComponent={expanding || listing.partial ? undefined : opening ? <DelayedSpinner /> : <Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
-          </LibraryCellLayer.Provider>
+            contentContainerStyle={[{ paddingTop: folderRow.height }, selected && { paddingBottom: 80 }]}
+            scrollIndicatorInsets={{ top: folderRow.height }}
+            ListEmptyComponent={expanding || listing.partial ? undefined : opening ? <DelayedSpinner /> : <EmptyState symbol="folder" label={text.emptyFolder} />} />
             </>} />
+          {/* Over the top of the list, so the entries keep pace with the finger while it leaves. */}
+          <View pointerEvents="box-none" style={styles.folderRowClip}>
+          <Animated.View onLayout={folderRow.onLayout} style={[styles.folderRowOver,
+            { backgroundColor: colors.background, transform: [{ translateY: folderRow.translateY }] }]}>
+            <View style={styles.folderRow}>
+              <LibraryBreadcrumb text={text} path={path} listing={listing} loading={loading} canReturn={canReturn}
+                screenMotion={screenMotion} swipedFrom={swipedFrom} settleSwipe={settleSwipe}
+                back={() => { setSearchOpen(false); setQuery(''); goBack(); }} />
+              <LibraryToolbar text={text} language={language}
+                selectable={!readOnly && (indexed || (partialAccess?.listing === listing && partialAccess.keys.size > 0))} selected={!!selected}
+                toggleSelecting={() => { directoryBackgroundRefresh.cancel(); setSelected(selected ? null : []); }}
+                descendantsOffered={showsDescendantToggle(listing, path.length, returning, showDescendants)} showDescendants={showDescendants}
+                toggleDescendants={() => { setExpanded(null); setShowDescendants(!showDescendants); }}
+                sortButton={sortButton} gridButton={gridButton} chooseSort={chooseSort} chooseGrid={chooseGrid}
+                reduceMotion={reduceMotion} />
+            </View>
+          </Animated.View>
+          </View>
           <SelectionBar open={!!selected} count={selected?.length ?? 0} countLabel={text.itemCount} reduceMotion={reduceMotion} actions={[
             { symbol: 'folder', label: text.move, onPress: traceLibraryButton('buttonMove', () => setMoving(selected)) },
             { symbol: 'doc.zipper', label: text.compress, testID: 'library.compress', onPress: traceLibraryButton('buttonCompress', () => requestZip()) },
@@ -302,13 +317,13 @@ export default function Library() {
         </>
       ) : (
         <Text style={{ color: colors.text }}>
-          {listing.status === 'unselected' ? text.chooseFolderHint
+          {sharedFailure ? smbFailureText(sharedFailure, text) : listing.status === 'unselected' ? text.chooseFolderHint
             : listing.status === 'needs_access' ? text.folderAccess
               : listing.status === 'missing' ? text.folderMissing : text.folderUnavailable}
         </Text>
       )}
       {status.panel}
-      <AddMenuPanel open={addOpen} top={status.headerBottom} actions={addActions} emptyText={text.addUnavailable}
+      <AddMenuPanel open={addOpen} top={status.headerBottom} actions={addActions} emptyText={readOnly ? text.smbReadOnly : text.addUnavailable}
         closeLabel={text.cancel} onClose={() => setAddOpen(false)} />
     </View>
     <DeleteConfirmationModal

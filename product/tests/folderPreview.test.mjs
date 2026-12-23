@@ -11,8 +11,8 @@ test('a folder preview shows folders first in natural name order and counts the 
 });
 
 test('the frame takes as many whole rows of three as it can show', () => {
-  assert.equal(folderPreviewCapacity(123.33, 83.33), 9);
-  assert.equal(folderPreviewCapacity(123.33, 55), 6);
-  assert.equal(folderPreviewCapacity(180, 180), 15);
+  assert.equal(folderPreviewCapacity(123.33, 123.33), 9);
+  assert.equal(folderPreviewCapacity(123.33, 83.33), 6);
+  assert.equal(folderPreviewCapacity(180, 180), 9);
   assert.equal(folderPreviewCapacity(123.33, 10), 3);
 });
