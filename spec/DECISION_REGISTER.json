@@ -2,6 +2,29 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-HEADER-LINE",
+      "decision_date": "2026-12-23",
+      "decision": "全画面の見出し行の下に端から端まで1ptの線を引き、高さをそろえる。戻るのある画面は「‹」と見出しを1行にする。見出し行はどの画面でも上に固定する。",
+      "grounds": "画面がすっきりするという利用者の指示。モックの案Aを利用者が選び、線は細いので太くするよう指示した。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "ヘッダーの下部に線置こう。すっきりするきがする　全画面　位置は同じ。",
+          "A",
+          "もう少し太く",
+          "設定のヘッダーだけうごくが"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-UNSETTLED-RECORDS",
       "decision": "未完了の記録があっても全体の操作を止めず、判定できない対象だけを操作不可にする。別ドライブの削除は完全削除。アプリ専用ごみ箱は全項目を表示する。",
       "decision_date": "2026-12-23",
