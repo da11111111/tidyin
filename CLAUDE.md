@@ -14,6 +14,8 @@ mainへの反映は、ユーザーがリリースを明示的に判定した場�
 
 実装作業では `product` の `npm run check:build` を実行します。設定済みpre-pushとGitHub Actionsの検査は省略しません。CIはフェーズ最終コミットで確認し、失敗時は原因を追って修正します。
 
+不具合の調査では、次に起きそうな失敗まで予測して、IPAを作る前に診断ログを仕込みます。1回のIPAで原因を切り分けられる状態にし、変更のたびにIPAを作って実機確認を繰り返しません。ネイティブの変更はまとめて1回のIPAにします。ログにファイル名・パス・個人データは記録しません。
+
 GitHub Actions実行時は、ユーザーから継続的に許可されている手順に従い、必要に応じてリポジトリを一時公開し、関連する全CIが終了した後に必ず非公開へ戻します。この手順の再承認は求めません。公開状態は実行前後にGitHubから確認し、Actionsの課金上限は変更しません。詳細は `tidyin-ci-operations` Skillを参照してください。
 
 実ファイルの安全、例外診断、SOLID、自動テストについては [`spec/AGENTS.md`](spec/AGENTS.md) と関連するSkillに従います。詳細手順は `ai/skills/`、確定仕様は `spec/` に置きます。
@@ -34,6 +36,10 @@ GitHub Actions実行時は、ユーザーから継続的に許可されている
 | レビュー | [tidyin-review-quality](ai/skills/tidyin-review-quality/SKILL.md) と、そこに挙がる各スキル |
 
 スキル内の「仕様担当と実装担当の段階承認」と「Hook と承認記録」はCodex専用のため適用しません。
+
+## レビュー必須
+
+実装を変えたら、push・PR作成・IPAビルド・CI起動の前に [tidyin-review-quality](ai/skills/tidyin-review-quality/SKILL.md) と7項目のスキルを読み、差分をレビューします。結果（`qualityChecks` と `unverified`）をJSONにし、`python -I -X utf8 .claude/hooks/require_skill.py record <作業ツリー> <JSON>` で記録します。`develop` と違う `product` で記録がないと、フックが操作を止めます。
 
 ## 仕様の適用ルール
 

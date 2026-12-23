@@ -2,6 +2,73 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-24-FOLDER-ROW",
+      "decision_date": "2026-12-24",
+      "decision": "ライブラリの操作ボタンをフォルダ名の枠の横に置き、件数は名前の下にする。この行はスクロールに追従して隠れ、戻る。",
+      "grounds": "一覧を広く使うという利用者の指示。モックの案Aを利用者が選んだ。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "フォルダ名のよこスペースあけてそこに設置しよう",
+          "A",
+          "いや閉じる開くはスクロールに追従"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-ICON-SLIDE",
+      "decision_date": "2026-12-24",
+      "decision": "ライブラリの下位表示と選択のボタンは、右隣のボタンの下から滑り出入りし、フォルダ名の枠は同じ時間で伸び縮みする。",
+      "grounds": "場所によるアイコン数の変化に動きを付けるという利用者の指示。モックの案Bを利用者が選んだ。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "いるファイルによって本とかソートのアイコン数ってかわるじゃん。ここアニメーション付けたい",
+          "B　一覧上なら選択も適用されるよね？",
+          "フォルダ名のわくもそれで"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-23-HEADER-LINE",
+      "decision_date": "2026-12-23",
+      "decision": "全画面の見出し行の下に端から端まで1ptの線を引き、高さをそろえる。戻るのある画面は「‹」と見出しを1行にする。見出し行はどの画面でも上に固定する。",
+      "grounds": "画面がすっきりするという利用者の指示。モックの案Aを利用者が選び、線は細いので太くするよう指示した。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "ヘッダーの下部に線置こう。すっきりするきがする　全画面　位置は同じ。",
+          "A",
+          "もう少し太く",
+          "設定のヘッダーだけうごくが"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-UNSETTLED-RECORDS",
       "decision": "未完了の記録があっても全体の操作を止めず、判定できない対象だけを操作不可にする。別ドライブの削除は完全削除。アプリ専用ごみ箱は全項目を表示する。",
       "decision_date": "2026-12-23",
@@ -619,7 +686,8 @@
         "spec/DESIGN.md",
         "spec/REQUIREMENTS.md",
         "spec/UI_DESIGN.md",
-        "spec/TEST_SPEC.md"
+        "spec/TEST_SPEC.md",
+        "spec/addenda/folder-hierarchy.md"
       ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "local_checks_passed",
@@ -784,9 +852,13 @@
       "grounds": "IPAの更新後に以前のお気に入りと再生履歴が表示されないという利用者の報告。端末の件数診断で、記録が以前の登録側に残っていることを確認した。",
       "source": {
         "system": "claude-code",
-        "excerpts": ["IPA更新前に設定してたお気に入りとか見れないけど"]
+        "excerpts": [
+          "IPA更新前に設定してたお気に入りとか見れないけど"
+        ]
       },
-      "formal_targets": ["spec/PHASE19_PERFORMANCE.md"],
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md"
+      ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "local_checks_passed_and_restore_confirmed_on_device",
       "git_status": "committed",
@@ -800,9 +872,17 @@
       "grounds": "動画の左右スワイプでビューアが閉じて開き直していたため、純正の写真アプリに近い操作にするという利用者の指示。",
       "source": {
         "system": "claude-code",
-        "excerpts": ["希望はiPhoneの純正のような挙動", "その案で作って"]
+        "excerpts": [
+          "希望はiPhoneの純正のような挙動",
+          "その案で作って"
+        ]
       },
-      "formal_targets": ["spec/REQUIREMENTS.md", "spec/UI_DESIGN.md", "spec/PHASE8_DESIGN.md", "spec/TEST_SPEC.md"],
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/PHASE8_DESIGN.md",
+        "spec/TEST_SPEC.md"
+      ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "local_checks_passed_native_build_and_device_check_pending",
       "git_status": "committed",
@@ -903,9 +983,20 @@
       "grounds": "ユーザーが各項目を指摘・指定し、実機で確認した。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["全ての位置を同じにしないと気持ち悪い", "Bで直して", "削除ボタン赤くして", "ok おかしくない。"]
+        "excerpts": [
+          "全ての位置を同じにしないと気持ち悪い",
+          "Bで直して",
+          "削除ボタン赤くして",
+          "ok おかしくない。"
+        ]
       },
-      "formal_targets": ["spec/REQUIREMENTS.md", "spec/UI_DESIGN.md", "product/app/history.tsx", "product/src/directorySnapshot.ts", "product/src/libraryScrollCoordinator.ts"],
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "product/app/history.tsx",
+        "product/src/directorySnapshot.ts",
+        "product/src/libraryScrollCoordinator.ts"
+      ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "user_reported_device_ok",
       "git_status": "committed_in_work_branch",
@@ -919,9 +1010,18 @@
       "grounds": "ユーザーが3画面の見た目がばらばらなのは統一感がないと指摘し、お気に入りと再生履歴にもグリッド選択を求めた。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["３つの画面バラバラにするのは統一感がなさすぎる", "お気に入りと再生履歴にもグリッド選択出来るようにするべきだと思う。", "全て削除ではなく、削除ボタンにしよう。"]
+        "excerpts": [
+          "３つの画面バラバラにするのは統一感がなさすぎる",
+          "お気に入りと再生履歴にもグリッド選択出来るようにするべきだと思う。",
+          "全て削除ではなく、削除ボタンにしよう。"
+        ]
       },
-      "formal_targets": ["spec/UI_DESIGN.md", "product/src/MediaGrid.tsx", "product/app/favorites.tsx", "product/app/history.tsx"],
+      "formal_targets": [
+        "spec/UI_DESIGN.md",
+        "product/src/MediaGrid.tsx",
+        "product/app/favorites.tsx",
+        "product/app/history.tsx"
+      ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "user_reported_device_ok",
       "git_status": "committed_in_work_branch",
@@ -935,9 +1035,17 @@
       "grounds": "ユーザーがグリッド選択の文字を不要とし、並び替えメニューがごちゃついていると指摘して、モックで形を指定した。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["一覧のグリッド選択モードだけど、文字いらない。アイコンだけでいい", "すべてがリストはおかしいな。ALL とか？　その他はetc", "この形で作って"]
+        "excerpts": [
+          "一覧のグリッド選択モードだけど、文字いらない。アイコンだけでいい",
+          "すべてがリストはおかしいな。ALL とか？　その他はetc",
+          "この形で作って"
+        ]
       },
-      "formal_targets": ["spec/UI_DESIGN.md", "product/src/LibrarySortPopover.tsx", "product/src/LibraryGridPopover.tsx"],
+      "formal_targets": [
+        "spec/UI_DESIGN.md",
+        "product/src/LibrarySortPopover.tsx",
+        "product/src/LibraryGridPopover.tsx"
+      ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "user_reported_device_ok",
       "git_status": "committed_in_work_branch",
@@ -951,9 +1059,16 @@
       "grounds": "ユーザーが検索UIの変更を指示し、全体検索は不要と指定した。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["右上検索ボタン押した時のUIも変えたい", "全ていらない　選択されているディレクトリないのみ検索"]
+        "excerpts": [
+          "右上検索ボタン押した時のUIも変えたい",
+          "全ていらない　選択されているディレクトリないのみ検索"
+        ]
       },
-      "formal_targets": ["spec/REQUIREMENTS.md", "product/app/index.tsx", "product/src/useLibraryResults.ts"],
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "product/app/index.tsx",
+        "product/src/useLibraryResults.ts"
+      ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "user_reported_device_ok",
       "git_status": "committed_in_work_branch",
@@ -967,9 +1082,17 @@
       "grounds": "外部のフォームではアプリ内で完結しないとのユーザー指摘。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["は、アプリ内で完結してなくて嫌だな。", "その形で作って"]
+        "excerpts": [
+          "は、アプリ内で完結してなくて嫌だな。",
+          "その形で作って"
+        ]
       },
-      "formal_targets": ["spec/REQUIREMENTS.md", "product/app/contact.tsx", "product/src/contactForm.ts", "product/support/contact-form.gs"],
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "product/app/contact.tsx",
+        "product/src/contactForm.ts",
+        "product/support/contact-form.gs"
+      ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "user_reported_device_ok",
       "git_status": "committed_in_work_branch",
@@ -983,9 +1106,16 @@
       "grounds": "ユーザーが提案の2項目の追加と、開発用項目を製品版で消すことを指示した。掲載文と連絡先は未決定。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["うえ２個追加。", "ログ、バックアップは開発用　製品版の時消す"]
+        "excerpts": [
+          "うえ２個追加。",
+          "ログ、バックアップは開発用　製品版の時消す"
+        ]
       },
-      "formal_targets": ["spec/REQUIREMENTS.md", "product/app/settings.tsx", "product/src/appInfo.ts"],
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "product/app/settings.tsx",
+        "product/src/appInfo.ts"
+      ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_device_validation",
       "git_status": "committed_in_work_branch",
@@ -999,9 +1129,18 @@
       "grounds": "ユーザーが設定画面のレイアウト調整を指定した。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["設定画面に関してレイアウト調整", "サムネイル品質いらない　消して。", "容量の大きい～もいらない。けして。"]
+        "excerpts": [
+          "設定画面に関してレイアウト調整",
+          "サムネイル品質いらない　消して。",
+          "容量の大きい～もいらない。けして。"
+        ]
       },
-      "formal_targets": ["spec/REQUIREMENTS.md", "spec/UI_DESIGN.md", "product/app/settings.tsx", "product/src/ui.tsx"],
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "product/app/settings.tsx",
+        "product/src/ui.tsx"
+      ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "user_reported_device_ok",
       "git_status": "committed_in_work_branch",
@@ -1015,9 +1154,19 @@
       "grounds": "ステータスカードを他のメッセージにも使う設計をユーザーと確認した。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["いや設計必要でしょ。ステータスカード", "注意なんていらなくね。", "成功したときは？押せない？", "押せなくていい"]
+        "excerpts": [
+          "いや設計必要でしょ。ステータスカード",
+          "注意なんていらなくね。",
+          "成功したときは？押せない？",
+          "押せなくていい"
+        ]
       },
-      "formal_targets": ["spec/UI_DESIGN.md", "product/src/StatusCard.tsx", "product/src/statusSummary.ts", "product/src/useNotices.ts"],
+      "formal_targets": [
+        "spec/UI_DESIGN.md",
+        "product/src/StatusCard.tsx",
+        "product/src/statusSummary.ts",
+        "product/src/useNotices.ts"
+      ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_device_validation",
       "git_status": "committed_in_work_branch",
@@ -1031,9 +1180,20 @@
       "grounds": "取り込み結果の文章が画面上部に出て内容が伝わらないとのユーザー指摘。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["トップに文言を出したくない。ステータスカードに失敗と表示させる。", "押したらカードが大きくなるイメージ。", "この形で作って", "フェーズ２１で"]
+        "excerpts": [
+          "トップに文言を出したくない。ステータスカードに失敗と表示させる。",
+          "押したらカードが大きくなるイメージ。",
+          "この形で作って",
+          "フェーズ２１で"
+        ]
       },
-      "formal_targets": ["spec/UI_DESIGN.md", "spec/TEST_SPEC.md", "product/src/StatusCard.tsx", "product/src/useLibraryFileActions.ts", "product/app/index.tsx"],
+      "formal_targets": [
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "product/src/StatusCard.tsx",
+        "product/src/useLibraryFileActions.ts",
+        "product/app/index.tsx"
+      ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "user_reported_device_ok",
       "git_status": "committed_in_work_branch",
@@ -1047,9 +1207,14 @@
       "grounds": "実機の診断ログで、SMBへの取り込みの確定がrenameatx_npの非対応（POSIX 45）により失敗したことを確認し、ユーザーが原因の修正を指示。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["1"]
+        "excerpts": [
+          "1"
+        ]
       },
-      "formal_targets": ["spec/TEST_SPEC.md", "product/modules/tidyin-files/ios/ExclusiveMove.swift"],
+      "formal_targets": [
+        "spec/TEST_SPEC.md",
+        "product/modules/tidyin-files/ios/ExclusiveMove.swift"
+      ],
       "reflection_status": "reflected_in_work_branch",
       "verification_status": "pending_ipa_build_and_device_validation",
       "git_status": "committed_in_work_branch",
@@ -1063,7 +1228,11 @@
       "grounds": "写真の選択画面を下スワイプで閉じると一覧が読込中のままになる不具合。開始の記録後に返事がないことを確認し、ユーザーが根本対応を選択。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["したスワイプ", "Aで直す", "ファイルも同様"]
+        "excerpts": [
+          "したスワイプ",
+          "Aで直す",
+          "ファイルも同様"
+        ]
       },
       "formal_targets": [
         "spec/UI_DESIGN.md",
@@ -1084,7 +1253,11 @@
       "grounds": "ユーザーが案Bを＋ボタンから上に出す形で指定し、提示したイメージ（管理フォルダ選択を外す説明を含む）の作成を指示。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["案bかつ＋ボタンから映えるように上にだしたい。", "この形で作って", "文言もっとシンプルでいい"]
+        "excerpts": [
+          "案bかつ＋ボタンから映えるように上にだしたい。",
+          "この形で作って",
+          "文言もっとシンプルでいい"
+        ]
       },
       "formal_targets": [
         "spec/UI_DESIGN.md",
@@ -1104,7 +1277,10 @@
       "grounds": "従来の文字ボタンの帯が安っぽいというユーザーの指摘に対し2案を提示し、ユーザーが案Bを選択。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["Bで。", "okでした"]
+        "excerpts": [
+          "Bで。",
+          "okでした"
+        ]
       },
       "formal_targets": [
         "spec/UI_DESIGN.md",
@@ -1124,7 +1300,9 @@
       "grounds": "計測で要求の約9割が保存番号で失敗し、読み直しに約0.3秒（保存番号で出た場合は約0.01秒）。ユーザーが実施を指示。別DBとするのは本体DBの移行を避ける設計判断。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["入れて"]
+        "excerpts": [
+          "入れて"
+        ]
       },
       "formal_targets": [
         "spec/PHASE19_PERFORMANCE.md",
@@ -1145,7 +1323,10 @@
       "grounds": "スクロール中に表紙が順次表示され、中央値約0.45秒・遅い側約2秒を計測。ユーザーがCとAの実施を指示。写真・動画一覧の先読みは含めない。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["C+Aが妥当？", "入れて"]
+        "excerpts": [
+          "C+Aが妥当？",
+          "入れて"
+        ]
       },
       "formal_targets": [
         "spec/PHASE19_PERFORMANCE.md",
@@ -1166,7 +1347,9 @@
       "grounds": "読み直しの約15秒間、作成済みサムネイルの表示が待たされた。ユーザーが案Aを選択。根本対応（読み込み中のロック解消、IPA再ビルド）は行っていない。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["Aで直す"]
+        "excerpts": [
+          "Aで直す"
+        ]
       },
       "formal_targets": [
         "spec/PHASE19_PERFORMANCE.md",
@@ -1186,7 +1369,10 @@
       "grounds": "ユーザーの仕様指示。直下に写真がなく子孫にある場合に子孫の写真を使うのは、既存の扱いを維持する設計判断。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["最適化中、ファイル内に写真が存在する場合それを採用。ない場合サムネはいらない。", "写真がある場合、ファイル内の先頭の写真でいいよ。"]
+        "excerpts": [
+          "最適化中、ファイル内に写真が存在する場合それを採用。ない場合サムネはいらない。",
+          "写真がある場合、ファイル内の先頭の写真でいいよ。"
+        ]
       },
       "formal_targets": [
         "spec/REQUIREMENTS.md",
@@ -1207,7 +1393,9 @@
       "grounds": "ユーザーの不具合報告（写真を押すと開けない）への対応。原因が番号ずれであることはログのエラーからの推定。前後の項目を照合しないのは、開くまでの遅延を避ける実装上の設計判断で、読み取り専用の表示に限る。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["写真等を押すと「ファイルを開けません。形式や～」とでる"]
+        "excerpts": [
+          "写真等を押すと「ファイルを開けません。形式や～」とでる"
+        ]
       },
       "formal_targets": [
         "spec/PHASE19_PERFORMANCE.md",
@@ -1228,7 +1416,10 @@
       "grounds": "ユーザーの画面表示の指示。2秒で消す指定は、実機で完了表示を確認した後の指示。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["完了したらくるくるではなく緑●にして、完了！にして", "完了後２秒後に見えなくして。"]
+        "excerpts": [
+          "完了したらくるくるではなく緑●にして、完了！にして",
+          "完了後２秒後に見えなくして。"
+        ]
       },
       "formal_targets": [
         "spec/PHASE19_PERFORMANCE.md",
@@ -1272,7 +1463,9 @@
       "grounds": "SMBで281フォルダが番号不一致により除外されたログを受けた、段階1（読み込みの修正）の実施指示。番号が一覧のたびに変わるという原因は推定。比較する属性は実装上の設計判断。",
       "source": {
         "system": "Claude Code session",
-        "excerpts": ["1から進めて"]
+        "excerpts": [
+          "1から進めて"
+        ]
       },
       "formal_targets": [
         "spec/PHASE19_PERFORMANCE.md",
@@ -2334,7 +2527,9 @@
       "source": {
         "system": "Codex conversation",
         "thread_id": "01a27421-e2b5-7612-88e8-04e883ef6234",
-        "excerpts": ["一部の項目を読み込めませんでした これも解決して"]
+        "excerpts": [
+          "一部の項目を読み込めませんでした これも解決して"
+        ]
       },
       "formal_targets": [
         "spec/REQUIREMENTS.md",
@@ -2376,6 +2571,78 @@
       "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-21"
+    },
+    {
+      "id": "DEC-2026-12-23-SMB-DIRECT",
+      "decision_date": "2026-12-23",
+      "decision": "アプリから直接SMB接続する（F21）。部品はSMBClient（MIT、SMB 2系）。管理フォルダ画面に追加の2項目と最近使ったフォルダ10件を置く。起動時と切断時は自動で再接続する。",
+      "grounds": "標準ファイルアプリを経由せずに接続と切り替えをしたいというユーザーの依頼。自宅の共有は暗号化を必須にしていない。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "「SMB接続」がいいな、それじゃ進めて。",
+          "最大１０件で。再生履歴と同じような作りで。",
+          "自動接続はほしい。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/TEST_SPEC.md",
+        "spec/TBD.md",
+        "spec/TRACEABILITY.json"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-NO-LIST-VIEW",
+      "decision_date": "2026-12-23",
+      "decision": "一覧（1列）表示と三点リーダーのボタンはない。項目の操作は長押し（読み上げではカスタム操作）で開く。以前の決定にある三点リーダーの記述はこの決定で置き換える。",
+      "grounds": "列の選択は2・3・4列だけで、三点リーダーは画面に出ない。ユーザーが仕様の文言と未使用のコードの削除を指示した。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "三点リーダーはもうないです。",
+          "両方消して"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/TBD.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-19-COVER-WORDING",
+      "decision_date": "2026-12-19",
+      "decision": "項目メニューの文言は「表紙に設定」とし、「所属フォルダの」「動画のフレームを」を付けない。写真は押すとそのまま設定し、動画は再生する。",
+      "grounds": "文言が長すぎるというユーザーの指摘。当時は台帳に記録されず、画面の文言にも反映されていなかったため、2026-12-23に記録した。",
+      "source": {
+        "system": "Codex",
+        "excerpts": [
+          "長すぎ。表紙に設定　でいい。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-23"
     }
   ]
 }
