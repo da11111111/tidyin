@@ -2,6 +2,30 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-VIEW-SETTINGS-ORIENTATION",
+      "decision": "フィルター条件とグリッドは保存する。動画のサムネイルに再生時間を表示する。写真・動画以外は横画面を禁止する。ヘッダーの管理フォルダ名は押せなくする。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者の指示。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "検索条件、グリッドなどは保存するべきです。",
+          "検索条件❌　フィルター条件",
+          "サムネイルは動画の場合時間がわかるように　再生履歴を参考に",
+          "写真・動画以外横画面禁止",
+          "ヘッダーにあるディレクトリ押せなくしていい"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-NEW-FOLDER-COVERS",
       "decision": "引っぱり更新で中身が未保存のフォルダがある場合は、表紙が見つかるまでの範囲を裏で調べて保存する。",
       "decision_date": "2026-12-23",
