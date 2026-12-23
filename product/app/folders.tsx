@@ -3,7 +3,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
-import { ActionSheetIOS, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { reportException } from '../src/diagnostics.ts';
 import { FolderOptimizationModal } from '../src/FolderOptimizationModal';
@@ -11,6 +11,7 @@ import { useLabels } from '../src/labels';
 import { activeRootId, folderHistory, isNetworkRoot, folderScreenAvailable, FolderFailure, openRecentFolder, removeRecentFolder, selectRoot, smbLastFailure, type RecentFolder } from '../src/rootFiles';
 import { ScreenBackButton } from '../src/ScreenBackButton';
 import { smbFailureText } from '../src/smbText';
+import { SwipeToDelete } from '../src/SwipeToDelete';
 import { SettingsGroup, SettingsRow, ui } from '../src/ui';
 import { useManagedFolderSwitch } from '../src/useManagedFolderSwitch';
 
@@ -67,12 +68,6 @@ export default function ManagedFolders() {
     ]);
   }
 
-  function actions(entry: RecentFolder) {
-    ActionSheetIOS.showActionSheetWithOptions({
-      title: entry.label, options: [text.removeFromList, text.cancel], cancelButtonIndex: 1, destructiveButtonIndex: 0,
-    }, (index) => { if (index === 0) remove(entry); });
-  }
-
   const current = recent.find((entry) => entry.active);
   const others = recent.filter((entry) => !entry.active);
   const shared = (entry?: RecentFolder) => entry ? entry.kind === 'smb' || !!entry.network : false;
@@ -122,16 +117,20 @@ export default function ManagedFolders() {
     </SettingsGroup>
     <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.recentFolders}</Text>
     {others.length ? <SettingsGroup>
-      {others.map((entry) => <Pressable key={entry.id} accessibilityRole="button" testID="folders.recent"
+      {others.map((entry) => <SwipeToDelete key={entry.id} label={text.delete} onDelete={() => remove(entry)}>
+        <Pressable accessibilityRole="button" testID="folders.recent"
         accessibilityLabel={`${entry.label} ${detail(entry)}`}
-        onPress={() => { void open(entry); }} onLongPress={() => actions(entry)}
+        onPress={() => { void open(entry); }}
+        accessibilityActions={[{ name: 'delete', label: text.removeFromList }]}
+        onAccessibilityAction={() => remove(entry)}
         style={({ pressed }) => [styles.row, { borderBottomColor: colors.border, opacity: pressed ? 0.65 : 1 }]}>
         {icon(shared(entry))}
         <View style={styles.names}>
           <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16 }}>{entry.label}</Text>
           <Text numberOfLines={1} style={muted}>{detail(entry)}</Text>
         </View>
-      </Pressable>)}
+        </Pressable>
+      </SwipeToDelete>)}
     </SettingsGroup> : <Text style={{ color: colors.text }}>
       {folderScreenAvailable() ? text.noRecentFolders : text.smbNeedsUpdate}
     </Text>}
