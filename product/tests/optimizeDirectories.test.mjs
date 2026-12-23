@@ -191,3 +191,24 @@ test('a network folder that leads back to itself stops at a fixed depth', async 
   assert.equal(result.complete, false);
   assert.equal(h.events.filter(([kind]) => kind === 'index').length, 65);
 });
+
+test('a folder removed since its parent was saved does not fail the scan', async () => {
+  for (const [names, complete] of [
+    [new Set(['b']), true],
+    [new Set(['a', 'b']), false],
+    [null, false],
+  ]) {
+    const asked = [];
+    const h = harness({ '': listing([folder('a'), folder('b')]), a: { status: 'incomplete' }, b: listing([]) }, {
+      names: async (path) => { asked.push(path.join('/')); return names; },
+    });
+    assert.equal((await h.run()).complete, complete);
+    assert.deepEqual(asked, ['']);
+    assert.equal(h.events.some(([kind, path]) => kind === 'index' && path === 'b'), true);
+  }
+});
+
+test('a parent that cannot be read again keeps the failure', async () => {
+  const h = harness({ '': listing([folder('a')]), a: { status: 'incomplete' } }, { names: async () => { throw new Error('offline'); } });
+  assert.equal((await h.run()).complete, false);
+});

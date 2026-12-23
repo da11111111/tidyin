@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { measurePerformance, reportDiagnostic, reportException } from './diagnostics';
 import { createBackgroundScan } from './backgroundScan';
 import { readPublicDirectory } from './archiveDisposal';
-import { readAndIndex } from './libraryRefresh';
+import { readAndIndex, refreshCachedDirectory } from './libraryRefresh';
 import { optimizeSelection } from './optimizeDirectories';
 import { hasCompleteDirectorySnapshots, readDirectorySnapshot } from './directorySnapshot';
 import { activeRootId, getThumbnail, observeFile, validateDirectory } from './rootFiles';
@@ -78,6 +78,11 @@ export function optimizeSelectedDirectory(db: SQLiteDatabase, rootId: string, op
       active,
       discover: discovery.discover,
       validate: discovery.validate,
+      names: async (path) => {
+        const { listing, indexed } = await refreshCachedDirectory(db, path, rootId, signal);
+        return indexed && listing.status === 'complete' && !listing.partial
+          ? new Set(listing.entries.map(({ name }) => name)) : null;
+      },
       index: async (plan) => {
         if (!plan.cached && plan.revision === undefined) throw new Error('Folder revision is unavailable');
         // Descendants run beside user operations, so they never start recovery work.

@@ -46,6 +46,8 @@ export async function optimizeSelection<T extends IndexedDirectory>(
     discover: (path: readonly string[], identity: string | null) => Promise<DirectoryDiscovery>;
     validate: (plan: DirectoryPlan) => Promise<boolean>;
     index: (plan: DirectoryPlan) => Promise<T>;
+    /** Reads a folder again, saves it, and returns the names in it now; null when that is not certain. */
+    names?: (path: readonly string[]) => Promise<ReadonlySet<string> | null>;
   },
   signal: AbortSignal,
   onRootReady?: (root: T) => void,
@@ -124,6 +126,26 @@ export async function optimizeSelection<T extends IndexedDirectory>(
     advance(portion);
   };
   enqueue(rootListing, null);
+  // A folder removed since its parent was saved is not a failure: there is nothing left to organize.
+  const current = new Map<string, Promise<ReadonlySet<string> | null>>();
+  const removed = async (path: readonly string[]) => {
+    if (!ports.names) return false;
+    const parent = path.slice(0, -1);
+    const key = parent.join('/');
+    let names = current.get(key);
+    if (!names) {
+      names = ports.names(parent).catch((error) => { reportOnce('confirmRemoved', error); return null; });
+      current.set(key, names);
+    }
+    const found = await names;
+    await requireActive();
+    return !!found && !found.has(path[path.length - 1]);
+  };
+  const fail = async (folder: Folder, reason: string) => {
+    if (await removed(folder.path)) skipped('removedFolder');
+    else { complete = false; skipped(reason); }
+    advance(folder.share);
+  };
   for (let i = 0; i < queue.length; i++) {
     await requireActive();
     const folder = queue[i];
@@ -137,11 +159,9 @@ export async function optimizeSelection<T extends IndexedDirectory>(
     }
     if (!discovered) {
       const error = failure;
-      skipped(error instanceof SelectedFolderIdentityError ? 'skipIdentity' : 'skipDiscovery');
       if (error instanceof SelectedDirectoryDiscoveryError) reportOnce(error.stage, error);
       else if (!(error instanceof SelectedFolderIdentityError)) reportOnce('discoverDescendant', error);
-      complete = false;
-      advance(folder.share);
+      await fail(folder, error instanceof SelectedFolderIdentityError ? 'skipIdentity' : 'skipDiscovery');
       continue;
     }
     await requireActive();
@@ -149,9 +169,7 @@ export async function optimizeSelection<T extends IndexedDirectory>(
     if (listing.status !== 'complete' || listing.rootId !== rootId || listing.partial) {
       reportOnce(listing.status !== 'complete' ? 'discoveryUnavailable'
         : listing.rootId !== rootId ? 'discoveryScopeMismatch' : 'discoveryPartial');
-      skipped(listing.status === 'complete' && listing.partial ? 'skipPartialListing' : 'skipListing');
-      complete = false;
-      advance(folder.share);
+      await fail(folder, listing.status === 'complete' && listing.partial ? 'skipPartialListing' : 'skipListing');
       continue;
     }
     const plan: DirectoryPlan = { ...discovered, path, identity };
@@ -161,15 +179,13 @@ export async function optimizeSelection<T extends IndexedDirectory>(
       await requireActive();
       reportOnce('validateDescendant', error);
     }
-    if (!validPlan) { complete = false; skipped('skipValidation'); advance(folder.share); continue; }
+    if (!validPlan) { await fail(folder, 'skipValidation'); continue; }
     let result: T;
     try { result = await ports.index(plan); }
     catch (error) {
       await requireActive();
       reportOnce('indexDescendant', error);
-      skipped('skipIndexError');
-      complete = false;
-      advance(folder.share);
+      await fail(folder, 'skipIndexError');
       continue;
     }
     await requireActive();
@@ -177,9 +193,7 @@ export async function optimizeSelection<T extends IndexedDirectory>(
       const reason = unusable(plan, result);
       // A write can collide with another screen's work. Read it once more at the end.
       if (reason === 'skipNotIndexed' && !folder.retried) { queue.push({ ...folder, retried: true }); continue; }
-      complete = false;
-      skipped(reason);
-      advance(folder.share);
+      await fail(folder, reason);
       continue;
     }
     enqueue(listing, folder);
