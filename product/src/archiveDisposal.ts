@@ -5,7 +5,7 @@ import { reportDiagnostic, reportException } from './diagnostics';
 import { adoptRenumberedIdentity, currentIdentity, sameEntryIdentity } from './fileIdentity.ts';
 import type { MoveSelection } from './moveSelection';
 import { cancelJournalMove, recordMovePlan } from './operationJournal';
-import { createFolder, moveExclusive, observeFile, readDirectory, trashUptimeMs } from './rootFiles';
+import { createFolder, moveExclusive, observeFile, readDirectory, trashUptimeMs, type DirectoryListing } from './rootFiles';
 import { runFileMove } from './runFileMove';
 import { isReservedTrashPath } from './trashPaths';
 
@@ -41,7 +41,14 @@ export async function verifiedTrashOwner(db: SQLiteDatabase, rootId: string, loc
 export async function readPublicDirectory(db: SQLiteDatabase, path: readonly string[], request?: string) {
   if (isReservedTrashPath(path)) return { status: 'unavailable' as const };
   const listing = await readDirectory(path, request);
-  if (listing.status !== 'complete' || path.length) return listing;
+  return listing.status === 'complete' ? publicListing(db, listing, path) : listing;
+}
+
+/** Without the app's own trash folders, which only the top level holds. */
+export async function publicListing<T extends Extract<DirectoryListing, { status: 'complete' }>>(
+  db: SQLiteDatabase, listing: T, path: readonly string[],
+): Promise<T> {
+  if (path.length) return listing;
   const folder = await ownedFolder(db, listing.rootId);
   return { ...listing, entries: listing.entries.filter((entry) =>
     !isReservedTrashPath([entry.name]) && (!folder || entry.name !== folder.name)) };

@@ -292,7 +292,8 @@ export function useLibraryNavigation({
       if (selection && !selection.complete && isCurrent()
           && !(selection.root.listing.status === 'complete' && selection.root.listing.partial)) setNotice(text.folderPartial);
       const next = selection?.root ?? cachedVisit ?? await readAndIndex(db, segments, undefined, {
-        useCache: !force, progressId: selecting ? request.id : undefined, signal: request.signal, initialListing,
+        useCache: !force, changesOnly: force && !selecting && !initialListing,
+        progressId: selecting ? request.id : undefined, signal: request.signal, initialListing,
         onListing: (initial) => {
           // A refresh keeps the list that is there until the whole answer has arrived.
           if (!isCurrent() || (force && sameDirectory(segments, previousPath))) return;

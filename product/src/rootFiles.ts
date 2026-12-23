@@ -56,6 +56,7 @@ type RootFilesModule = {
   probeRoot?: (check: ProbeCheck, attempts: number, intervalMs: number) => Promise<ProbeRow[]>;
   readDirectory: (segments: readonly string[]) => Promise<DirectoryListing>;
   readDirectoryWithProgress?: (segments: readonly string[], request: string) => Promise<DirectoryListing>;
+  readDirectoryChanges?: (segments: readonly string[], known: readonly string[]) => Promise<DirectoryListing & { kept?: readonly string[] }>;
   activeRootId: () => Promise<string | null>;
   validateDirectory?: (rootId: string, segments: readonly string[], identity: string | null) => Promise<boolean>;
   thumbnail: (rootId: string, path: string, identity: string, video: boolean, timeMs: number) => Promise<string | null>;
@@ -265,6 +266,14 @@ export async function readDirectory(segments: readonly string[], request?: strin
   if (listing.status === 'complete' && listing.nativeReadMs !== undefined) {
     reportPerformance('bridgeAndQueue', Math.max(0, elapsed - listing.nativeReadMs), count);
   }
+  return listing;
+}
+
+/** undefined where the installed app is older than this. */
+export async function readDirectoryChanges(segments: readonly string[], known: readonly string[]) {
+  const start = performanceNow();
+  const listing = await rootFiles?.readDirectoryChanges?.(segments, known);
+  if (listing) reportPerformance('changesRoundTrip', performanceNow() - start, known.length);
   return listing;
 }
 

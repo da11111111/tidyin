@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { readPublicDirectory } from './archiveDisposal';
+import { publicListing, readPublicDirectory } from './archiveDisposal';
+import { readChangedListing } from './changedListing';
 import { measurePerformance, reportException } from './diagnostics';
 import { readDirectorySnapshot, readFreshDirectory, withFolderSizes } from './directorySnapshot';
 import { sameEntryIdentity } from './fileIdentity';
@@ -11,11 +12,13 @@ import { addIndexedDates, checkInterruptedMoves, indexListing } from './libraryI
 import { restoreDetachedMarks } from './detachedMarks';
 import { adoptNetworkIdentitiesOnce } from './networkIdentities';
 import { reconcileTrashRestores } from './trash';
-import { activeRootId, isNetworkRoot, observeFile, type DirectoryListing } from './rootFiles';
+import { activeRootId, isNetworkRoot, observeFile, readDirectoryChanges, type DirectoryListing } from './rootFiles';
 
 type RefreshOptions = {
   useCache?: boolean; progressId?: string; signal?: AbortSignal;
   indexOnly?: boolean;
+  /** Ask the provider only about what is new since the saved listing. */
+  changesOnly?: boolean;
   initialListing?: Extract<DirectoryListing, { status: 'complete' }>;
   onListing?: (listing: Extract<Awaited<ReturnType<typeof readPublicDirectory>>, { status: 'complete' }>) => void;
   scannedListing?: DirectoryListing;
@@ -111,9 +114,17 @@ async function performReadAndIndex(
   if (options.background && (!root || root !== expectedRoot || await hasPendingRecovery(db, root))) {
     return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: true, cached: false };
   }
-  const fresh = () => readFreshDirectory(db, expectedRoot ?? root, path,
-    () => options.scannedListing ? Promise.resolve(options.scannedListing) : readPublicDirectory(db, path, options.progressId),
-    signal, options.planned);
+  const readAll = () => readPublicDirectory(db, path, options.progressId);
+  const read = () => {
+    if (options.scannedListing) return Promise.resolve(options.scannedListing);
+    if (!options.changesOnly || !root) return readAll();
+    return readChangedListing({
+      snapshot: async () => (await readDirectorySnapshot(db, root, path))?.listing ?? null,
+      readChanges: (known) => readDirectoryChanges(path, known),
+      readAll, visible: (listing) => publicListing(db, listing, path),
+    });
+  };
+  const fresh = () => readFreshDirectory(db, expectedRoot ?? root, path, read, signal, options.planned);
   if (options.useCache) {
     if (root && (!expectedRoot || root === expectedRoot)) {
       saved = await measurePerformance('cacheLookup', () => readDirectorySnapshot(db, root, path));

@@ -518,6 +518,13 @@ public final class TidyinFilesModule: Module {
             catch { tidyinDiagnostic("readDirectory", "read", error); return ["status": "incomplete"] }
         }
 
+        // Describes only the names not in `known`. The app reads everything if this fails.
+        AsyncFunction("readDirectoryChanges") { (segments: [String], known: [String]) -> [String: Any] in
+            do { return try self.bookmark.read(segments: segments, known: Set(known.map { Data($0.utf8) })) }
+            catch FolderError.requiresAccess { return ["status": "needs_access"] }
+            catch { tidyinDiagnostic("readDirectory", "changes", error); return ["status": "incomplete"] }
+        }
+
         AsyncFunction("readDirectoryWithProgress") { (segments: [String], request: String) -> [String: Any] in
             do {
                 return try self.bookmark.read(segments: segments) { completed, total in
