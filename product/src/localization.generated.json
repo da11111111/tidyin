@@ -1,11 +1,11 @@
 {
   "ja": {
+    "currentFolder": "使用中のフォルダ",
     "addFolder": "フォルダを追加",
     "pickDeviceFolder": "iPhoneのフォルダを選ぶ",
     "smbConnection": "SMB接続",
     "recentFolders": "最近使ったフォルダ",
     "noRecentFolders": "まだありません",
-    "folderInUse": "使用中",
     "onThisDevice": "このiPhoneまたは「ファイル」",
     "removeFromList": "一覧から削除",
     "smbServer": "サーバー（アドレスか名前）",
@@ -284,12 +284,12 @@
     "logError": "ログの操作を完了できませんでした。"
   },
   "en": {
+    "currentFolder": "Current folder",
     "addFolder": "Add a folder",
     "pickDeviceFolder": "Choose an iPhone folder",
     "smbConnection": "SMB connection",
     "recentFolders": "Recent folders",
     "noRecentFolders": "No folders yet",
-    "folderInUse": "In use",
     "onThisDevice": "This iPhone or the Files app",
     "removeFromList": "Remove from list",
     "smbServer": "Server (address or name)",

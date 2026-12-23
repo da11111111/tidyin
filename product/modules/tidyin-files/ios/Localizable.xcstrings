@@ -1,12 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "currentFolder": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Current folder"}},"ja": {"stringUnit": {"state": "translated","value": "使用中のフォルダ"}}}},
     "addFolder": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Add a folder"}},"ja": {"stringUnit": {"state": "translated","value": "フォルダを追加"}}}},
     "pickDeviceFolder": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Choose an iPhone folder"}},"ja": {"stringUnit": {"state": "translated","value": "iPhoneのフォルダを選ぶ"}}}},
     "smbConnection": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "SMB connection"}},"ja": {"stringUnit": {"state": "translated","value": "SMB接続"}}}},
     "recentFolders": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Recent folders"}},"ja": {"stringUnit": {"state": "translated","value": "最近使ったフォルダ"}}}},
     "noRecentFolders": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "No folders yet"}},"ja": {"stringUnit": {"state": "translated","value": "まだありません"}}}},
-    "folderInUse": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "In use"}},"ja": {"stringUnit": {"state": "translated","value": "使用中"}}}},
     "onThisDevice": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "This iPhone or the Files app"}},"ja": {"stringUnit": {"state": "translated","value": "このiPhoneまたは「ファイル」"}}}},
     "removeFromList": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Remove from list"}},"ja": {"stringUnit": {"state": "translated","value": "一覧から削除"}}}},
     "smbServer": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Server (address or name)"}},"ja": {"stringUnit": {"state": "translated","value": "サーバー（アドレスか名前）"}}}},

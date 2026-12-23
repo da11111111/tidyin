@@ -1,13 +1,14 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
+import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { ActionSheetIOS, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { reportException } from '../src/diagnostics.ts';
 import { FolderOptimizationModal } from '../src/FolderOptimizationModal';
 import { useLabels } from '../src/labels';
-import { folderHistory, folderScreenAvailable, FolderFailure, openRecentFolder, removeRecentFolder, selectRoot, type RecentFolder } from '../src/rootFiles';
+import { activeRootId, folderHistory, folderScreenAvailable, FolderFailure, openRecentFolder, removeRecentFolder, selectRoot, type RecentFolder } from '../src/rootFiles';
 import { ScreenBackButton } from '../src/ScreenBackButton';
 import { smbFailureText } from '../src/smbText';
 import { SettingsGroup, SettingsRow, ui } from '../src/ui';
@@ -19,9 +20,17 @@ export default function ManagedFolders() {
   const router = useRouter();
   const folder = useManagedFolderSwitch();
   const [recent, setRecent] = useState<readonly RecentFolder[]>([]);
+  const db = useSQLiteContext();
+  // Read from the library's own record, so it shows even before the history does.
+  const [currentName, setCurrentName] = useState('');
   const load = useCallback(() => {
     void folderHistory().then(setRecent).catch((error) => { reportException('folders', 'history', error); });
-  }, []);
+    void (async () => {
+      const root = await activeRootId();
+      const row = root ? await db.getFirstAsync<{ label: string }>('SELECT label FROM roots WHERE id = ?;', root) : null;
+      setCurrentName(row?.label ?? '');
+    })().catch((error) => { reportException('folders', 'current', error); });
+  }, [db]);
   const { clearFailure } = folder;
   useFocusEffect(useCallback(() => { clearFailure(); load(); }, [clearFailure, load]));
 
@@ -63,6 +72,8 @@ export default function ManagedFolders() {
 
   const detail = (entry: RecentFolder) => entry.kind === 'smb'
     ? [entry.server, entry.share, entry.path].filter(Boolean).join(' / ') : text.onThisDevice;
+  const current = recent.find((entry) => entry.active);
+  const others = recent.filter((entry) => !entry.active);
 
   return <ScrollView contentContainerStyle={styles.content} style={{ backgroundColor: colors.background }}>
     <FolderOptimizationModal progress={folder.optimization} title={text.optimizingFolder} checking={text.checkingFolder}
@@ -71,6 +82,19 @@ export default function ManagedFolders() {
     <View style={ui.screenTitle}>
       <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.managedFolder}</Text>
     </View>
+    {!!(current?.label || currentName) && <>
+      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.currentFolder}</Text>
+      <SettingsGroup>
+        <View accessible testID="folders.current" style={styles.row}>
+          <SymbolView name={current?.kind === 'smb' ? 'server.rack' : 'folder'} size={21} tintColor={colors.text} />
+          <View style={styles.names}>
+            <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16 }}>{current?.label || currentName}</Text>
+            {current && <Text numberOfLines={1} style={[ui.muted, { color: colors.text, opacity: 0.7 }]}>{detail(current)}</Text>}
+          </View>
+          <SymbolView name="checkmark" size={15} tintColor={colors.primary} />
+        </View>
+      </SettingsGroup>
+    </>}
     <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.addFolder}</Text>
     <SettingsGroup>
       <SettingsRow symbol="folder.badge.plus" title={text.pickDeviceFolder} testID="folders.device"
@@ -78,19 +102,16 @@ export default function ManagedFolders() {
       <SettingsRow symbol="server.rack" title={text.smbConnection} testID="folders.smb" onPress={() => router.push('/smb')} />
     </SettingsGroup>
     <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.recentFolders}</Text>
-    {recent.length ? <SettingsGroup>
-      {recent.map((entry) => <Pressable key={entry.id} accessibilityRole="button" testID="folders.recent"
-        accessibilityLabel={`${entry.label} ${detail(entry)}`} accessibilityState={{ selected: entry.active }}
+    {others.length ? <SettingsGroup>
+      {others.map((entry) => <Pressable key={entry.id} accessibilityRole="button" testID="folders.recent"
+        accessibilityLabel={`${entry.label} ${detail(entry)}`}
         onPress={() => { void open(entry); }} onLongPress={() => actions(entry)}
         style={({ pressed }) => [styles.row, { borderBottomColor: colors.border, opacity: pressed ? 0.65 : 1 }]}>
         <SymbolView name={entry.kind === 'smb' ? 'server.rack' : 'folder'} size={21} tintColor={colors.text} />
         <View style={styles.names}>
           <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16 }}>{entry.label}</Text>
-          <Text numberOfLines={1} style={[ui.muted, { color: colors.text, opacity: 0.7 }]}>
-            {entry.active ? `${text.folderInUse}・${detail(entry)}` : detail(entry)}
-          </Text>
+          <Text numberOfLines={1} style={[ui.muted, { color: colors.text, opacity: 0.7 }]}>{detail(entry)}</Text>
         </View>
-        {entry.active && <SymbolView name="checkmark" size={15} tintColor={colors.primary} />}
       </Pressable>)}
     </SettingsGroup> : <Text style={{ color: colors.text }}>
       {folderScreenAvailable() ? text.noRecentFolders : text.smbNeedsUpdate}
