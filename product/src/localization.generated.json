@@ -222,6 +222,9 @@
     "originalRemovalResult": "取り込み元を%1$lld件削除し、%2$lld件を保持しました。",
     "compressProgress": "圧縮中（%lld%%）",
     "extractProgress": "解凍中（%lld%%）",
+    "trashHours": "残り%lld時間",
+    "trashUnderHour": "残り1時間未満",
+    "trashExpired": "まもなく削除",
     "trashDays": "残り%lld日",
     "importProgress": "取り込み中 %1$lld/%2$lld件（%3$lld%%）",
     "importResult": "保存 %1$lld件、スキップ %2$lld件、確認が必要 %3$lld件。",
@@ -461,6 +464,9 @@
     "originalRemovalResult": "Source files: %1$lld deleted, %2$lld kept.",
     "compressProgress": "Compressing (%lld%%)",
     "extractProgress": "Extracting (%lld%%)",
+    "trashHours": "%lld hours remaining",
+    "trashUnderHour": "Less than 1 hour remaining",
+    "trashExpired": "Deleting soon",
     "trashDays": "%lld days remaining",
     "importProgress": "Importing %1$lld of %2$lld (%3$lld%%)",
     "importResult": "%1$lld saved, %2$lld skipped, %3$lld need attention.",
@@ -483,6 +489,10 @@
       "itemCount": {
         "one": "%lld item",
         "other": "%lld items"
+      },
+      "trashHours": {
+        "one": "%lld hour remaining",
+        "other": "%lld hours remaining"
       },
       "trashDays": {
         "one": "%lld day remaining",

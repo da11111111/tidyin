@@ -6,6 +6,16 @@ export function trashDaysRemaining(elapsedMs: number) {
   return Math.min(7, Math.max(0, Math.ceil((trashRetentionMs - elapsedMs) / 86_400_000)));
 }
 
+/** Days while a full day is left, then whole hours, so the last day is not shown as "1 day". */
+export function trashTimeLeft(elapsedMs: number):
+  { unit: 'days' | 'hours'; count: number } | { unit: 'underHour' | 'expired' } {
+  const left = Number.isFinite(elapsedMs) ? trashRetentionMs - elapsedMs : 0;
+  if (left <= 0) return { unit: 'expired' };
+  if (left < 3_600_000) return { unit: 'underHour' };
+  if (left < 86_400_000) return { unit: 'hours', count: Math.floor(left / 3_600_000) };
+  return { unit: 'days', count: trashDaysRemaining(elapsedMs) };
+}
+
 export type TrashMediaMember = { relative_path: string; provider_id: string | null; kind: 'photo' | 'video' };
 
 /** Resolve only an indexed member of this trash entry into its private location. */
