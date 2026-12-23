@@ -41,3 +41,11 @@ test('the system name is used on the iPhone and a neutral word elsewhere', async
   assert.equal(catalog.ja.allowBiometricOther, '生体認証を許可');
   assert.match(labels, /Platform\.OS === 'ios' \? labels\s*: \{ \.\.\.labels, biometric: labels\.biometricOther, allowBiometric: labels\.allowBiometricOther \}/);
 });
+
+test('the lock is turned on and off with the same switch row as playback', async () => {
+  const [security, playback] = await Promise.all(['../app/security.tsx', '../app/playback.tsx']
+    .map((path) => readFile(new URL(path, import.meta.url), 'utf8')));
+  assert.match(security, /<SwitchRow title=\{text\.enableLock\} value=\{state\.enabled\}/);
+  assert.match(security, /enabled \? enableStep\(ask, titles\) : disableStep\(ask, titles\)/);
+  assert.match(playback, /<SwitchRow /);
+});

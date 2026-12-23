@@ -1,7 +1,7 @@
 import { ScreenBackButton } from '../src/ScreenBackButton';
 import { useTheme } from 'expo-router/react-navigation';
-import { ActionSheetIOS, ScrollView, Switch, Text, View } from 'react-native';
-import { ActionButton as Button, ui } from '../src/ui';
+import { ActionSheetIOS, ScrollView, Text, View } from 'react-native';
+import { SettingsGroup, SettingsRow, SwitchRow, ui } from '../src/ui';
 
 import { useLabels } from '../src/labels';
 import { biometricStep, changeStep, disableStep, enableStep, idleStep, type LockStep } from '../src/lockFlows';
@@ -35,16 +35,17 @@ export default function SecuritySettings() {
       <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.security}</Text>
       {status.card}
     </View>
-    {!state.enabled ? <Button title={text.enableLock} disabled={busy} onPress={() => { void execute(enableStep(ask, titles)); }} /> : <>
-      <Button title={text.changePin} disabled={busy} onPress={() => { void execute(changeStep(ask, titles)); }} />
-      <Button title={text.disableLock} disabled={busy} onPress={() => { void execute(disableStep(ask, titles)); }} />
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text style={{ color: colors.text }}>{text.allowBiometric}</Text>
-        <Switch accessibilityLabel={text.allowBiometric} value={state.biometric}
-          disabled={busy || (!state.biometric && !state.biometricAvailable)}
-          onValueChange={(enabled) => { void execute(biometricStep(ask, titles, enabled)); }} />
-      </View>
-      <Button title={`${text.autoLock} · ${state.idleSeconds === 0 ? text.autoLockNever : state.idleSeconds === 60 ? text.oneMinute : state.idleSeconds === 900 ? text.fifteenMinutes : text.fiveMinutes}`} disabled={busy} onPress={() => {
+    <SettingsGroup>
+      <SwitchRow title={text.enableLock} value={state.enabled} disabled={busy}
+        onChange={(enabled) => { void execute(enabled ? enableStep(ask, titles) : disableStep(ask, titles)); }} />
+      {state.enabled && <SwitchRow title={text.allowBiometric} value={state.biometric}
+        disabled={busy || (!state.biometric && !state.biometricAvailable)}
+        onChange={(enabled) => { void execute(biometricStep(ask, titles, enabled)); }} />}
+    </SettingsGroup>
+    {state.enabled && <SettingsGroup>
+      <SettingsRow title={text.changePin} onPress={() => { if (!busy) void execute(changeStep(ask, titles)); }} />
+      <SettingsRow title={text.autoLock} detail={state.idleSeconds === 0 ? text.autoLockNever : state.idleSeconds === 60 ? text.oneMinute : state.idleSeconds === 900 ? text.fifteenMinutes : text.fiveMinutes} onPress={() => {
+        if (busy) return;
         const seconds = [60, 300, 900, 0];
         ActionSheetIOS.showActionSheetWithOptions({
           options: [text.oneMinute, text.fiveMinutes, text.fifteenMinutes, text.autoLockNever, text.cancel],
@@ -53,7 +54,7 @@ export default function SecuritySettings() {
           if (seconds[index] !== undefined) void execute(idleStep(ask, titles, seconds[index]));
         });
       }} />
-    </>}
+    </SettingsGroup>}
     </ScrollView>
     {status.panel}
   </View>;
