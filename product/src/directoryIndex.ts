@@ -18,7 +18,7 @@ function* chunks<T>(values: readonly T[], size: number): Generator<readonly T[]>
 }
 
 type ScanResult =
-  | { status: 'deferred'; reason: 'provider' | 'invalid_listing' | 'directory_rename' | 'scope_changed' }
+  | { status: 'deferred'; reason: 'provider' | 'invalid_listing' | 'scope_changed' }
   | { status: 'applied'; present: number; added: number; missing: number };
 
 /**
@@ -100,6 +100,28 @@ export async function applyDirectoryScanInTransaction(
       rootId, ...group.map(({ id }) => id));
   }
   const oldById = new Map(previous.map((entry) => [entry.id, entry]));
+  // A renamed folder takes its contents along. They wait under a path no name can
+  // have, so that folders swapping names never meet.
+  const renamed = moved.filter(({ id, entry }) => entry.kind === 'folder' && oldById.get(id)!.name !== entry.name);
+  for (const { id } of renamed) {
+    await tx.runAsync(
+      `WITH RECURSIVE below(id) AS (
+         SELECT id FROM items WHERE root_id = ? AND parent_id = ? AND state <> 'trashed'
+         UNION
+         SELECT child.id FROM below CROSS JOIN items AS child ON child.parent_id = below.id
+         WHERE child.root_id = ? AND child.state <> 'trashed'
+       )
+       UPDATE items SET relative_path = ? || substr(relative_path, length(?) + 1) WHERE id IN (SELECT id FROM below);`,
+      rootId, id, rootId, `/${id}`, oldPaths.get(id)!,
+    );
+  }
+  for (const { id, entry } of renamed) {
+    await tx.runAsync(
+      `UPDATE items SET relative_path = ? || substr(relative_path, length(?) + 1)
+       WHERE root_id = ? AND substr(relative_path, 1, length(?)) = ?;`,
+      prefix + entry.name, `/${id}`, rootId, `/${id}/`, `/${id}/`,
+    );
+  }
   const changed = plan.unchanged.filter(({ id, entry }) => {
     const old = oldById.get(id);
     return !old || old.state !== 'active' || old.relativePath !== prefix + entry.name

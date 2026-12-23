@@ -22,7 +22,7 @@ export type PreviousEntry = ScannedEntry & {
 };
 
 type ScanPlan =
-  | { status: 'incomplete'; reason: 'provider' | 'invalid_listing' | 'directory_rename' }
+  | { status: 'incomplete'; reason: 'provider' | 'invalid_listing' }
   | {
       status: 'complete';
       unchanged: { id: string; entry: ScannedEntry }[];
@@ -90,10 +90,6 @@ export function planDirectoryScan(
     const identity = entry.stableIdentity;
     const moved = identity !== null && newCounts.get(identity) === 1 ? known.get(identity) : undefined;
     const prior = sameName.get(entry) ?? (moved && !reserved.has(moved.id) ? moved : undefined);
-    // Child paths must move together on folder rename. Defer the complete plan.
-    if (prior?.kind === 'folder' && entry.kind === 'folder' && prior.name !== entry.name) {
-      return { status: 'incomplete', reason: 'directory_rename' };
-    }
     if (prior && prior.kind === entry.kind) {
       unchanged.push({ id: prior.id, entry });
       matched.add(prior.id);

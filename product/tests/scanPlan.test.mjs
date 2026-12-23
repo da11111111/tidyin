@@ -44,10 +44,10 @@ test('does not inherit an old ID based on a matching path or duplicated provider
   });
 });
 
-test('defers a known folder rename until descendants can be updated together', () => {
+test('a renamed folder stays the same folder', () => {
   const folder = { name: 'old', stableIdentity: 'stable-folder', kind: 'folder' };
   assert.deepEqual(
     planDirectoryScan([indexed('folder-id', folder)], [{ ...folder, name: 'renamed' }], true),
-    { status: 'incomplete', reason: 'directory_rename' },
+    { status: 'complete', unchanged: [{ id: 'folder-id', entry: { ...folder, name: 'renamed' } }], discovered: [], missing: [] },
   );
 });
