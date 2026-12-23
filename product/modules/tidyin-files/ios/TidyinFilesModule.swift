@@ -743,7 +743,8 @@ public final class TidyinFilesModule: Module {
 
         AsyncFunction("isNetworkRoot") { (scope: String) -> Bool in
             do {
-                if try self.bookmark.managedShare(scope) != nil { return true } return try self.bookmark.withSelectedRoot(matching: scope) { ExclusiveMove.isNetworkLocation($0) } }
+                if try self.bookmark.managedShare(scope) != nil { return true }
+                return try self.bookmark.withSelectedRoot(matching: scope) { ExclusiveMove.isNetworkLocation($0) } }
             catch {
                 tidyinDiagnostic("isNetworkRoot", "access", error)
                 return false
