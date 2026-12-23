@@ -6,11 +6,15 @@ import { moveExclusive, observeFile, verifyTrashContents } from './rootFiles';
 import { planRestoreName } from './trashPlan';
 import { readTrashManifest } from './trashManifest';
 import { removeFinishedTrashRecord } from './trashRecords';
+import { removePurgedIndexItems } from './trashPurgeIndex';
+import { goneFromBoth } from './goneFromBoth';
 import type { SavedRestore, TrashRow } from './trashTypes';
 
 const restoring = new Set<string>();
 
 export async function restoreTrash(db: SQLiteDatabase, rootId: string, entry: TrashRow, newParent?: readonly string[]) {
+  // The original place is in the folder it was deleted from.
+  if (entry.root_id !== rootId) return 'blocked';
   const owner = await verifiedTrashOwner(db, rootId, entry.trash_locator);
   const manifest = await readTrashManifest(db, rootId, entry.id, entry);
   if (!owner || !manifest || !await verifyTrashContents(rootId, entry.trash_locator, owner, manifest)) return 'blocked';
@@ -72,6 +76,15 @@ async function releaseUnusedRestore(db: SQLiteDatabase, task: SavedRestore) {
     if (changed.changes !== 1) return;
     await tx.runAsync("UPDATE trash SET state = 'held' WHERE id = ? AND state = 'restoring';", task.trashId);
     await tx.runAsync("UPDATE operations SET state = 'cancelled', updated_at = ? WHERE id = ?;", Date.now(), task.operation);
+  });
+}
+
+async function closeGoneRestore(db: SQLiteDatabase, rootId: string, task: SavedRestore) {
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    await tx.runAsync("UPDATE operation_items SET state = 'cancelled', error_code = 'gone' WHERE id = ?;", task.task);
+    await tx.runAsync("UPDATE operations SET state = 'cancelled', updated_at = ? WHERE id = ?;", Date.now(), task.operation);
+    await removePurgedIndexItems(tx, task.trashId);
+    await removeFinishedTrashRecord(tx, rootId, task.trashId, 'restoring');
   });
 }
 
@@ -145,7 +158,9 @@ export async function reconcileTrashRestores(db: SQLiteDatabase, rootId: string)
   for (const task of tasks) {
     if (restoring.has(task.operation)) { settled = false; continue; }
     if (task.state === 'planned') await releaseUnusedRestore(db, task);
-    else if (await settleRestore(db, rootId, task) === 'pending') settled = false;
+    else if (await goneFromBoth(rootId, task.source, task.destination)) await closeGoneRestore(db, rootId, task);
+    // One that cannot be judged stays out of the trash list; it does not stop the folder.
+    else await settleRestore(db, rootId, task);
   }
   return settled;
 }

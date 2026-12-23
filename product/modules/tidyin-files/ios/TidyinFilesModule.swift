@@ -573,6 +573,8 @@ public final class TidyinFilesModule: Module {
             Task { @MainActor in
                 guard AppSecurity.shared.canPresentContent, self.media == nil, self.selection == nil,
                       let host = self.appContext?.utilities?.currentViewController() else {
+                    tidyinRefusal("openMedia", !AppSecurity.shared.canPresentContent ? "locked"
+                        : self.media != nil ? "viewerOpen" : self.selection != nil ? "pickerOpen" : "noHost")
                     promise.resolve(["status": "unavailable"])
                     return
                 }
@@ -657,6 +659,16 @@ public final class TidyinFilesModule: Module {
             do { return try self.bookmark.withSelectedRoot(matching: scope) { ExclusiveMove.isNetworkLocation($0) } }
             catch {
                 tidyinDiagnostic("isNetworkRoot", "access", error)
+                return false
+            }
+        }
+        AsyncFunction("keepsNoTrash") { (scope: String) -> Bool in
+            do {
+                return try self.bookmark.withSelectedRoot(matching: scope) {
+                    ExclusiveMove.isNetworkLocation($0) || !AppTrash.sharesVolume($0)
+                }
+            } catch {
+                tidyinDiagnostic("keepsNoTrash", "access", error)
                 return false
             }
         }

@@ -29,6 +29,9 @@ export async function recordMovePlan(
       if (!item.source || !item.destination || item.source === item.destination) {
         throw new Error('The operation source and destination must be distinct');
       }
+      if (await tx.getFirstAsync(UNSETTLED_AT, plan.rootId, item.source, item.destination)) {
+        throw new Error('An earlier operation on this file is not settled');
+      }
       const inserted = await tx.runAsync(
         `INSERT INTO operation_items (id, operation_id, "order", item_id, source_locator,
             destination_locator, expected_fingerprint, state)
@@ -39,6 +42,32 @@ export async function recordMovePlan(
       );
       if (inserted.changes !== 1) throw new Error('The planned file no longer matches the index');
     }
+  });
+}
+
+/** A started move that still names one of these two paths, or a folder around or inside them. */
+const UNSETTLED_AT = `SELECT 1 FROM operation_items AS task JOIN operations AS op ON op.id = task.operation_id,
+    (SELECT ?2 AS path UNION ALL SELECT ?3) AS wanted,
+    (SELECT 'source' AS side UNION ALL SELECT 'destination') AS end
+  WHERE op.root_id = ?1 AND op.kind IN ('move', 'archive_retire', 'trash')
+    AND task.state IN ('running', 'destination_verified', 'source_removed', 'needs_recovery')
+    AND instr(CASE end.side WHEN 'source' THEN task.source_locator ELSE task.destination_locator END || '/', wanted.path || '/') = 1
+  UNION ALL
+  SELECT 1 FROM operation_items AS task JOIN operations AS op ON op.id = task.operation_id,
+    (SELECT ?2 AS path UNION ALL SELECT ?3) AS wanted
+  WHERE op.root_id = ?1 AND op.kind IN ('move', 'archive_retire', 'trash')
+    AND task.state IN ('running', 'destination_verified', 'source_removed', 'needs_recovery')
+    AND instr(wanted.path || '/', task.source_locator || '/') = 1
+  LIMIT 1;`;
+
+/** Closes a move whose file is at neither path: there is nothing left to finish or undo. */
+export async function closeGoneMove(db: JournalDatabase, ids: { operation: string; item: string }) {
+  await db.withExclusiveTransactionAsync(async (tx) => {
+    await tx.runAsync(
+      "UPDATE operation_items SET state = 'cancelled', error_code = 'gone' WHERE id = ? AND operation_id = ?;",
+      ids.item, ids.operation,
+    );
+    await updateMoveOperationState(tx, ids.operation);
   });
 }
 

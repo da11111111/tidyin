@@ -7,7 +7,7 @@ import type { FileActionContext } from './fileActionContext';
 import { sameEntryIdentity } from './fileIdentity';
 import { readAndIndex } from './libraryRefresh';
 import { purgeItems } from './retireSources';
-import { isNetworkRoot } from './rootFiles';
+import { keepsNoTrash } from './rootFiles';
 import { listTrash, restoreTrash, trashSelected } from './trash';
 import { planTrashSelection } from './trashPlan';
 import { showRefreshed, type RunOperation } from './useFileOperation';
@@ -60,7 +60,7 @@ export function useTrashActions(context: TrashContext, runOperation: RunOperatio
     if (!entries.length || inFlightRef.current) return;
     if (!deletePreferenceReady) { setNotice(text.trashBlocked); return; }
     // The dialog opens only once we know whether this folder can keep a copy.
-    void isNetworkRoot(entries[0].rootId).then((network) => {
+    void keepsNoTrash(entries[0].rootId).then((network) => {
       setNetworkDelete(network);
       setTrashConfirmationEntries(entries);
     });

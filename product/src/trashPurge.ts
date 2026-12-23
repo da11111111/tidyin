@@ -11,7 +11,9 @@ import type { TrashRow } from './trashTypes';
 
 const purging = new Set<string>();
 
-export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: string, manual = false) {
+/** `rootId` is the folder the entry was deleted from; `selected` is the one chosen now,
+ * which the device needs and which differs only for the app's own trash. */
+export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: string, manual = false, selected = rootId) {
   if (purging.has(id)) return false;
   purging.add(id);
   let stage = 'inspect';
@@ -23,7 +25,7 @@ export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: st
       rootId, id, Number(manual), trashRetentionMs,
     );
     if (!entry) return false;
-    const owner = await verifiedTrashOwner(db, rootId, entry.trash_locator);
+    const owner = await verifiedTrashOwner(db, selected, entry.trash_locator);
     const manifest = await readTrashManifest(db, rootId, id, entry);
     if (!owner || !manifest) {
       reportDiagnostic('purgeTrash', 'verifyOwner');
@@ -37,7 +39,7 @@ export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: st
     );
     if (reserved.changes !== 1) return false;
     stage = 'remove';
-    const outcome = await purgeTrash(rootId, entry.trash_locator, owner, manifest);
+    const outcome = await purgeTrash(selected, entry.trash_locator, owner, manifest);
     if (outcome === 'unchanged' && entry.state === 'held') {
       await db.runAsync("UPDATE trash SET state = 'held' WHERE id = ? AND root_id = ? AND state = 'purge_pending';", id, rootId);
     }
@@ -66,10 +68,12 @@ export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: st
 
 export async function purgeExpiredTrash(db: SQLiteDatabase, rootId: string, shouldContinue = () => true) {
   await refreshRetentionClock(db, rootId);
-  const expired = await db.getAllAsync<{ id: string }>(
-    `SELECT id FROM trash WHERE root_id = ? AND
+  const expired = await db.getAllAsync<{ id: string; root_id: string }>(
+    `SELECT id, root_id FROM trash WHERE (root_id = ? OR trash_locator LIKE '.tidyin-apptrash-%') AND
        ((state = 'held' AND elapsed_ms >= ?) OR state = 'purge_pending') ORDER BY deleted_at, id;`,
     rootId, trashRetentionMs,
   );
-  return processExpiredTrash(expired, shouldContinue, (id) => purgeTrashEntry(db, rootId, id));
+  const owners = new Map(expired.map((entry) => [entry.id, entry.root_id]));
+  return processExpiredTrash(expired, shouldContinue,
+    (id) => purgeTrashEntry(db, owners.get(id) ?? rootId, id, false, rootId));
 }

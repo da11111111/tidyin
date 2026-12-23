@@ -5,7 +5,7 @@ import test from 'node:test';
 
 // Only the device is replaced: a flat folder of names and identities.
 const native = ['observeFile', 'createFolder', 'moveExclusive', 'trashUptimeMs', 'readDirectory', 'appTrashAvailable', 'isNetworkRoot',
-  'verifyTrashContents', 'purgeTrash', 'activeRootId'];
+  'verifyTrashContents', 'purgeTrash', 'activeRootId', 'keepsNoTrash'];
 registerHooks({
   resolve(specifier, context, next) {
     if (/^\.\/rootFiles(\.ts)?$/.test(specifier)) return { shortCircuit: true, url: 'data:text/javascript,'
@@ -18,7 +18,7 @@ registerHooks({
 });
 const { migrate } = await import('../src/database.ts');
 const { moveToOwnedTrash, verifiedTrashOwner } = await import('../src/archiveDisposal.ts');
-const { listTrash, trashBytes } = await import('../src/trash.ts');
+const { listTrash, trashBytes, purgeTrashEntry, restoreTrash } = await import('../src/trash.ts');
 const { recordDirectoryListing } = await import('../src/directoryRegistration.ts');
 
 async function fixture(t) {
@@ -50,6 +50,7 @@ async function fixture(t) {
     // An installed build from before the app trash, unless a test says otherwise.
     appTrashAvailable: () => false,
     isNetworkRoot: async () => false,
+    keepsNoTrash: async (root) => globalThis.device.isNetworkRoot(root),
   };
   const names = ['a.mp4', 'b.mp4', 'c.mp4'];
   const identity = (index) => `1:${index + 10}:5:100:0:100:0`;
@@ -136,4 +137,17 @@ test('the trash knows what each entry and all of them take up', async (t) => {
   await remove('b.mp4');
   assert.deepEqual((await listTrash(db, 'r')).map((entry) => entry.size_bytes).sort(), [100, 200]);
   assert.equal(await trashBytes(db, 'r'), 300);
+});
+
+test('the app’s own trash is listed and can be emptied with another folder selected', async (t) => {
+  const { db, remove } = await fixture(t);
+  globalThis.device.appTrashAvailable = () => true;
+  await remove('a.mp4');
+  await remove('b.mp4', true);
+  const elsewhere = await listTrash(db, 'other');
+  assert.deepEqual(elsewhere.map((entry) => [entry.name, entry.root_id]), [['a.mp4', 'r']]);
+  assert.equal(await restoreTrash(db, 'other', elsewhere[0]), 'blocked');
+  globalThis.device.purgeTrash = async (scope) => { assert.equal(scope, 'other'); return 'removed'; };
+  assert.equal(await purgeTrashEntry(db, 'r', elsewhere[0].id, true, 'other'), true);
+  assert.equal((await listTrash(db, 'other')).length, 0);
 });

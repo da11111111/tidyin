@@ -16,11 +16,24 @@ func fileSystemError(_ code: Int32 = errno) -> POSIXError {
 enum AppTrash {
     static let directory: URL = {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let url = support.appendingPathComponent("tidyin-trash", isDirectory: true)
-        do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
-        catch { tidyinDiagnostic("trash", "appDirectory", error) }
+        var url = support.appendingPathComponent("tidyin-trash", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            // Deleted files must not take up the user's iCloud backup.
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try url.setResourceValues(values)
+        } catch { tidyinDiagnostic("trash", "appDirectory", error) }
         return url
     }()
+
+    /// A rename cannot leave its volume, so nothing on another one can be kept here.
+    static func sharesVolume(_ root: URL) -> Bool {
+        var mine = stat()
+        var other = stat()
+        guard stat(directory.path, &mine) == 0, stat(root.path, &other) == 0 else { return true }
+        return mine.st_dev == other.st_dev
+    }
 
     static func holds(_ segments: [String]) -> Bool {
         segments.first?.range(of: "^\\.tidyin-apptrash-[a-f0-9]{32}$", options: .regularExpression) != nil

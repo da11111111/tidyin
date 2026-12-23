@@ -9,7 +9,7 @@ export async function refreshRetentionClock(db: SQLiteDatabase, rootId: string) 
   await db.withExclusiveTransactionAsync(async (tx) => {
     const items = await tx.getAllAsync<{ id: string; elapsed_ms: number; observed_wall_ms: number | null; observed_uptime_ms: number | null }>(
       `SELECT id, elapsed_ms, observed_wall_ms, observed_uptime_ms FROM trash
-       WHERE root_id = ? AND state = 'held' AND elapsed_ms < ?;`, rootId, trashRetentionMs,
+       WHERE (root_id = ? OR trash_locator LIKE '.tidyin-apptrash-%') AND state = 'held' AND elapsed_ms < ?;`, rootId, trashRetentionMs,
     );
     for (const item of items) {
       const delta = item.observed_wall_ms === null || item.observed_uptime_ms === null ? 0 : retainedElapsed({
@@ -17,8 +17,8 @@ export async function refreshRetentionClock(db: SQLiteDatabase, rootId: string) 
       }, now);
       await tx.runAsync(
         `UPDATE trash SET elapsed_ms = ?, observed_wall_ms = ?, observed_uptime_ms = ?
-         WHERE root_id = ? AND id = ? AND state = 'held';`,
-        Math.min(trashRetentionMs, item.elapsed_ms + delta), now.wallMs, now.uptimeMs, rootId, item.id,
+         WHERE id = ? AND state = 'held';`,
+        Math.min(trashRetentionMs, item.elapsed_ms + delta), now.wallMs, now.uptimeMs, item.id,
       );
     }
   });

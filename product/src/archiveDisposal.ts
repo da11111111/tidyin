@@ -5,7 +5,7 @@ import { reportDiagnostic, reportException } from './diagnostics';
 import { adoptRenumberedIdentity, currentIdentity, identityDifference, sameEntryIdentity } from './fileIdentity.ts';
 import type { MoveSelection } from './moveSelection';
 import { cancelJournalMove, recordMovePlan } from './operationJournal';
-import { appTrashAvailable, createFolder, isNetworkRoot, moveExclusive, observeFile, readDirectory, trashUptimeMs, type DirectoryListing } from './rootFiles';
+import { appTrashAvailable, createFolder, keepsNoTrash, moveExclusive, observeFile, readDirectory, trashUptimeMs, type DirectoryListing } from './rootFiles';
 import { runFileMove } from './runFileMove';
 import { appTrashPrefix, isReservedTrashPath, trashFolderName } from './trashPaths.ts';
 
@@ -63,8 +63,8 @@ export async function moveToOwnedTrash(
   const reservedSource = copies.some(({ source }) => isReservedTrashPath(source.path.split('/')));
   if (reservedSource) return 'blocked';
   // What is kept goes to the app's own trash. What is removed at once, or sits on a share,
-  // stays on its own volume.
-  const inApp = !permanent && appTrashAvailable() && !await isNetworkRoot(rootId);
+  // stays on its own volume, as does anything on another drive.
+  const inApp = !permanent && appTrashAvailable() && !await keepsNoTrash(rootId);
   let folder = await ownedFolder(db, rootId, inApp);
   if (folder) {
     const current = await observeFile(rootId, folder.name);
