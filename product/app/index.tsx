@@ -6,7 +6,7 @@ import { useLibraryFileActions } from '../src/useLibraryFileActions';
 import { performanceNow, reportException, reportPerformance } from '../src/diagnostics.ts';
 import { beginLibraryInterval, traceLibraryButton, traceLibraryEvent } from '../src/libraryInteractionTrace';
 import { takePartialSelection } from '../src/selectionListing';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { FlatList as GestureFlatList, GestureDetector, RefreshControl } from 'react-native-gesture-handler';
@@ -50,6 +50,7 @@ import { currentDirectoryName } from '../src/directoryNavigation';
 import { useDirectorySwipes } from '../src/useDirectorySwipes';
 import { FolderOptimizationModal } from '../src/FolderOptimizationModal';
 import { useStatusCard } from '../src/StatusCard';
+import { statusDemo } from '../src/statusDemo';
 import { combineStatus, type Failure } from '../src/statusSummary';
 import { useNotices } from '../src/useNotices';
 import { SelectionBar } from '../src/SelectionBar';
@@ -283,8 +284,9 @@ export default function Library() {
       key: 'recovery', title: text.renamePending, detail: '', actions: [], dismiss: () => setHiddenRecovery(true),
     }] : []),
   ];
+  const demo = useSyncExternalStore(statusDemo.subscribe, statusDemo.state);
   const status = useStatusCard(
-    combineStatus(task, [...standing, ...notices.failures], notices.succeeded, text.backgroundOrganized), text, true);
+    combineStatus(demo ?? task, [...standing, ...notices.failures], notices.succeeded, text.backgroundOrganized), text, true);
   if (addOpen && (loading || !focused)) setAddOpen(false);
   const pickAdd = (run: () => void) => () => { setAddOpen(false); run(); };
   const addActions: AddAction[] = indexed && !expanding ? [

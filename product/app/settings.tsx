@@ -24,6 +24,7 @@ import { FolderOptimizationModal, type OptimizationProgress } from '../src/Folde
 import { ActionButton as Button, SettingsGroup, SettingsRow, ui } from '../src/ui';
 import { checkBackup, type BackupCheck } from '../src/backupCheck';
 import { sendDevelopmentDiagnostics } from '../src/sendDevelopmentDiagnostics';
+import { statusDemo } from '../src/statusDemo';
 import { useSQLiteContext } from 'expo-sqlite';
 
 export default function Screen() {
@@ -239,6 +240,17 @@ export default function Screen() {
           onPress={() => router.push('/contact')} />
       </SettingsGroup>
       {__DEV__ && <>
+        <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>
+          {language === 'ja' ? 'ステータスカードの確認' : 'Status card trial'}
+        </Text>
+        {(['done', 'failed'] as const).map((outcome) => <Button key={outcome}
+          title={outcome === 'done' ? (language === 'ja' ? '成功を表示' : 'Show success') : (language === 'ja' ? '失敗を表示' : 'Show failure')}
+          onPress={() => {
+            statusDemo.start(outcome, language === 'ja'
+              ? { running: '取り込み中', done: '完了しました', failed: '失敗（確認用）', detail: '表示の確認用です。ファイルは変わりません。' }
+              : { running: 'Importing', done: 'Done', failed: 'Failed (trial)', detail: 'For display only. No files change.' });
+            router.navigate('/');
+          }} />)}
         <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.log}</Text>
           <Button title={text.exportLog} disabled={logBusy} onPress={() => {
             setLogError(false); setLogEmpty(false); setLogSent(null); setLogBusy(true);
