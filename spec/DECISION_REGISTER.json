@@ -2,6 +2,26 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-REMOVE-UNREACHABLE-SCREENS",
+      "decision": "アプリから開けないストレージ画面と容量の大きいファイル画面、使っていないコードと文言を削除する。キャッシュ削除は設定画面に残し、保存済みのサムネイル品質は引き続き使う。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者がストレージ画面と他の残骸の削除を指示した。試験仕様の到達性の記述は要件と画面設計に合わせて直した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "まずそのストレージ画面いらないから消しといて。他にも残骸あるなら消して"
+        ]
+      },
+      "formal_targets": [
+        "spec/TEST_SPEC.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-RESULTS-ON-STATUS-CARD",
       "decision": "操作の結果はなるべくステータスカードに出す。移動、削除、フォルダ作成、ごみ箱の復元と完全削除、履歴の削除の成功、移動画面のフォルダ作成、お気に入りの読み込み失敗、セキュリティ設定の結果を対象にする。名前の変更の成功は出さない。",
       "decision_date": "2026-12-23",
