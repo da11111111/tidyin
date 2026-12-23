@@ -19,7 +19,7 @@
     "smbPassword": "パスワード",
     "smbGuest": "ゲストで接続",
     "smbRemember": "パスワードを保存",
-    "smbConnect": "接続する",
+    "smbConnect": "接続",
     "smbShares": "共有フォルダ",
     "smbNoShares": "共有フォルダがありません。",
     "smbNoFolders": "中にフォルダはありません",

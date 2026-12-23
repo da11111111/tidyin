@@ -20,7 +20,7 @@
     "smbPassword": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Password"}},"ja": {"stringUnit": {"state": "translated","value": "パスワード"}}}},
     "smbGuest": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connect as guest"}},"ja": {"stringUnit": {"state": "translated","value": "ゲストで接続"}}}},
     "smbRemember": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Save password"}},"ja": {"stringUnit": {"state": "translated","value": "パスワードを保存"}}}},
-    "smbConnect": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connect"}},"ja": {"stringUnit": {"state": "translated","value": "接続する"}}}},
+    "smbConnect": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connect"}},"ja": {"stringUnit": {"state": "translated","value": "接続"}}}},
     "smbShares": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Shared folders"}},"ja": {"stringUnit": {"state": "translated","value": "共有フォルダ"}}}},
     "smbNoShares": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "No shared folders were found."}},"ja": {"stringUnit": {"state": "translated","value": "共有フォルダがありません。"}}}},
     "smbNoFolders": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "No folders inside"}},"ja": {"stringUnit": {"state": "translated","value": "中にフォルダはありません"}}}},

@@ -123,18 +123,21 @@ export default function SmbScreen() {
       onCancel={connecting ? stopWaiting : folder.cancellable ? folder.cancel : undefined} />
     {/* Stays in place while the list scrolls, so the choice is always in reach. */}
     <View style={styles.header}>
-      <Pressable accessibilityRole="button" testID="smb.back" onPress={back} style={styles.back}>
-        <SymbolView name="chevron.left" size={17} tintColor={colors.primary} />
-        <Text style={{ color: colors.primary, fontSize: 16 }}>{step.at === 'form' ? text.managedFolder : text.smbConnection}</Text>
-      </Pressable>
-      <View style={[ui.screenTitle, styles.titleRow]}>
-        <Text accessibilityRole="header" numberOfLines={1} style={[ui.heading, styles.title, { color: colors.text }]}>{title}</Text>
+      {/* The action sits level with the way back, as in an iOS navigation bar. */}
+      <View style={styles.bar}>
+        <Pressable accessibilityRole="button" testID="smb.back" onPress={back} style={styles.back}>
+          <SymbolView name="chevron.left" size={17} tintColor={colors.primary} />
+          <Text style={{ color: colors.primary, fontSize: 16 }}>{step.at === 'form' ? text.managedFolder : text.smbConnection}</Text>
+        </Pressable>
         {proceed && <Pressable accessibilityRole="button" testID="smb.connect" disabled={busy || incomplete}
           onPress={proceed} style={styles.proceed}>
           <Text style={[styles.proceedText, { color: colors.primary, opacity: busy || incomplete ? 0.4 : 1 }]}>{text.smbConnect}</Text>
         </Pressable>}
-    </View>
-    {step.at === 'folders' && !!message && <Text accessibilityRole="alert" style={{ color: '#d70015' }}>{message}</Text>}
+      </View>
+      <View style={ui.screenTitle}>
+        <Text accessibilityRole="header" numberOfLines={1} style={[ui.heading, { color: colors.text }]}>{title}</Text>
+      </View>
+      {step.at === 'folders' && !!message && <Text accessibilityRole="alert" style={{ color: '#d70015' }}>{message}</Text>}
     </View>
 
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} style={styles.screen}>
@@ -178,11 +181,10 @@ export default function SmbScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { paddingHorizontal: 16, paddingTop: 8, gap: 12 },
+  header: { paddingHorizontal: 16 },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24, gap: 12 },
-  titleRow: { flexDirection: 'row', alignItems: 'center' },
-  title: { flex: 1 },
-  proceed: { minHeight: 44, minWidth: 44, paddingLeft: 12, alignItems: 'flex-end', justifyContent: 'center' },
+  proceed: { minHeight: 44, minWidth: 44, paddingLeft: 12, marginRight: 12, alignItems: 'flex-end', justifyContent: 'center' },
   proceedText: { fontSize: 17, fontWeight: '600' },
   back: { minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6 },
   field: { paddingHorizontal: 14, paddingTop: 8, borderBottomWidth: StyleSheet.hairlineWidth },
