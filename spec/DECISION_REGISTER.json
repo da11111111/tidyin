@@ -2,6 +2,69 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-QUICK-PULL-REFRESH",
+      "decision": "引っぱり更新は保存済みの一覧がある場合、増えた名前だけを調べる。比較は名前だけとし、容量は比べない。",
+      "decision_date": "2026-12-23",
+      "grounds": "全件の読み直しに約16秒かかり実用的でないと利用者が指摘した。同名のまま置き換わったファイルの情報が古いまま残ることは説明済み。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "いやまだ遅い、実用的ではない",
+          "うんその方向で、",
+          "容量はいったんいいや。"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-LOCK-SWITCHES",
+      "decision": "アプリロックの設定は再生と履歴と同じ切り替えにする。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者の指示。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "アプリロック　再生と履歴のようなトグルにしたい"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-23-LIST-MOTION",
+      "decision": "一覧まわりに、詰め直し、選択バー、小窓、検索欄、選択の印の動きを付ける。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者がモックを見て全部の実装を指示した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "全部",
+          "待ってる間にさっきのアニメーションやって"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-REMOVE-UNREACHABLE-SCREENS",
       "decision": "アプリから開けないストレージ画面と容量の大きいファイル画面、使っていないコードと文言を削除する。キャッシュ削除は設定画面に残し、保存済みのサムネイル品質は引き続き使う。",
       "decision_date": "2026-12-23",
