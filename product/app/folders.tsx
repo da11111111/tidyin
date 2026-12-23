@@ -8,7 +8,7 @@ import { ActionSheetIOS, Alert, Linking, Pressable, ScrollView, StyleSheet, Text
 import { reportException } from '../src/diagnostics.ts';
 import { FolderOptimizationModal } from '../src/FolderOptimizationModal';
 import { useLabels } from '../src/labels';
-import { activeRootId, folderHistory, folderScreenAvailable, FolderFailure, openRecentFolder, removeRecentFolder, selectRoot, type RecentFolder } from '../src/rootFiles';
+import { activeRootId, folderHistory, isNetworkRoot, folderScreenAvailable, FolderFailure, openRecentFolder, removeRecentFolder, selectRoot, smbLastFailure, type RecentFolder } from '../src/rootFiles';
 import { ScreenBackButton } from '../src/ScreenBackButton';
 import { smbFailureText } from '../src/smbText';
 import { SettingsGroup, SettingsRow, ui } from '../src/ui';
@@ -23,12 +23,15 @@ export default function ManagedFolders() {
   const db = useSQLiteContext();
   // Read from the library's own record, so it shows even before the history does.
   const [currentName, setCurrentName] = useState('');
+  // A share reached through the Files app looks like a folder on this device.
+  const [currentNetwork, setCurrentNetwork] = useState(false);
   const load = useCallback(() => {
     void folderHistory().then(setRecent).catch((error) => { reportException('folders', 'history', error); });
     void (async () => {
       const root = await activeRootId();
       const row = root ? await db.getFirstAsync<{ label: string }>('SELECT label FROM roots WHERE id = ?;', root) : null;
       setCurrentName(row?.label ?? '');
+      setCurrentNetwork(root ? await isNetworkRoot(root) : false);
     })().catch((error) => { reportException('folders', 'current', error); });
   }, [db]);
   const { clearFailure } = folder;
@@ -70,10 +73,22 @@ export default function ManagedFolders() {
     }, (index) => { if (index === 0) remove(entry); });
   }
 
-  const detail = (entry: RecentFolder) => entry.kind === 'smb'
-    ? [entry.server, entry.share, entry.path].filter(Boolean).join(' / ') : text.onThisDevice;
   const current = recent.find((entry) => entry.active);
   const others = recent.filter((entry) => !entry.active);
+  const shared = (entry?: RecentFolder) => entry ? entry.kind === 'smb' || !!entry.network : false;
+  const detail = (entry: RecentFolder) => entry.kind === 'smb'
+    ? [entry.server, entry.share, entry.path].filter(Boolean).join(' / ')
+    : entry.network ? text.filesShare : text.onThisDevice;
+  const lost = current?.kind === 'smb' ? smbLastFailure() : null;
+  const currentShare = current?.kind === 'smb' || currentNetwork;
+  const currentLabel = current?.label || currentName;
+  const currentDetail = current?.kind === 'smb' ? detail(current) : currentNetwork ? text.filesShare : text.onThisDevice;
+  const icon = (share: boolean) => <View style={[styles.icon, share
+    ? { backgroundColor: `${String(colors.primary)}22` }
+    : { borderColor: colors.border, borderWidth: 1 }]}>
+    <SymbolView name={share ? 'server.rack' : 'folder'} size={19} tintColor={share ? colors.primary : colors.text} />
+  </View>;
+  const muted = [ui.muted, { color: colors.text, opacity: 0.7 }];
 
   return <ScrollView contentContainerStyle={styles.content} style={{ backgroundColor: colors.background }}>
     <FolderOptimizationModal progress={folder.optimization} title={text.optimizingFolder} checking={text.checkingFolder}
@@ -82,17 +97,21 @@ export default function ManagedFolders() {
     <View style={ui.screenTitle}>
       <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.managedFolder}</Text>
     </View>
-    {!!(current?.label || currentName) && <>
+    {!!currentLabel && <>
       <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.currentFolder}</Text>
       <SettingsGroup>
-        <View accessible testID="folders.current" style={styles.row}>
-          <SymbolView name={current?.kind === 'smb' ? 'server.rack' : 'folder'} size={21} tintColor={colors.text} />
+        <View accessible testID="folders.current" style={[styles.row, { borderBottomColor: colors.border }]}>
+          {icon(currentShare)}
           <View style={styles.names}>
-            <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16 }}>{current?.label || currentName}</Text>
-            {current && <Text numberOfLines={1} style={[ui.muted, { color: colors.text, opacity: 0.7 }]}>{detail(current)}</Text>}
+            <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16 }}>{currentLabel}</Text>
+            <Text numberOfLines={1} style={muted}>{currentDetail}</Text>
+            {current?.kind === 'smb' && <Text style={{ color: lost ? '#d70015' : '#248a3d', fontSize: 13 }}>
+              ● {lost ? smbFailureText(lost, text) || text.smbNotConnected : text.smbConnected}
+            </Text>}
           </View>
-          <SymbolView name="checkmark" size={15} tintColor={colors.primary} />
         </View>
+        {lost && current && <SettingsRow symbol="arrow.clockwise" title={text.smbRetry} testID="folders.retry"
+          onPress={() => { void open(current); }} />}
       </SettingsGroup>
     </>}
     <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.addFolder}</Text>
@@ -107,10 +126,10 @@ export default function ManagedFolders() {
         accessibilityLabel={`${entry.label} ${detail(entry)}`}
         onPress={() => { void open(entry); }} onLongPress={() => actions(entry)}
         style={({ pressed }) => [styles.row, { borderBottomColor: colors.border, opacity: pressed ? 0.65 : 1 }]}>
-        <SymbolView name={entry.kind === 'smb' ? 'server.rack' : 'folder'} size={21} tintColor={colors.text} />
+        {icon(shared(entry))}
         <View style={styles.names}>
           <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16 }}>{entry.label}</Text>
-          <Text numberOfLines={1} style={[ui.muted, { color: colors.text, opacity: 0.7 }]}>{detail(entry)}</Text>
+          <Text numberOfLines={1} style={muted}>{detail(entry)}</Text>
         </View>
       </Pressable>)}
     </SettingsGroup> : <Text style={{ color: colors.text }}>
@@ -124,7 +143,8 @@ export default function ManagedFolders() {
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 12 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10,
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 8, minHeight: 52,
     borderBottomWidth: StyleSheet.hairlineWidth },
   names: { flex: 1 },
+  icon: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,13 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "onThisDevice": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "This iPhone"}},"ja": {"stringUnit": {"state": "translated","value": "このiPhone"}}}},
+    "filesShare": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "SMB through Files"}},"ja": {"stringUnit": {"state": "translated","value": "「ファイル」経由のSMB"}}}},
+    "smbConnected": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connected"}},"ja": {"stringUnit": {"state": "translated","value": "接続中"}}}},
+    "smbNotConnected": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Cannot connect"}},"ja": {"stringUnit": {"state": "translated","value": "接続できません"}}}},
     "currentFolder": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Current folder"}},"ja": {"stringUnit": {"state": "translated","value": "使用中のフォルダ"}}}},
     "addFolder": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Add a folder"}},"ja": {"stringUnit": {"state": "translated","value": "フォルダを追加"}}}},
     "pickDeviceFolder": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Choose an iPhone folder"}},"ja": {"stringUnit": {"state": "translated","value": "iPhoneのフォルダを選ぶ"}}}},
     "smbConnection": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "SMB connection"}},"ja": {"stringUnit": {"state": "translated","value": "SMB接続"}}}},
     "recentFolders": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Recent folders"}},"ja": {"stringUnit": {"state": "translated","value": "最近使ったフォルダ"}}}},
     "noRecentFolders": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "No folders yet"}},"ja": {"stringUnit": {"state": "translated","value": "まだありません"}}}},
-    "onThisDevice": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "This iPhone or the Files app"}},"ja": {"stringUnit": {"state": "translated","value": "このiPhoneまたは「ファイル」"}}}},
     "removeFromList": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Remove from list"}},"ja": {"stringUnit": {"state": "translated","value": "一覧から削除"}}}},
     "smbServer": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Server (address or name)"}},"ja": {"stringUnit": {"state": "translated","value": "サーバー（アドレスか名前）"}}}},
     "smbUser": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "User name"}},"ja": {"stringUnit": {"state": "translated","value": "ユーザー名"}}}},

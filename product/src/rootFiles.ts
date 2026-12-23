@@ -274,6 +274,8 @@ export function getCoverImage(rootId: string, path: string, identity: string, vi
 export type RecentFolder = {
   id: string; kind: 'local' | 'smb'; label: string; used: number; active: boolean;
   server?: string; user?: string; share?: string; path?: string;
+  /** A folder chosen in the Files app that turned out to be on a share. */
+  network?: boolean;
 };
 export type SmbAnswer = { status: 'ok'; names?: string[] } | { status: 'failed'; reason: string; code: string };
 

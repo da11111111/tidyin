@@ -17,6 +17,7 @@ struct FolderRecord: Codable {
     var share: String?
     var path: String?
     var remember: Bool?
+    var network: Bool?
 
     static func smbID(server: String, user: String, share: String, path: String) -> String {
         let text = [server.lowercased(), user, share, path].joined(separator: "\n")

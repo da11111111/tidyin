@@ -315,7 +315,8 @@ final class FolderBookmark {
 
     private func localRecord(_ bookmark: Data, url: URL) -> FolderRecord {
         FolderRecord(id: scopeIdentifier(bookmark), kind: "local", label: Self.displayName(url),
-                     used: Date().timeIntervalSince1970 * 1000, bookmark: bookmark)
+                     used: Date().timeIntervalSince1970 * 1000, bookmark: bookmark,
+                     network: ExclusiveMove.isNetworkLocation(url))
     }
 
     /// The last folders, newest first. A folder chosen before this list existed is added to it.
@@ -348,6 +349,7 @@ final class FolderBookmark {
             if let user = record.user { item["user"] = user }
             if let shareName = record.share { item["share"] = shareName }
             if let path = record.path { item["path"] = path }
+            if record.network == true { item["network"] = true }
             return item
         }
     }
