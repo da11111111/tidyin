@@ -423,6 +423,13 @@ final class FolderBookmark {
                     // Coordination can change the access context even when the URL text matches.
                     try trace.targetAttributes(directory, requireNonSymlink: !segments.isEmpty)
                     directoryLabel = Self.displayName(directory)
+#if DEBUG
+                    // Times a listing that asks for names alone. It runs first, so the real
+                    // listing below may be quicker than usual while this is here.
+                    let probeStart = ProcessInfo.processInfo.systemUptime
+                    let names = try? RootSelectionTrace.children(at: directory, keys: [])
+                    trace.record("namesOnly", value: names.map { "count\($0.count)" }, started: probeStart)
+#endif
                     let children = try trace.measure("list") {
                         try RootSelectionTrace.children(at: directory, keys: Array(keys), trace: trace)
                     }
