@@ -672,6 +672,30 @@
       "last_updated": "2026-12-23"
     },
     {
+      "id": "DEC-2026-12-23-LONG-PRESS-PREVIEW-200",
+      "decision": "長押しの拡大は押下から0.2秒で始め、0.4秒の長押し成立と同時に拡大とメニュー表示を終える。DEC-2026-12-23-LONG-PRESS-400の拡大開始の時間を置き換える。",
+      "decision_date": "2026-12-23",
+      "grounds": "成立まで画面が変化せず間があると利用者が指摘し、モックで比べて0.2秒開始の早い拡大を選んだ。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "案Cかつ、拡大しきる＝リストが表示し切るがいい"
+        ]
+      },
+      "formal_targets": [
+        "spec/DESIGN.md",
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md",
+        "spec/TBD.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-SAME-SECOND-FOLDERS",
       "decision": "内部番号のないネットワーク先では、識別値が同じフォルダも整理の対象にし、循環は深さ64階層で打ち切る。",
       "decision_date": "2026-12-23",
