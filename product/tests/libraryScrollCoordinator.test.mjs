@@ -131,3 +131,15 @@ test('a drag drops a restoration still waiting, and the new position is kept', (
   scroll.queuePosition(['album']);
   assert.equal(scroll.pendingRestore.offset, 420);
 });
+
+test('a menu opened right after a position was restored holds that position, not the one before it', () => {
+  const scroll = createLibraryScrollCoordinator();
+  scroll.scroll(['a'], 3910);
+  // Into a folder, which starts at its top, and back.
+  scroll.scroll(['a', 'b'], 0);
+  scroll.queuePosition(['a']);
+  const request = scroll.pendingRestore;
+  // The list is moved there, and reports no scroll event of its own.
+  scroll.restored(request);
+  assert.equal(scroll.setMenuOwner(Symbol('menu'), true).lockedOffset, 3910);
+});
