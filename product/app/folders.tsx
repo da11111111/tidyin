@@ -92,23 +92,23 @@ export default function ManagedFolders() {
     <View style={ui.screenTitle}>
       <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.managedFolder}</Text>
     </View>
-    {!!currentLabel && <>
-      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.currentFolder}</Text>
-      <SettingsGroup>
-        <View accessible testID="folders.current" style={[styles.row, { borderBottomColor: colors.border }]}>
-          {icon(currentShare)}
-          <View style={styles.names}>
-            <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16 }}>{currentLabel}</Text>
-            <Text numberOfLines={1} style={muted}>{currentDetail}</Text>
-            {current?.kind === 'smb' && <Text style={{ color: lost ? '#d70015' : '#248a3d', fontSize: 13 }}>
-              ● {lost ? smbFailureText(lost, text) || text.smbNotConnected : text.smbConnected}
-            </Text>}
-          </View>
-        </View>
-        {lost && current && <SettingsRow symbol="arrow.clockwise" title={text.smbRetry} testID="folders.retry"
-          onPress={() => { void open(current); }} />}
-      </SettingsGroup>
-    </>}
+    {!!currentLabel && <View accessible testID="folders.current" style={[styles.card, currentShare
+      ? { backgroundColor: `${String(colors.primary)}1f` }
+      : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth }]}>
+      <View style={[styles.cardIcon, { backgroundColor: colors.background }]}>
+        <SymbolView name={currentShare ? 'server.rack' : 'folder'} size={25} tintColor={currentShare ? colors.primary : colors.text} />
+      </View>
+      <View style={styles.names}>
+        <Text numberOfLines={1} style={{ color: colors.text, fontSize: 18, fontWeight: '600' }}>{currentLabel}</Text>
+        <Text numberOfLines={1} style={muted}>{currentDetail}</Text>
+        {current?.kind === 'smb' && <Text style={{ color: lost ? '#d70015' : '#248a3d', fontSize: 13 }}>
+          ● {lost ? smbFailureText(lost, text) || text.smbNotConnected : text.smbConnected}
+        </Text>}
+      </View>
+    </View>}
+    {lost && current && <SettingsGroup>
+      <SettingsRow symbol="arrow.clockwise" title={text.smbRetry} testID="folders.retry" onPress={() => { void open(current); }} />
+    </SettingsGroup>}
     <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.addFolder}</Text>
     <SettingsGroup>
       <SettingsRow symbol="folder.badge.plus" title={text.pickDeviceFolder} testID="folders.device"
@@ -145,5 +145,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 8, minHeight: 52,
     borderBottomWidth: StyleSheet.hairlineWidth },
   names: { flex: 1 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14 },
+  cardIcon: { width: 46, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   icon: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
 });
