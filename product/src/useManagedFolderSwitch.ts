@@ -86,5 +86,8 @@ export function useManagedFolderSwitch() {
     setOptimization(null);
   }
 
-  return { switchFolder, cancel, optimization, cancellable, failure, clearFailure: () => setFailure(null) };
+  // Screens run this from a focus effect, which would run again on every render with a new function.
+  const clearFailure = useCallback(() => setFailure(null), []);
+
+  return { switchFolder, cancel, optimization, cancellable, failure, clearFailure };
 }

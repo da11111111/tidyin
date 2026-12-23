@@ -75,7 +75,7 @@ export default function ManagedFolders() {
     <SettingsGroup>
       <SettingsRow symbol="folder.badge.plus" title={text.pickDeviceFolder} testID="folders.device"
         onPress={() => { void folder.switchFolder(selectRoot).then(load); }} />
-      <SettingsRow symbol="network" title={text.smbConnection} testID="folders.smb" onPress={() => router.push('/smb')} />
+      <SettingsRow symbol="server.rack" title={text.smbConnection} testID="folders.smb" onPress={() => router.push('/smb')} />
     </SettingsGroup>
     <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.recentFolders}</Text>
     {recent.length ? <SettingsGroup>

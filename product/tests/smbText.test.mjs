@@ -25,3 +25,9 @@ test('the code is added under the advice, and a cancel says nothing', () => {
     'ユーザー名かパスワードが違います。\nエラーコード: 0xC000006D');
   assert.equal(smbFailureText({ reason: 'cancelled', code: '' }, labels.ja), '');
 });
+
+// The focus effects of both screens depend on it: a new function each render looped for ever.
+test('the folder screens get one clearFailure for their whole life', async () => {
+  const hook = await readFile(new URL('../src/useManagedFolderSwitch.ts', import.meta.url), 'utf8');
+  assert.match(hook, /const clearFailure = useCallback\(\(\) => setFailure\(null\), \[\]\);/);
+});
