@@ -109,6 +109,14 @@ func tidyinRefusal(_ operation: String, _ stage: String) {
     DiagnosticStore.shared.append(operation, stage, "refused", nil)
 }
 
+/// Records which check gave up, with the system's error number when a call failed,
+/// and hands back what the caller was already going to return or throw.
+func tidyinFailed<T>(_ operation: String, _ stage: String, _ value: T, code: Int32 = 0) -> T {
+    tidyinRefusal(operation, stage)
+    if code != 0 { tidyinDiagnostic(operation, stage, POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)) }
+    return value
+}
+
 func tidyinDiagnostic(_ operation: String, _ stage: String, _ error: Error) {
     let failure = error as? DiagnosticFailure
     let resolvedStage = failure?.stage ?? stage

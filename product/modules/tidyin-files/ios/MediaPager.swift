@@ -377,7 +377,10 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
 
     func load(lease: MediaLease?) async -> Bool {
         loadViewIfNeeded()
-        guard !released, let lease else { showFailure(); return false }
+        guard !released, let lease else {
+            showFailure()
+            return tidyinFailed("playback", released ? "released" : "noLease", false)
+        }
         self.lease = lease
         let loaded = video ? await loadVideo(lease.url) : await loadPhoto(lease.url)
         if !loaded && !released { showFailure() }

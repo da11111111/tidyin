@@ -127,7 +127,8 @@ enum ExclusiveMove {
     private static func observe(directory: Int32, name: String, includeFolders: Bool = false) -> FileEvidence {
         var info = stat()
         guard fstatat(directory, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
-            return errno == ENOENT ? .absent : .unknown
+            let code = errno
+            return code == ENOENT ? .absent : tidyinFailed("observeFile", "stat", .unknown, code: code)
         }
         let kind = Int32(info.st_mode) & Int32(S_IFMT)
         // A network share hands out another file number on a later look and another
@@ -170,22 +171,25 @@ enum ExclusiveMove {
         NSFileCoordinator().coordinate(writingItemAt: parent, options: [], error: &error) { coordinated in
             result = Result {
                 guard coordinated.resolvingSymlinksInPath().standardizedFileURL == parent.resolvingSymlinksInPath().standardizedFileURL else {
-                    throw ExclusiveMoveError.unavailable
+                    throw tidyinFailed("createFolder", "otherParent", ExclusiveMoveError.unavailable)
                 }
                 let fd = try address.openParent(in: root)
                 defer { close(fd) }
-                guard mkdirat(fd, address.name, mode_t(0o700)) == 0 else { throw fileSystemError() }
+                guard mkdirat(fd, address.name, mode_t(0o700)) == 0 else {
+                    let code = errno
+                    throw tidyinFailed("createFolder", "makeFolder", fileSystemError(code), code: code)
+                }
             }
         }
         if let error { throw error }
-        guard let result else { throw ExclusiveMoveError.unavailable }
+        guard let result else { throw tidyinFailed("createFolder", "notCoordinated", ExclusiveMoveError.unavailable) }
         try result.get()
     }
 
     static func move(root: URL, source: RelativeFileAddress,
                      destination: RelativeFileAddress, expected: String) throws {
         guard !expected.isEmpty, !destination.segments.starts(with: source.segments) else {
-            throw ExclusiveMoveError.invalidPath
+            throw tidyinFailed("moveExclusive", "intoItself", ExclusiveMoveError.invalidPath)
         }
         let sourceURL = source.url(in: root)
         let destinationURL = destination.url(in: root)
@@ -201,16 +205,18 @@ enum ExclusiveMove {
                         == sourceURL.resolvingSymlinksInPath().standardizedFileURL,
                       coordinatedDestination.resolvingSymlinksInPath().standardizedFileURL
                         == destinationURL.resolvingSymlinksInPath().standardizedFileURL else {
-                    throw ExclusiveMoveError.unavailable
+                    throw tidyinFailed("moveExclusive", "coordinatedElsewhere", ExclusiveMoveError.unavailable)
                 }
                 let from = try source.openParent(in: root)
                 defer { close(from) }
                 let to = try destination.openParent(in: root)
                 defer { close(to) }
-                guard case .present(let seen) = observe(directory: from, name: source.name, includeFolders: true),
-                      seen == expected else { throw ExclusiveMoveError.sourceChanged }
+                guard case .present(let seen) = observe(directory: from, name: source.name, includeFolders: true) else {
+                    throw tidyinFailed("moveExclusive", "sourceNotSeen", ExclusiveMoveError.sourceChanged)
+                }
+                guard seen == expected else { throw tidyinFailed("moveExclusive", "sourceDiffers", ExclusiveMoveError.sourceChanged) }
                 guard case .absent = observe(directory: to, name: destination.name) else {
-                    throw ExclusiveMoveError.unavailable
+                    throw tidyinFailed("moveExclusive", "destinationTaken", ExclusiveMoveError.unavailable)
                 }
                 try renameExclusive(from, source.name, to, destination.name)
                 coordinator.item(at: coordinatedSource, didMoveTo: coordinatedDestination)
@@ -221,7 +227,7 @@ enum ExclusiveMove {
         }
         if let moveError { throw moveError }
         if let coordinationError { throw coordinationError }
-        guard moved else { throw ExclusiveMoveError.unavailable }
+        guard moved else { throw tidyinFailed("moveExclusive", "notCoordinated", ExclusiveMoveError.unavailable) }
     }
 
     // The log tells which step a share refused.
@@ -234,11 +240,11 @@ enum ExclusiveMove {
     private static func renameExclusive(_ from: Int32, _ name: String,
                                         _ to: Int32, _ newName: String) throws {
         if renameatx_np(from, name, to, newName, UInt32(RENAME_EXCL)) == 0 { return }
-        guard errno == ENOTSUP else { throw fileSystemError() }
+        guard errno == ENOTSUP else { throw claimFailure("rename") }
         // SMB has no exclusive rename. Claim the new name first, which fails when
         // it is already taken, then rename over the empty item made here.
         var info = stat()
-        guard fstatat(from, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw fileSystemError() }
+        guard fstatat(from, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw claimFailure("statSource") }
         let isFolder = (info.st_mode & S_IFMT) == S_IFDIR
         if isFolder {
             guard mkdirat(to, newName, mode_t(0o700)) == 0 else { throw claimFailure("claimFolder") }

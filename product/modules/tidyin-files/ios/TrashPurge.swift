@@ -23,7 +23,7 @@ enum TrashPurge {
         let checked = try inspect(root: root, address: address, manifest: manifest)
         guard case .present(let found) = ExclusiveMove.observe(root: root, address: container),
               ExclusiveMove.sameEntry(found, ownedIdentity) else {
-            return false
+            return tidyinFailed("purgeTrash", "containerChanged", false)
         }
         return checked.count == manifest.count
     }
@@ -40,7 +40,7 @@ enum TrashPurge {
             result = Result {
                 guard coordinated.standardizedFileURL == target.standardizedFileURL,
                       case .present(let current) = ExclusiveMove.observe(root: root, address: owner),
-                      ExclusiveMove.sameEntry(current, ownedIdentity) else { return false }
+                      ExclusiveMove.sameEntry(current, ownedIdentity) else { return tidyinFailed("purgeTrash", "notOwned", false) }
                 return try removeKnownEntries(root: root, container: owner.name, address: address, manifest: manifest)
             }
         }
@@ -66,7 +66,9 @@ enum TrashPurge {
               case .present(let found) = ExclusiveMove.observe(root: root, address: owner),
               ExclusiveMove.sameEntry(found, ownedIdentity), ownedIdentity.hasPrefix("folder:"),
               manifest[address.name] != nil,
-              manifest.keys.allSatisfy({ $0 == address.name || $0.hasPrefix(address.name + "/") }) else { return nil }
+              manifest.keys.allSatisfy({ $0 == address.name || $0.hasPrefix(address.name + "/") }) else {
+            return tidyinFailed("purgeTrash", "notOwnedContainer", nil)
+        }
         return owner
     }
 
@@ -76,7 +78,7 @@ enum TrashPurge {
         var checked: [(RelativeFileAddress, String)] = []
         while let current = queue.popLast() {
             let key = current.segments.dropFirst().joined(separator: "/")
-            guard let expected = manifest[key] else { throw Failure.unknownContents }
+            guard let expected = manifest[key] else { throw tidyinFailed("purgeTrash", "notInManifest", Failure.unknownContents) }
             switch ExclusiveMove.observe(root: root, address: current) {
             case .absent:
                 continue
@@ -89,7 +91,7 @@ enum TrashPurge {
                     }
                 }
             default:
-                throw Failure.unknownContents
+                throw tidyinFailed("purgeTrash", "entryChanged", Failure.unknownContents)
             }
         }
         return checked

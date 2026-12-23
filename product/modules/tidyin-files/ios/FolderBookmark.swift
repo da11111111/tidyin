@@ -670,7 +670,7 @@ final class FolderBookmark {
                 // openParent walks each component with O_NOFOLLOW. Never trust a
                 // joined URL without checking its filesystem identity first.
                 guard case .present(let actual) = ExclusiveMove.observe(root: root, address: address),
-                      actual == identity else { return false }
+                      actual == identity else { return tidyinFailed("validateDirectory", "identity", false) }
                 target = address.url(in: root)
                 let readable = diagnosticOptional("validateDirectory", "attributes") {
                     try target.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isReadableKey]).isReadable
