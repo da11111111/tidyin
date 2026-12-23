@@ -1,5 +1,5 @@
 {
-  "generated_from": "F01-F20, V01-V20, U01-U16, T01-T33 definitions",
+  "generated_from": "F01-F21, V01-V20, U01-U16, T01-T34 definitions",
   "entries": [
     {
       "test_paths": [
@@ -1188,10 +1188,43 @@
       "type": "test"
     },
     {
-      "test_paths": ["product/tests"],
+      "test_paths": [
+        "product/tests"
+      ],
       "source": "spec/TEST_SPEC.md",
       "id": "T33",
-      "code_paths": ["product/src", "product/app/index.tsx"],
+      "code_paths": [
+        "product/src",
+        "product/app/index.tsx"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "test"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/REQUIREMENTS.md",
+      "id": "F21",
+      "code_paths": [
+        "product/src",
+        "product/app"
+      ],
+      "status": "pending_audit",
+      "evidence_paths": [],
+      "type": "feature"
+    },
+    {
+      "test_paths": [
+        "product/tests"
+      ],
+      "source": "spec/TEST_SPEC.md",
+      "id": "T34",
+      "code_paths": [
+        "product/src",
+        "product/app"
+      ],
       "status": "pending_audit",
       "evidence_paths": [],
       "type": "test"
