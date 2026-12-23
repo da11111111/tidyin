@@ -69,6 +69,8 @@ public final class TidyinFilesModule: Module {
     }
     let importSources = SelectedImportFiles()
     private let importQueue = DispatchQueue(label: "tidyin.import", qos: .userInitiated)
+    // Removing for good can take long; browsing must not wait behind it.
+    private let purgeQueue = DispatchQueue(label: "tidyin.purge", qos: .utility)
     let archiveLock = NSLock()
     var archiveProgress: Progress?
     @MainActor private var selection: FolderPicker?
@@ -259,18 +261,18 @@ public final class TidyinFilesModule: Module {
         Function("trashUptimeMs") { TrashPurge.continuousClockMs() }
         AsyncFunction("verifyTrashContents") { (scope: String, path: String, owner: String, manifest: [String: String]) -> Bool in
             do {
-                return try self.bookmark.withSelectedRoot(matching: scope) { root in
+                return try self.bookmark.withLeasedRoot(matching: scope) { root in
                     try TrashPurge.matches(root: root, address: RelativeFileAddress(path), ownedIdentity: owner, manifest: manifest)
                 }
             } catch {
                 tidyinDiagnostic("verifyTrash", "inspect", error)
                 return false
             }
-        }
+        }.runOnQueue(purgeQueue)
         AsyncFunction("purgeTrash") { (scope: String, path: String, owner: String, manifest: [String: String]) -> String in
             defer { self.invalidateThumbnails(scope: scope, path: path) }
             do {
-                let result = try self.bookmark.withSelectedRoot(matching: scope) { root in
+                let result = try self.bookmark.withLeasedRoot(matching: scope) { root in
                     try TrashPurge.remove(root: root, address: RelativeFileAddress(path), ownedIdentity: owner, manifest: manifest).rawValue
                 }
                 return result
@@ -278,7 +280,7 @@ public final class TidyinFilesModule: Module {
                 tidyinDiagnostic("purgeTrash", "access", error)
                 return "pending"
             }
-        }
+        }.runOnQueue(purgeQueue)
         Events("onImportProgress")
         Events("onArchiveProgress")
         Events("onDirectoryProgress")

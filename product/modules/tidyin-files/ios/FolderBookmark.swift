@@ -640,6 +640,13 @@ final class FolderBookmark {
         return try body(root)
     }
 
+    /// For long work: the folder stays accessible without keeping every other access waiting.
+    func withLeasedRoot<T>(matching scope: String, _ body: (URL) throws -> T) throws -> T {
+        let (root, leased) = try withSelectedRoot(matching: scope) { ($0, $0.startAccessingSecurityScopedResource()) }
+        defer { if leased { root.stopAccessingSecurityScopedResource() } }
+        return try body(root)
+    }
+
     func activeRootID() throws -> String? {
         lock.lock()
         defer { lock.unlock() }
