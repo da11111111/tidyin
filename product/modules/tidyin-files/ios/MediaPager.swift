@@ -387,17 +387,18 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
             return tidyinFailed("playback", released ? "released" : "noLease", false)
         }
         self.lease = lease
-        let loaded = video ? await loadVideo(lease.url) : await loadPhoto(lease.url)
+        let loaded = video ? await loadVideo(lease) : await loadPhoto(lease)
         if !loaded && !released {
-            let url = lease.url
-            failure = await Task.detached { MediaProbe.why(url) }.value
+            failure = await Task.detached { MediaProbe.why(lease) }.value
             showFailure()
         }
         return loaded
     }
 
-    private func loadPhoto(_ url: URL) async -> Bool {
-        let image = await Task.detached(priority: .userInitiated) { MediaPageController.decode(url) }.value
+    private func loadPhoto(_ lease: MediaLease) async -> Bool {
+        let image = await Task.detached(priority: .userInitiated) {
+            diagnosticOptional("playback", "readSource", { try lease.readableURL() }).flatMap(MediaPageController.decode)
+        }.value
         guard !released, let image else { return tidyinGaveUp(false) }
         imageView.image = image
         fit()
@@ -461,16 +462,16 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
 
     @objc private func tapped() { onTap?() }
 
-    private func loadVideo(_ url: URL) async -> Bool {
-        let asset = AVURLAsset(url: url)
+    private func loadVideo(_ lease: MediaLease) async -> Bool {
+        let asset = lease.asset()
         do {
             guard try await asset.load(.isPlayable) else {
-                await Task.detached { MediaProbe.report("openMedia", url: url) }.value
+                await Task.detached { MediaProbe.report("openMedia", lease: lease) }.value
                 return false
             }
         } catch {
             tidyinDiagnostic("playback", "isPlayable", error)
-            await Task.detached { MediaProbe.report("openMedia", url: url) }.value
+            await Task.detached { MediaProbe.report("openMedia", lease: lease) }.value
             return false
         }
         guard !released else { return tidyinGaveUp(false) }
@@ -479,9 +480,7 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
         itemStatus = item.observe(\.status) { item, _ in
             guard item.status == .failed, let error = item.error else { return }
             tidyinDiagnostic("playback", "itemFailed", error)
-            if let url = (item.asset as? AVURLAsset)?.url {
-                DispatchQueue.global(qos: .utility).async { MediaProbe.report("playback", url: url) }
-            }
+            DispatchQueue.global(qos: .utility).async { MediaProbe.report("playback", lease: lease) }
         }
         let player = AVPlayer(playerItem: item)
         player.defaultRate = rate

@@ -41,7 +41,7 @@ import { useLibraryStatus } from '../src/useLibraryStatus';
 import { createReflow, useLeaving } from '../src/reflow';
 import { useLanguage } from '../src/language';
 import { selectionPath, type MoveSelection } from '../src/moveSelection';
-import { pickImportFiles, pickImportPhotos } from '../src/rootFiles';
+import { pickImportFiles, pickImportPhotos, isSharedRoot, smbLastFailure } from '../src/rootFiles';
 import type { ScannedEntry } from '../src/scanPlan';
 import type { ZipSelection } from '../src/zipSelection';
 import type { LibraryMatch } from '../src/searchLibrary';
@@ -51,6 +51,7 @@ import { FolderOptimizationModal } from '../src/FolderOptimizationModal';
 import { useStatusCard } from '../src/StatusCard';
 import { useNotices } from '../src/useNotices';
 import { SelectionBar } from '../src/SelectionBar';
+import { smbFailureText } from '../src/smbText';
 import { AddMenuPanel, type AddAction } from '../src/AddMenuPanel';
 import { partialEntryKey } from '../src/partialDirectoryAccess';
 
@@ -196,7 +197,7 @@ export default function Library() {
               highlighted: item === highlighted,
               entryActionServices, reflow, fading: leave.fading, path, expand, selected, selectedPaths, loading, listing, files, currentColumns, colors, dark, reduceMotion,
               width, windowHeight, listViewportRef, listGeometryRevision, pendingPresses, previewIndex: index, previewVisible: visibleIndices.has(index), previewActive: previewIndex === index, setPreviewLayer, setContextMenuOpen,
-              text, selection, setFilter, setMoving, setNotice,
+              text, selection, readOnly, setFilter, setMoving, setNotice,
               requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, load, rememberMedia,
               beginMediaReturn: () => beginDisplayMeasurement('mediaReturn', path),
               thumbnailDisplayed, measurementVersion, closeSearch: () => { setQuery(''); setSearchOpen(false); },
@@ -213,11 +214,14 @@ export default function Library() {
   // The list's own buttons for a subfolder go as soon as the way back starts, not when it ends.
   if (leaving !== null && leaving !== JSON.stringify(path)) setLeaving(null);
   const returning = leaving !== null || swipedFrom === JSON.stringify(path);
-  const settleSwipe = useCallback(() => setSwipedFrom(null), []);
+  const settleSwipe = useCallback(() => setSwipedFrom(null), [setSwipedFrom]);
   const status = useStatusCard(useLibraryStatus({ text, listing, recoveryPending, path, load, task, notices }), text, true);
   if (addOpen && (loading || !focused)) setAddOpen(false);
   const pickAdd = (run: () => void) => () => { setAddOpen(false); run(); };
-  const addActions: AddAction[] = indexed && !expanding ? [
+  // A share the app connects to itself can be looked at, not changed.
+  const readOnly = listing.status === 'complete' && isSharedRoot(listing.rootId);
+  const sharedFailure = listing.status === 'complete' || listing.status === 'unselected' ? null : smbLastFailure();
+  const addActions: AddAction[] = indexed && !expanding && !readOnly ? [
     { symbol: 'folder.badge.plus', label: text.createFolder, onPress: pickAdd(requestFolder) },
     { symbol: 'photo.badge.plus', label: text.addPhotoShort, onPress: pickAdd(() => { void importFiles(pickImportPhotos); }) },
     { symbol: 'doc.badge.plus', label: text.addFileShort, onPress: pickAdd(() => { void importFiles(pickImportFiles, false, true); }) },
@@ -302,13 +306,13 @@ export default function Library() {
         </>
       ) : (
         <Text style={{ color: colors.text }}>
-          {listing.status === 'unselected' ? text.chooseFolderHint
+          {sharedFailure ? smbFailureText(sharedFailure, text) : listing.status === 'unselected' ? text.chooseFolderHint
             : listing.status === 'needs_access' ? text.folderAccess
               : listing.status === 'missing' ? text.folderMissing : text.folderUnavailable}
         </Text>
       )}
       {status.panel}
-      <AddMenuPanel open={addOpen} top={status.headerBottom} actions={addActions} emptyText={text.addUnavailable}
+      <AddMenuPanel open={addOpen} top={status.headerBottom} actions={addActions} emptyText={readOnly ? text.smbReadOnly : text.addUnavailable}
         closeLabel={text.cancel} onClose={() => setAddOpen(false)} />
     </View>
     <DeleteConfirmationModal

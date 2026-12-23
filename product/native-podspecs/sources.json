@@ -103,6 +103,7 @@
     "Foundation",
     "ImageIO",
     "LocalAuthentication",
+    "Network",
     "PhotosUI",
     "Security",
     "StoreKit",

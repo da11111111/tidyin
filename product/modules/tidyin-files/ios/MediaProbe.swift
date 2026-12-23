@@ -9,17 +9,25 @@ enum MediaProbe {
 
     /// The answer for the screen: whether the file could not be read or holds a format
     /// the system cannot play. Reads from the file, so never call it on the main thread.
-    static func why(_ url: URL) -> [String: String] {
+    static func why(_ lease: MediaLease) -> [String: String] {
+        let url = lease.url
         do {
-            let handle = try FileHandle(forReadingFrom: url)
-            defer { try? handle.close() }
-            guard let head = try handle.read(upToCount: 16), !head.isEmpty else { return ["reason": "unreadable"] }
+            let head: Data?
+            if let remote = lease.remote {
+                head = try remote.head(16)
+            } else {
+                let handle = try FileHandle(forReadingFrom: url)
+                defer { try? handle.close() }
+                head = try handle.read(upToCount: 16)
+            }
+            guard let head, !head.isEmpty else { return ["reason": "unreadable"] }
         } catch {
             tidyinDiagnostic("openMedia", "readForReason", error)
             return ["reason": "unreadable"]
         }
         var detail = word(url.pathExtension.lowercased())
-        if let track = AVURLAsset(url: url).tracks(withMediaType: .video).first,
+        let asset = lease.asset()
+        if let track = asset.tracks(withMediaType: .video).first,
            let description = track.formatDescriptions.first {
             let code = CMFormatDescriptionGetMediaSubType(description as! CMFormatDescription)
             detail = word(String(decoding: [24, 16, 8, 0].map { UInt8((code >> $0) & 0xff) }, as: UTF8.self))
@@ -28,17 +36,21 @@ enum MediaProbe {
     }
 
     /// A list of thumbnails can fail by the dozen; a few files are enough to tell why.
-    static func reportSome(_ operation: String, url: URL) {
+    static func reportSome(_ operation: String, lease: MediaLease) {
         lock.lock()
         probed += 1
         let allowed = probed <= 8
         lock.unlock()
-        if allowed { report(operation, url: url) }
+        if allowed { report(operation, lease: lease) }
     }
 
     /// Reads from the file, so never call it on the main thread.
-    static func report(_ operation: String, url: URL) {
+    static func report(_ operation: String, lease: MediaLease) {
+        let url = lease.url
         record(operation, "probeContainer", value: word(url.pathExtension))
+        if let remote = lease.remote {
+            record(operation, "probeSizeMB", code: Int(remote.entry.size / 1_000_000))
+        } else {
         do {
             let handle = try FileHandle(forReadingFrom: url)
             defer { try? handle.close() }
@@ -53,8 +65,9 @@ enum MediaProbe {
             try handle.seek(toOffset: size > 65_536 ? size - 65_536 : 0)
             record(operation, "probeReadTail", code: try handle.read(upToCount: 65_536)?.count ?? 0)
         } catch { tidyinDiagnostic(operation, "probeRead", error) }
+        }
 
-        let asset = AVURLAsset(url: url)
+        let asset = lease.asset()
         record(operation, "probePlayable", code: asset.isPlayable ? 1 : 0)
         record(operation, "probeReadable", code: asset.isReadable ? 1 : 0)
         record(operation, "probeProtected", code: asset.hasProtectedContent ? 1 : 0)

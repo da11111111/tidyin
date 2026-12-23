@@ -21,9 +21,10 @@ module.exports = ({ config }) => {
         TidyinAdUnitID: unitId,
         TidyinAdsApproved: adsApproved,
         TidyinAdsTest: adsTest,
+        NSLocalNetworkUsageDescription: 'Connect to shared folders on your network.',
         ...(deviceDevelopment ? {
           ...(/^\d{1,20}$/.test(process.env.GITHUB_RUN_ID ?? '') ? { TidyinBuildID: process.env.GITHUB_RUN_ID } : {}),
-          NSLocalNetworkUsageDescription: 'Connect to the local development server for tidyin.',
+          NSLocalNetworkUsageDescription: 'Connect to shared folders and the local development server.',
           NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
         } : {}),
       },

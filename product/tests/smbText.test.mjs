@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+import { smbFailureText } from '../src/smbText.ts';
+
+const labels = JSON.parse(await readFile(new URL('../src/localization.generated.json', import.meta.url), 'utf8'));
+const module = await readFile(new URL('../modules/tidyin-files/ios/SmbLink.swift', import.meta.url), 'utf8');
+
+test('every reason the native side can give has its own words in both languages', () => {
+  const reasons = new Set([...module.matchAll(/SmbFailure\("([a-zA-Z]+)"/g)].map((match) => match[1]));
+  reasons.delete('cancelled');
+  assert.ok(reasons.size >= 10);
+  for (const language of ['ja', 'en']) {
+    for (const reason of reasons) {
+      const shown = smbFailureText({ reason, code: '' }, labels[language]);
+      assert.ok(shown, reason);
+      if (reason !== 'unknown') assert.notEqual(shown, labels[language].smbErrorUnknown, reason);
+    }
+  }
+});
+
+test('the code is added under the advice, and a cancel says nothing', () => {
+  assert.equal(smbFailureText({ reason: 'auth', code: '0xC000006D' }, labels.ja),
+    'ユーザー名かパスワードが違います。\nエラーコード: 0xC000006D');
+  assert.equal(smbFailureText({ reason: 'cancelled', code: '' }, labels.ja), '');
+});

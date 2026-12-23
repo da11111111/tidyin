@@ -1,0 +1,109 @@
+import { useCallback, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useTheme } from 'expo-router/react-navigation';
+import { SymbolView } from 'expo-symbols';
+import { ActionSheetIOS, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { reportException } from '../src/diagnostics.ts';
+import { FolderOptimizationModal } from '../src/FolderOptimizationModal';
+import { useLabels } from '../src/labels';
+import { folderHistory, folderScreenAvailable, FolderFailure, openRecentFolder, removeRecentFolder, selectRoot, type RecentFolder } from '../src/rootFiles';
+import { ScreenBackButton } from '../src/ScreenBackButton';
+import { smbFailureText } from '../src/smbText';
+import { SettingsGroup, SettingsRow, ui } from '../src/ui';
+import { useManagedFolderSwitch } from '../src/useManagedFolderSwitch';
+
+export default function ManagedFolders() {
+  const { colors } = useTheme();
+  const text = useLabels();
+  const router = useRouter();
+  const folder = useManagedFolderSwitch();
+  const [recent, setRecent] = useState<readonly RecentFolder[]>([]);
+  const load = useCallback(() => {
+    void folderHistory().then(setRecent).catch((error) => { reportException('folders', 'history', error); });
+  }, []);
+  const { clearFailure } = folder;
+  useFocusEffect(useCallback(() => { clearFailure(); load(); }, [clearFailure, load]));
+
+  const remove = (entry: RecentFolder) => {
+    void removeRecentFolder(entry.id).then(load).catch((error) => { reportException('folders', 'remove', error); });
+  };
+  const edit = (entry: RecentFolder) => router.push({ pathname: '/smb', params: {
+    server: entry.server, user: entry.user, share: entry.share, path: entry.path,
+  } });
+
+  async function open(entry: RecentFolder) {
+    await folder.switchFolder(async () => {
+      try { return await openRecentFolder(entry.id); }
+      catch (error) {
+        if (error instanceof FolderFailure) offer(entry, error);
+        throw error;
+      }
+    });
+    load();
+  }
+
+  function offer(entry: RecentFolder, failure: FolderFailure) {
+    const message = smbFailureText(failure, text);
+    if (!message) return;
+    Alert.alert(entry.label, message, [
+      { text: text.smbRetry, onPress: () => { void open(entry); } },
+      ...(entry.kind === 'smb' ? [{ text: text.smbEdit, onPress: () => edit(entry) }] : []),
+      ...(failure.reason === 'localNetwork' ? [{ text: text.smbOpenSettings, onPress: () => { void Linking.openSettings(); } }] : []),
+      { text: text.removeFromList, style: 'destructive' as const, onPress: () => remove(entry) },
+      { text: text.close, style: 'cancel' as const },
+    ]);
+  }
+
+  function actions(entry: RecentFolder) {
+    ActionSheetIOS.showActionSheetWithOptions({
+      title: entry.label, options: [text.removeFromList, text.cancel], cancelButtonIndex: 1, destructiveButtonIndex: 0,
+    }, (index) => { if (index === 0) remove(entry); });
+  }
+
+  const detail = (entry: RecentFolder) => entry.kind === 'smb'
+    ? [entry.server, entry.share, entry.path].filter(Boolean).join(' / ') : text.onThisDevice;
+
+  return <ScrollView contentContainerStyle={styles.content} style={{ backgroundColor: colors.background }}>
+    <FolderOptimizationModal progress={folder.optimization} title={text.optimizingFolder} checking={text.checkingFolder}
+      cancelLabel={text.cancel} onCancel={folder.cancellable ? folder.cancel : undefined} />
+    <ScreenBackButton destination="/settings" label={text.settings} testID="folders.back" />
+    <View style={ui.screenTitle}>
+      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.managedFolder}</Text>
+    </View>
+    <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.addFolder}</Text>
+    <SettingsGroup>
+      <SettingsRow symbol="folder.badge.plus" title={text.pickDeviceFolder} testID="folders.device"
+        onPress={() => { void folder.switchFolder(selectRoot).then(load); }} />
+      <SettingsRow symbol="network" title={text.smbConnection} testID="folders.smb" onPress={() => router.push('/smb')} />
+    </SettingsGroup>
+    <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.recentFolders}</Text>
+    {recent.length ? <SettingsGroup>
+      {recent.map((entry) => <Pressable key={entry.id} accessibilityRole="button" testID="folders.recent"
+        accessibilityLabel={`${entry.label} ${detail(entry)}`} accessibilityState={{ selected: entry.active }}
+        onPress={() => { void open(entry); }} onLongPress={() => actions(entry)}
+        style={({ pressed }) => [styles.row, { borderBottomColor: colors.border, opacity: pressed ? 0.65 : 1 }]}>
+        <SymbolView name={entry.kind === 'smb' ? 'server.rack' : 'folder'} size={21} tintColor={colors.text} />
+        <View style={styles.names}>
+          <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16 }}>{entry.label}</Text>
+          <Text numberOfLines={1} style={[ui.muted, { color: colors.text, opacity: 0.7 }]}>
+            {entry.active ? `${text.folderInUse}・${detail(entry)}` : detail(entry)}
+          </Text>
+        </View>
+        {entry.active && <SymbolView name="checkmark" size={15} tintColor={colors.primary} />}
+      </Pressable>)}
+    </SettingsGroup> : <Text style={{ color: colors.text }}>
+      {folderScreenAvailable() ? text.noRecentFolders : text.smbNeedsUpdate}
+    </Text>}
+    {folder.failure && !!smbFailureText(folder.failure, text) && <Text accessibilityRole="alert" style={{ color: colors.text }}>
+      {smbFailureText(folder.failure, text)}
+    </Text>}
+  </ScrollView>;
+}
+
+const styles = StyleSheet.create({
+  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth },
+  names: { flex: 1 },
+});

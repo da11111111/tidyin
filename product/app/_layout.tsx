@@ -57,6 +57,8 @@ function TabLayout() {
           <Tabs.Screen name="contact" options={{ title: text.contactUs, href: null, tabBarStyle: { display: 'none' } }} />
           <Tabs.Screen name="commerce-notice" options={{ title: text.commerceNotice, href: null, tabBarStyle: { display: 'none' } }} />
           <Tabs.Screen name="security" options={{ title: text.security, href: null, tabBarStyle: { display: 'none' } }} />
+          <Tabs.Screen name="folders" options={{ title: text.managedFolder, href: null, tabBarStyle: { display: 'none' } }} />
+          <Tabs.Screen name="smb" options={{ title: text.smbConnection, href: null, tabBarStyle: { display: 'none' } }} />
           <Tabs.Screen name="playback" options={{ title: text.playbackSettings, href: null, tabBarStyle: { display: 'none' } }} />
         </Tabs>
     </LibraryContextOverlayProvider>

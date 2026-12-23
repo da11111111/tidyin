@@ -41,6 +41,8 @@ export type LibraryEntryActionsContext = {
     | 'mediaUnsupported' | 'mediaUnreadable' | 'mediaMissing' | 'mediaBusy'
     | 'closeViewer' | 'speed' | 'cancel'>;
   selection: (item: LibraryEntryItem) => ZipSelection | null;
+  /** A share the app connects to itself cannot be changed yet. */
+  readOnly?: boolean;
   setFilter: (value: 'all') => void;
   setMoving: (value: readonly MoveSelection[]) => void;
   setNotice: (value: string) => void;
@@ -57,11 +59,12 @@ export type LibraryEntryActionsContext = {
 export function createLibraryEntryActions(item: LibraryEntryItem, context: LibraryEntryActionsContext) {
   const { entryActionServices: services, path, listing, files, text, selection, setFilter, setMoving,
     setNotice, requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight,
-    rememberMedia, beginMediaReturn } = context;
+    rememberMedia, beginMediaReturn, readOnly } = context;
   const parent = 'parentPath' in item ? item.parentPath : path;
   const address = [...parent, item.name].join('/');
   const mediaKind = item.kind === 'photo' || item.kind === 'video' ? item.kind : null;
-  const canEdit = selection(item) !== null;
+  const known = selection(item) !== null;
+  const canEdit = known && !readOnly;
   const canShowCover = !!mediaKind && parent.length > 0;
   const canFavorite = item.kind === 'folder' || item.kind === 'photo' || item.kind === 'video';
   const canExtract = item.kind === 'archive' && /\.(zip|rar|[r-z]\d{2})$/i.test(item.name);
@@ -137,7 +140,7 @@ export function createLibraryEntryActions(item: LibraryEntryItem, context: Libra
     { id: 'move', title: text.move, symbol: 'folder', disabled: !canEdit },
     ...(canExtract ? [{ id: 'extract' as const, title: text.extract, symbol: 'archivebox' as const, disabled: !canEdit }] : []),
     ...(canFavorite ? [{ id: 'compress' as const, title: text.compress, symbol: 'archivebox' as const, disabled: !canEdit }] : []),
-    ...(canFavorite ? [{ id: 'favorite' as const, title: text.addFavorite, symbol: 'star' as const, disabled: !canEdit }] : []),
+    ...(canFavorite ? [{ id: 'favorite' as const, title: text.addFavorite, symbol: 'star' as const, disabled: !known }] : []),
     ...(canShowCover ? [{ id: 'cover' as const, title: text.setCover, symbol: 'photo' as const }] : []),
     { id: 'delete', title: text.delete, symbol: 'trash', destructive: true, disabled: !canEdit },
   ];

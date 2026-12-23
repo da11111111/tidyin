@@ -48,11 +48,12 @@ final class LivePreviewView: ExpoView {
         // Looking the file up on SMB may block, so it stays off the main thread.
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let lease = leaseFor?(root, path, identity) else { return tidyinGaveUp(()) }
-            let image = kind == "photo" ? Self.decode(lease.url) : nil
+            let image = kind == "photo"
+                ? diagnosticOptional("livePreview", "readSource", { try lease.readableURL() }).flatMap(Self.decode) : nil
             DispatchQueue.main.async {
                 guard let self, self.request == token else { return }
                 self.lease = lease
-                if kind == "video" { self.play(lease.url) } else if let image { self.reveal(image) }
+                if kind == "video" { self.play(lease.asset()) } else if let image { self.reveal(image) }
             }
         }
     }
@@ -81,8 +82,8 @@ final class LivePreviewView: ExpoView {
         imageView.image = image
     }
 
-    private func play(_ url: URL) {
-        let item = AVPlayerItem(url: url)
+    private func play(_ asset: AVURLAsset) {
+        let item = AVPlayerItem(asset: asset)
         let player = AVPlayer(playerItem: item)
         player.isMuted = true
         player.preventsDisplaySleepDuringVideoPlayback = false

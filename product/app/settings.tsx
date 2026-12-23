@@ -1,9 +1,6 @@
 import { useStorage } from '../src/storage';
 import { reportException } from '../src/diagnostics.ts';
-import { beginFolderSelectionMeasurement, cancelFolderSelectionMeasurement } from '../src/folderSelectionPerformance';
-import { openFolder, pickFolder } from '../src/selectFolder';
-import { handoffPartialSelection } from '../src/selectionListing';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { ActionSheetIOS, Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -15,12 +12,10 @@ import { formatBytes } from '../src/storageFormat';
 import { useAppearance } from '../src/appearance';
 import { themePreferences } from '../src/database';
 import { useLanguage } from '../src/language';
-import { adTrigger, useMonetization } from '../src/monetization';
+import { useMonetization } from '../src/monetization';
 import { useLabels } from '../src/labels';
 import { languages } from '../src/localization';
-import { activeRootId, clearDiagnostics, exportDiagnostics, selectRoot, storageStats, watchDirectoryProgress } from '../src/rootFiles';
-import { optimizeSelectedDirectory, reuseSelectedDirectory } from '../src/optimizeSelectedDirectory';
-import { FolderOptimizationModal, type OptimizationProgress } from '../src/FolderOptimizationModal';
+import { activeRootId, clearDiagnostics, exportDiagnostics, storageStats } from '../src/rootFiles';
 import { ActionButton as Button, SettingsGroup, SettingsRow, ui } from '../src/ui';
 import { checkBackup, type BackupCheck } from '../src/backupCheck';
 import { sendDevelopmentDiagnostics } from '../src/sendDevelopmentDiagnostics';
@@ -41,11 +36,6 @@ export default function Screen() {
   const [logEmpty, setLogEmpty] = useState(false);
   const [logSent, setLogSent] = useState<'sent' | 'partial' | null>(null);
   const [logBusy, setLogBusy] = useState(false);
-  const [folderError, setFolderError] = useState(false);
-  const [optimization, setOptimization] = useState<OptimizationProgress | null>(null);
-  const [optimizationCancellable, setOptimizationCancellable] = useState(false);
-  const selectingFolder = useRef(false);
-  const folderRequest = useRef<AbortController | null>(null);
   useFocusEffect(useCallback(() => {
     let active = true;
     void (async () => {
@@ -55,11 +45,6 @@ export default function Screen() {
     })().catch((error) => { reportException('settings', 'folderName', error); });
     return () => { active = false; };
   }, [db]));
-  useFocusEffect(useCallback(() => () => {
-    folderRequest.current?.abort();
-    folderRequest.current = null;
-    selectingFolder.current = false;
-  }, []));
   const [backupResult, setBackupResult] = useState<BackupCheck | 'failed'>();
   const [checkingBackup, setCheckingBackup] = useState(false);
   const storage = useStorage();
@@ -112,70 +97,11 @@ export default function Screen() {
   }
   const languageLabel = (choice: typeof languages[number]) => choice === 'ja' ? text.japanese : text.english;
 
-  async function chooseFolder() {
-    if (selectingFolder.current) return;
-    selectingFolder.current = true;
-    setOptimizationCancellable(false);
-    const request = new AbortController();
-    folderRequest.current = request;
-    setFolderError(false);
-    let selectionWaiting = true;
-    const progress = watchDirectoryProgress((event) => {
-      if (request.signal.aborted) return;
-      if (event.stage === 'select' && selectionWaiting) { beginFolderSelectionMeasurement(); setOptimization({}); }
-      if (event.stage === 'read' && event.request === 'settings' && event.total !== undefined && event.completed !== undefined) {
-        setOptimization({ completed: event.completed, total: event.total });
-      }
-    });
-    try {
-      const choice = await pickFolder({ activeRoot: activeRootId, select: selectRoot }, () => { selectionWaiting = false; });
-      if (!choice) return;
-      const { previous, root } = choice;
-      if (!root) { cancelFolderSelectionMeasurement(); setFolderError(true); return; }
-      if (request.signal.aborted) return;
-      setOptimizationCancellable(true);
-      setOptimization({});
-      const { root: result, complete, returned } = await openFolder(previous, root, {
-        reuse: (next) => reuseSelectedDirectory(db, next, request.signal),
-        organize: (next) => optimizeSelectedDirectory(db, next, { progressId: 'settings', signal: request.signal }),
-        advertise: () => adTrigger('organize'),
-      });
-      if (request.signal.aborted) return;
-      if (result.listing.status !== 'complete' || (!result.indexed && !result.listing.partial)) {
-        cancelFolderSelectionMeasurement(); setFolderError(true); return;
-      }
-      handoffPartialSelection(result.listing);
-      router.navigate({ pathname: '/', params: { rootChanged: '1', ...(returned ? { savedFolder: '1' } : {}), ...(!complete ? { optimizationIncomplete: '1' } : {}) } });
-    } catch (error) {
-      cancelFolderSelectionMeasurement();
-      if (request.signal.aborted) return;
-      reportException('settings', 'selectRoot', error);
-      setFolderError(true);
-    } finally {
-      progress?.remove();
-      if (folderRequest.current === request) {
-        folderRequest.current = null;
-        if (!request.signal.aborted) setOptimization(null);
-        selectingFolder.current = false;
-      }
-    }
-  }
-
-  function cancelOptimization() {
-    cancelFolderSelectionMeasurement();
-    folderRequest.current?.abort();
-    folderRequest.current = null;
-    selectingFolder.current = false;
-    setOptimization(null);
-  }
-
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={styles.content}
     >
-      <FolderOptimizationModal progress={optimization} title={text.optimizingFolder} checking={text.checkingFolder}
-        cancelLabel={text.cancel} onCancel={optimizationCancellable ? cancelOptimization : undefined} />
       <LinkNoticeModal visible={linkNotice !== null} title={linkNotice?.title ?? ''}
         before={text.linkNoticeBefore.replace('{name}', linkNotice?.title ?? '')} link={text.linkNoticeLink}
         after={text.linkNoticeAfter} closeLabel={text.close} onOpen={followLink} onClose={() => setLinkNotice(null)} />
@@ -185,9 +111,8 @@ export default function Screen() {
       <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.managedFolder}</Text>
       <SettingsGroup>
         <SettingsRow symbol="folder" title={folderName || text.chooseFolder} testID="settings.folder"
-          onPress={() => { void chooseFolder(); }} />
+          onPress={() => router.push('/folders')} />
       </SettingsGroup>
-      {folderError && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.folderUnavailable}</Text>}
       <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.general}</Text>
       <SettingsGroup>
         <SettingsRow symbol="globe" title={text.language} detail={languageLabel(language)} testID="settings.language"

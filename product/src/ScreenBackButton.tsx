@@ -4,7 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 type Props = {
-  destination: '/settings';
+  destination: '/settings' | '/folders';
   label: string;
   testID: string;
 };

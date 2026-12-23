@@ -13,7 +13,7 @@ function inOrder(source, parts) {
 }
 
 test('settings picks, then reuses or organizes, then hands over to the library', async () => {
-  inOrder(await read('../app/settings.tsx'), [
+  inOrder(await read('../src/useManagedFolderSwitch.ts'), [
     'pickFolder({', 'if (!choice) return;', 'if (!root)', 'openFolder(previous, root', 'reuseSelectedDirectory(db,', 'optimizeSelectedDirectory(db,', 'handoffPartialSelection(', "rootChanged: '1'",
   ]);
 });

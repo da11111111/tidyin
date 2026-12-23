@@ -9,8 +9,21 @@ import UniformTypeIdentifiers
 public final class TidyinFilesModule: Module {
     let bookmark = FolderBookmark()
     private let bookmarkQueue = DispatchQueue(label: "tidyin.bookmark", qos: .userInitiated)
+    // Waiting for a server must not hold up anything else.
+    private let smbQueue = DispatchQueue(label: "tidyin.smb.requests", qos: .userInitiated)
+    private func smbAnswer(_ stage: String, _ action: () throws -> [String: Any]) -> [String: Any] {
+        do { return try action().merging(["status": "ok"]) { value, _ in value } }
+        catch let failure as SmbFailure {
+            return ["status": "failed", "reason": failure.kind, "code": failure.code]
+        }
+        catch FolderError.requiresAccess { return ["status": "failed", "reason": "access", "code": ""] }
+        catch {
+            tidyinDiagnostic("smb", stage, error)
+            return ["status": "failed", "reason": "unknown", "code": String((error as NSError).code)]
+        }
+    }
     private func mediaLease(scope: String, path: String, identity: String?, operation: String) -> MediaLease? {
-        do { return try bookmark.mediaLease(scope: scope, path: path, expected: identity) }
+        do { return try bookmark.mediaLease(scope: scope, path: path, expected: identity, operation: operation) }
         catch { tidyinDiagnostic(operation, "access", error); return nil }
     }
     private let thumbnailStore = ThumbnailStore()
@@ -47,11 +60,8 @@ public final class TidyinFilesModule: Module {
             } catch { tidyinDiagnostic("thumbnail", "cacheLookup", error) }
         }
         guard let lease = mediaLease(scope: scope, path: path, identity: identity, operation: "thumbnail") else { return nil }
-        let actual = diagnosticOptional("thumbnail", "sourceAttributes") {
-            try lease.url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-        }
-        let modified = (actual?.contentModificationDate?.timeIntervalSince1970).map { ($0 * 1000).rounded() } ?? -1
-        let key = cacheKey(modified, Double(actual?.fileSize ?? -1))
+        let actual = lease.revision()
+        let key = cacheKey(actual?.modified ?? -1, Double(actual?.size ?? -1))
         do { return try thumbnailStore.thumbnail(lease: lease, scope: scope, path: path, key: key, video: video, timeMs: timeMs)?.absoluteString }
         catch { tidyinDiagnostic("thumbnail", "generate", error); return nil }
     }
@@ -668,8 +678,72 @@ public final class TidyinFilesModule: Module {
 
         Function("appTrashAvailable") { true }
 
+        AsyncFunction("folderHistory") { () -> [[String: Any]] in
+            do { return try self.bookmark.history() }
+            catch { tidyinDiagnostic("folderHistory", "list", error); return [] }
+        }.runOnQueue(bookmarkQueue)
+
+        AsyncFunction("openRecentFolder") { (id: String) -> [String: Any] in
+            self.smbAnswer("openRecent") { try self.bookmark.open(id); return [:] }
+        }.runOnQueue(smbQueue)
+
+        AsyncFunction("removeRecentFolder") { (id: String) -> Bool in
+            do { try self.bookmark.records.remove(id); return true }
+            catch { tidyinDiagnostic("folderHistory", "remove", error); return false }
+        }.runOnQueue(bookmarkQueue)
+
+        AsyncFunction("smbShares") { (server: String, user: String, password: String) -> [String: Any] in
+            self.smbAnswer("shares") {
+                let account = SmbAccount(server: server, user: user, password: password, share: "")
+                let shares = try self.bookmark.share.browse.run(account, stage: "shares") { try await $0.listShares() }
+                // Disk shares only, without the administrative ones whose names end in "$".
+                return ["names": shares.filter { $0.type.rawValue & 0x0FFFFFFF == 0 && !$0.name.hasSuffix("$") }
+                    .map { $0.name }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }]
+            }
+        }.runOnQueue(smbQueue)
+
+        AsyncFunction("smbFolders") { (server: String, user: String, password: String,
+                                      share: String, path: String) -> [String: Any] in
+            self.smbAnswer("folders") {
+                let account = SmbAccount(server: server, user: user, password: password, share: share)
+                let folder = try SmbShare.safe(path)
+                let files = try self.bookmark.share.browse.run(account, stage: "folders", seconds: 120) {
+                    try await $0.listDirectory(path: folder)
+                }
+                return ["names": files.filter { $0.isDirectory && SmbShare.visible($0) }
+                    .map { $0.name }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }]
+            }
+        }.runOnQueue(smbQueue)
+
+        AsyncFunction("smbManage") { (server: String, user: String, password: String,
+                                     share: String, path: String, remember: Bool) -> [String: Any] in
+            self.smbAnswer("manage") {
+                let folder = try SmbShare.safe(path)
+                let record = FolderRecord(
+                    id: FolderRecord.smbID(server: server, user: user, share: share, path: folder), kind: "smb",
+                    label: folder.split(separator: "/").last.map(String.init) ?? share,
+                    used: Date().timeIntervalSince1970 * 1000, server: server, user: user, share: share,
+                    path: folder, remember: remember)
+                let account = SmbAccount(server: server, user: user, password: password, share: share)
+                self.bookmark.records.keepPassword(password, for: record.id, remember: remember)
+                try self.bookmark.manage(record, account: account)
+                return [:]
+            }
+        }.runOnQueue(smbQueue)
+
+        Function("smbCancel") { () -> Void in self.bookmark.share.browse.cancel() }
+
+        Function("isSharedRoot") { (scope: String) -> Bool in
+            diagnosticOptional("smb", "isShared") { try self.bookmark.managedShare(scope) != nil } ?? false
+        }
+
+        Function("smbLastFailure") { () -> [String: String]? in
+            self.bookmark.share.browse.lastFailure
+        }
+
         AsyncFunction("isNetworkRoot") { (scope: String) -> Bool in
-            do { return try self.bookmark.withSelectedRoot(matching: scope) { ExclusiveMove.isNetworkLocation($0) } }
+            do {
+                if try self.bookmark.managedShare(scope) != nil { return true } return try self.bookmark.withSelectedRoot(matching: scope) { ExclusiveMove.isNetworkLocation($0) } }
             catch {
                 tidyinDiagnostic("isNetworkRoot", "access", error)
                 return false
@@ -677,6 +751,7 @@ public final class TidyinFilesModule: Module {
         }
         AsyncFunction("keepsNoTrash") { (scope: String) -> Bool in
             do {
+                if try self.bookmark.managedShare(scope) != nil { return true }
                 return try self.bookmark.withSelectedRoot(matching: scope) {
                     let network = ExclusiveMove.isNetworkLocation($0)
                     let shared = AppTrash.sharesVolume($0)
@@ -691,6 +766,10 @@ public final class TidyinFilesModule: Module {
         }
         AsyncFunction("observeFile") { (scope: String, path: String) -> [String: Any] in
             do {
+                if let record = try self.bookmark.managedShare(scope) {
+                    let found = try self.bookmark.share.entry(record, path: path, link: self.bookmark.share.browse)
+                    return (found.map { FileEvidence.present($0.identity) } ?? .absent).result
+                }
                 let address = try RelativeFileAddress(path)
                 return try self.bookmark.withSelectedRoot(matching: scope) {
                     ExclusiveMove.observe(root: $0, address: address).result

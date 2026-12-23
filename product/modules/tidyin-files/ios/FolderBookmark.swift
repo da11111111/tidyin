@@ -36,6 +36,19 @@ private struct StepTimes {
 final class FolderBookmark {
     private let lock = NSLock()
     private let manager = FileManager.default
+    private(set) var records: FolderRecords!
+    private(set) var share: SmbShare!
+
+    init() {
+        records = FolderRecords { [unowned self] in try self.managedFolder() }
+        share = SmbShare(records: records)
+    }
+
+    /// The share being managed, when the managed folder is one the app connects to itself.
+    func managedShare(_ scope: String? = nil) throws -> FolderRecord? {
+        guard let record = try records.activeShare(), scope == nil || record.id == scope else { return nil }
+        return record
+    }
 
     private func scopeIdentifier(_ bookmark: Data) -> String {
         SHA256.hash(data: bookmark).map { String(format: "%02x", $0) }.joined()
@@ -88,6 +101,8 @@ final class FolderBookmark {
     }
 
     private func currentSelection() throws -> Selection? {
+        // A folder on this device must not come back while a share is managed.
+        if try records.activeShare() != nil { return nil }
         if let sessionSelection { return sessionSelection }
         if let restoredSelection { return restoredSelection }
 #if targetEnvironment(simulator)
@@ -264,6 +279,7 @@ final class FolderBookmark {
             try trace.measure("sessionMarker") {
                 try Data("session-only".utf8).write(to: sessionMarker(), options: [.atomic, .completeFileProtection])
             }
+            try records.activate(nil)
             releaseSession()
             sessionSelection = Selection(root: url, id: "session-" + UUID().uuidString, securityScoped: true)
             ownsScope = false
@@ -290,9 +306,90 @@ final class FolderBookmark {
                 try kept.write(to: destination, options: [.atomic, .completeFileProtection])
                 remember(kept)
                 try removeSessionMarker()
+                try records.activate(nil)
+                _ = diagnosticOptional("folderHistory", "add") { try records.record(localRecord(kept, url: url)) }
             }
         }
         releaseSession()
+    }
+
+    private func localRecord(_ bookmark: Data, url: URL) -> FolderRecord {
+        FolderRecord(id: scopeIdentifier(bookmark), kind: "local", label: Self.displayName(url),
+                     used: Date().timeIntervalSince1970 * 1000, bookmark: bookmark)
+    }
+
+    /// The last folders, newest first. A folder chosen before this list existed is added to it.
+    func history() throws -> [[String: Any]] {
+        lock.lock()
+        defer { lock.unlock() }
+        let shared = try records.activeShare()
+        var current = shared?.id
+        if shared == nil, try !hasSessionMarker() {
+            let saved = diagnosticOptional("folderHistory", "readCurrent", ignoreMissing: true) {
+                try Data(contentsOf: storage())
+            }
+            if let saved {
+                current = scopeIdentifier(saved)
+                if !records.all().contains(where: { $0.id == current }) {
+                    _ = diagnosticOptional("folderHistory", "addCurrent") {
+                        var stale = false
+                        let url = try URL(resolvingBookmarkData: saved, bookmarkDataIsStale: &stale)
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                        try records.record(localRecord(saved, url: url))
+                    }
+                }
+            }
+        }
+        return records.all().map { record in
+            var item: [String: Any] = ["id": record.id, "kind": record.kind, "label": record.label,
+                                       "used": record.used, "active": record.id == current]
+            if let server = record.server { item["server"] = server }
+            if let user = record.user { item["user"] = user }
+            if let shareName = record.share { item["share"] = shareName }
+            if let path = record.path { item["path"] = path }
+            return item
+        }
+    }
+
+    /// Opens a folder of the list again. The share is read before anything is switched.
+    func open(_ id: String) throws {
+        guard var record = records.all().first(where: { $0.id == id }) else {
+            throw tidyinGaveUp(FolderError.unavailable)
+        }
+        record.used = Date().timeIntervalSince1970 * 1000
+        if record.kind == "smb" {
+            try manage(record, account: try share.account(record))
+            return
+        }
+        guard let bookmark = record.bookmark else { throw tidyinGaveUp(FolderError.requiresAccess) }
+        lock.lock()
+        defer { lock.unlock() }
+        var stale = false
+        let url = try diagnosticStep("resolve") {
+            try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
+        }
+        guard !stale, url.startAccessingSecurityScopedResource() else { throw tidyinGaveUp(FolderError.requiresAccess) }
+        defer { url.stopAccessingSecurityScopedResource() }
+        let trace = RootSelectionTrace("openRecent", includeEnvironment: false)
+        try trace.probeList(url, stage: "directList")
+        remember(bookmark)
+        try bookmark.write(to: storage(), options: [.atomic, .completeFileProtection])
+        try removeSessionMarker()
+        try records.activate(nil)
+        releaseSession()
+        try records.record(record)
+    }
+
+    /// Makes a share the managed folder once it has been listed.
+    func manage(_ record: FolderRecord, account: SmbAccount) throws {
+        let path = try SmbShare.safe(record.path ?? "")
+        _ = try share.browse.run(account, stage: "open", seconds: 120) { try await $0.listDirectory(path: path) }
+        lock.lock()
+        defer { lock.unlock() }
+        try records.activate(record)
+        releaseSession()
+        try records.record(record)
     }
 
 #if DEBUG
@@ -418,6 +515,9 @@ final class FolderBookmark {
     }
 
     func read(segments: [String], known: Set<Data>? = nil, progress: ((Int, Int) -> Void)? = nil) throws -> [String: Any] {
+        if let record = try managedShare() {
+            return try share.list(record, segments: segments, known: known, progress: progress)
+        }
         let trace = RootSelectionTrace("readDirectory", includeEnvironment: false)
         let start = ProcessInfo.processInfo.systemUptime
         var result = try trace.measure("readTotal") { try read(segments: segments, known: known, progress: progress, trace: trace) }
@@ -655,6 +755,7 @@ final class FolderBookmark {
     }
 
     func activeRootID() throws -> String? {
+        if let record = try managedShare() { return record.id }
         lock.lock()
         defer { lock.unlock() }
         guard let selection = try currentSelection() else { return tidyinGaveUp(nil) }
@@ -668,7 +769,17 @@ final class FolderBookmark {
     // Check the current security scope and target without enumerating children.
     // A cached listing is never exposed when this check fails.
     func validateDirectory(scope: String, segments: [String], identity: String?) throws -> Bool {
-        try withSelectedRoot(matching: scope) { root in
+        if let record = try managedShare(scope) {
+            if segments.isEmpty {
+                _ = try share.browse.run(try share.account(record), stage: "validate", seconds: 10) {
+                    try await $0.keepAlive()
+                }
+                return true
+            }
+            let found = try share.entry(record, path: segments.joined(separator: "/"), link: share.browse)
+            return found?.isDirectory == true && found?.identity == identity
+        }
+        return try withSelectedRoot(matching: scope) { root in
             let trace = RootSelectionTrace("validateDirectory", includeEnvironment: false)
             var target = root
             if !segments.isEmpty {
@@ -697,7 +808,10 @@ final class FolderBookmark {
         }
     }
 
-    func mediaLease(scope: String, path: String, expected: String?) throws -> MediaLease {
+    func mediaLease(scope: String, path: String, expected: String?, operation: String = "openMedia") throws -> MediaLease {
+        if let record = try managedShare(scope) {
+            return try share.lease(record, path: path, expected: expected, operation: operation)
+        }
         lock.lock()
         defer { lock.unlock() }
         guard let selection = try currentSelection(), selection.id == scope else { throw tidyinGaveUp(FolderError.requiresAccess) }

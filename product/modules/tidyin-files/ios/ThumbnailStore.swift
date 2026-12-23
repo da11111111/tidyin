@@ -56,7 +56,7 @@ final class ThumbnailStore {
     }
 
     func duration(lease: MediaLease, scope: String, path: String, key: String) throws -> Double? {
-        let seconds = CMTimeGetSeconds(AVURLAsset(url: lease.url).duration)
+        let seconds = CMTimeGetSeconds(lease.asset().duration)
         guard seconds.isFinite, seconds > 0 else { return tidyinGaveUp(nil) }
         let milliseconds = (seconds * 1000).rounded()
         try manager.createDirectory(at: try sourceDirectory(scope: scope, path: path), withIntermediateDirectories: true)
@@ -89,7 +89,7 @@ final class ThumbnailStore {
     func imageData(lease: MediaLease, video: Bool, timeMs: Double, quality: CGFloat = 0.82) -> Data? {
         let image: CGImage?
         if video {
-            let extractor = AVAssetImageGenerator(asset: AVURLAsset(url: lease.url))
+            let extractor = AVAssetImageGenerator(asset: lease.asset())
             extractor.appliesPreferredTrackTransform = true
             extractor.maximumSize = CGSize(width: 512, height: 512)
             let seconds = timeMs.isFinite ? min(max(0, timeMs), 315_360_000_000) / 1000 : 0
@@ -100,13 +100,14 @@ final class ThumbnailStore {
             do { image = try extractor.copyCGImage(at: CMTime(seconds: seconds, preferredTimescale: 600), actualTime: nil) }
             catch {
                 tidyinDiagnostic("thumbnail", "videoFrame", error)
-                MediaProbe.reportSome("thumbnail", url: lease.url)
+                MediaProbe.reportSome("thumbnail", lease: lease)
                 return nil
             }
         } else {
             var photo: CGImage?
             var error: NSError?
-            NSFileCoordinator().coordinate(readingItemAt: lease.url, options: [], error: &error) { url in
+            guard let file = diagnosticOptional("thumbnail", "readSource", { try lease.readableURL() }) else { return nil }
+            NSFileCoordinator().coordinate(readingItemAt: file, options: [], error: &error) { url in
                 guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return tidyinGaveUp(()) }
                 photo = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
