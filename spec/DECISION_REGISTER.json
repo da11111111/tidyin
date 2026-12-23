@@ -24,6 +24,28 @@
       "last_updated": "2026-12-24"
     },
     {
+      "id": "DEC-2026-12-24-ICON-SLIDE",
+      "decision_date": "2026-12-24",
+      "decision": "ライブラリの下位表示と選択のボタンは、右隣のボタンの下から滑り出入りし、フォルダ名の枠は同じ時間で伸び縮みする。",
+      "grounds": "場所によるアイコン数の変化に動きを付けるという利用者の指示。モックの案Bを利用者が選んだ。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "いるファイルによって本とかソートのアイコン数ってかわるじゃん。ここアニメーション付けたい",
+          "B　一覧上なら選択も適用されるよね？",
+          "フォルダ名のわくもそれで"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
       "id": "DEC-2026-12-23-HEADER-LINE",
       "decision_date": "2026-12-23",
       "decision": "全画面の見出し行の下に端から端まで1ptの線を引き、高さをそろえる。戻るのある画面は「‹」と見出しを1行にする。見出し行はどの画面でも上に固定する。",
