@@ -42,5 +42,5 @@ test('a lifted folder without a cover shows the card without sharing the lift an
   const preview = await readFile(new URL('../src/LibraryPreview.tsx', import.meta.url), 'utf8');
   assert.match(preview, /!\(folderShape && \(lifted \|\| contents\)\) && <SymbolView/);
   const entry = await readFile(new URL('../src/LibraryEntry.tsx', import.meta.url), 'utf8');
-  assert.match(entry, /data=\{displayedPreview\} lifted\n/);
+  assert.match(entry, /data=\{displayedPreview\} lifted\r?\n/);
 });
