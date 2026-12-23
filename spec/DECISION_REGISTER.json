@@ -2,6 +2,31 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-APP-TRASH",
+      "decision": "端末内の項目の削除は、アプリ専用領域の共通ごみ箱へ移す。共有フォルダは完全削除のまま。ごみ箱の合計容量と各項目の容量を表示する。",
+      "decision_date": "2026-12-23",
+      "grounds": "2026-12-19にCodexで利用者が決めたが仕様と実装に反映されていなかった。利用者の指摘で反映する。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "tidyinのごみ箱であれば、アプリ専用の保存領域に共通のごみ箱を1つ設ける方式がよいと思います。（2026-12-19、Codex）",
+          "いいよ、作り始めて",
+          "ゴミ箱の容量も表示で。キャッシュのような",
+          "あとゴミ箱内でそれぞれ容量みせるべきだな"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/DESIGN.md",
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-DELETE-BACKGROUND",
       "decision": "削除の完了を待たずに他の操作ができるようにする。完全削除は裏で行う。",
       "decision_date": "2026-12-23",
