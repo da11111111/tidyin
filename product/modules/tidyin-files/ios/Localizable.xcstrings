@@ -24,7 +24,6 @@
     "smbShares": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Shared folders"}},"ja": {"stringUnit": {"state": "translated","value": "共有フォルダ"}}}},
     "smbNoShares": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "No shared folders were found."}},"ja": {"stringUnit": {"state": "translated","value": "共有フォルダがありません。"}}}},
     "smbNoFolders": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "No folders inside"}},"ja": {"stringUnit": {"state": "translated","value": "中にフォルダはありません"}}}},
-    "smbUseFolder": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Manage this place"}},"ja": {"stringUnit": {"state": "translated","value": "ここを管理する"}}}},
     "smbRetry": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Connect again"}},"ja": {"stringUnit": {"state": "translated","value": "接続し直す"}}}},
     "smbEdit": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Edit connection"}},"ja": {"stringUnit": {"state": "translated","value": "編集"}}}},
     "smbOpenSettings": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Open Settings"}},"ja": {"stringUnit": {"state": "translated","value": "設定を開く"}}}},

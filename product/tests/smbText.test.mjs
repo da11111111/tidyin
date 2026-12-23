@@ -56,3 +56,23 @@ test('the steps the native side reports are the ones the window knows, in the sa
     assert.ok(labels.ja[key] && labels.en[key], key);
   }
 });
+
+// Choosing the folder is offered only inside a share, and never while a request is running.
+test('the folder is chosen only inside a share and not while busy', async () => {
+  const screen = await readFile(new URL('../app/smb.tsx', import.meta.url), 'utf8');
+  assert.match(screen, /step\.at === 'folders' (&&|\?)[\s\S]{0,200}?use\(step\.share, step\.path\)/);
+  assert.match(screen, /disabled=\{busy \|\| incomplete\}/);
+  assert.equal(screen.match(/use\(step\.share, step\.path\)/g).length, 1);
+});
+
+// The field starts as smb://, so the address sent must not carry it.
+test('the server field starts with smb:// and the address is sent without it', async () => {
+  const screen = await readFile(new URL('../app/smb.tsx', import.meta.url), 'utf8');
+  assert.match(screen, /useState\('smb:\/\/'\)/);
+  const [, source, flags] = screen.match(/server\.trim\(\)\.replace\(\/(.+?)\/([a-z]*), ''\)/);
+  const strip = (value) => value.replace(new RegExp(source, flags), '');
+  assert.equal(strip('smb://'), '');
+  assert.equal(strip('smb://192.168.0.2'), '192.168.0.2');
+  assert.equal(strip('smb://smb://pc'), 'pc');
+  assert.equal(strip('pc'), 'pc');
+});

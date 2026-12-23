@@ -20,7 +20,7 @@ export default function SmbScreen() {
   const router = useRouter();
   const folder = useManagedFolderSwitch();
   const params = useLocalSearchParams<{ server?: string; user?: string; share?: string; path?: string }>();
-  const [server, setServer] = useState('');
+  const [server, setServer] = useState('smb://');
   const [user, setUser] = useState('');
   const [password, setPassword] = useState('');
   const [guest, setGuest] = useState(false);
@@ -37,7 +37,7 @@ export default function SmbScreen() {
   const { clearFailure } = folder;
 
   useFocusEffect(useCallback(() => {
-    setServer(params.server ?? '');
+    setServer(`smb://${params.server ?? ''}`);
     setUser(params.user ?? '');
     setGuest(params.server !== undefined && !params.user);
     setPassword('');
@@ -49,7 +49,7 @@ export default function SmbScreen() {
 
   const name = guest ? '' : user.trim();
   const secret = guest ? '' : password;
-  const host = server.trim().replace(/^(smb:)?[\\/]+/i, '').replace(/[\\/]+$/, '');
+  const host = server.trim().replace(/^((smb:)?[\\/]+)+/i, '').replace(/[\\/]+$/, '');
 
   async function ask(request: () => Promise<SmbAnswer>, show: (names: string[]) => void) {
     const id = ++latest.current;
@@ -102,6 +102,10 @@ export default function SmbScreen() {
     else void browse(step.share, step.path.split('/').slice(0, -1).join('/'));
   }
 
+  // One button in one place: it connects from the form and uses the folder once inside a share.
+  const incomplete = step.at === 'form' && (!host || (!guest && !name));
+  const proceed = step.at === 'form' ? () => { void connect(); }
+    : step.at === 'folders' ? () => { void use(step.share, step.path); } : null;
   const shownFailure = failure ?? folder.failure;
   const message = shownFailure ? smbFailureText(shownFailure, text) : '';
   const title = step.at === 'form' ? text.smbConnection : step.at === 'shares' ? host
@@ -113,62 +117,73 @@ export default function SmbScreen() {
         autoCapitalize="none" autoCorrect={false} editable={!busy} style={[styles.input, { color: colors.text }]} />
     </View>;
 
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}
-    style={{ backgroundColor: colors.background }}>
+  return <View style={[styles.screen, { backgroundColor: colors.background }]}>
     <FolderOptimizationModal title={text.optimizingFolder} checking={text.checkingFolder} cancelLabel={text.cancel}
       progress={folder.optimization ?? (connecting ? { step: connecting, server: host } : null)}
       onCancel={connecting ? stopWaiting : folder.cancellable ? folder.cancel : undefined} />
-    <Pressable accessibilityRole="button" testID="smb.back" onPress={back} style={styles.back}>
-      <SymbolView name="chevron.left" size={17} tintColor={colors.primary} />
-      <Text style={{ color: colors.primary, fontSize: 16 }}>{step.at === 'form' ? text.managedFolder : text.smbConnection}</Text>
-    </Pressable>
-    <View style={ui.screenTitle}>
-      <Text accessibilityRole="header" numberOfLines={1} style={[ui.heading, { color: colors.text }]}>{title}</Text>
+    {/* Stays in place while the list scrolls, so the choice is always in reach. */}
+    <View style={styles.header}>
+      <Pressable accessibilityRole="button" testID="smb.back" onPress={back} style={styles.back}>
+        <SymbolView name="chevron.left" size={17} tintColor={colors.primary} />
+        <Text style={{ color: colors.primary, fontSize: 16 }}>{step.at === 'form' ? text.managedFolder : text.smbConnection}</Text>
+      </Pressable>
+      <View style={[ui.screenTitle, styles.titleRow]}>
+        <Text accessibilityRole="header" numberOfLines={1} style={[ui.heading, styles.title, { color: colors.text }]}>{title}</Text>
+        {proceed && <Pressable accessibilityRole="button" testID="smb.connect" disabled={busy || incomplete}
+          onPress={proceed} style={styles.proceed}>
+          <Text style={[styles.proceedText, { color: colors.primary, opacity: busy || incomplete ? 0.4 : 1 }]}>{text.smbConnect}</Text>
+        </Pressable>}
+    </View>
+    {step.at === 'folders' && !!message && <Text accessibilityRole="alert" style={{ color: '#d70015' }}>{message}</Text>}
     </View>
 
-    {step.at === 'form' && <>
-      <SettingsGroup>
-        {field(text.smbServer, server, setServer, false, failure?.reason === 'notFound')}
-        {!guest && field(text.smbUser, user, setUser, false, failure?.reason === 'auth')}
-        {!guest && field(text.smbPassword, password, setPassword, true, failure?.reason === 'auth')}
-      </SettingsGroup>
-      <SettingsGroup>
-        <SwitchRow title={text.smbGuest} value={guest} disabled={busy} onChange={setGuest} />
-        {!guest && <SwitchRow title={text.smbRemember} value={remember} disabled={busy} onChange={setRemember} />}
-      </SettingsGroup>
-    </>}
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} style={styles.screen}>
+      {step.at === 'form' && <>
+        <SettingsGroup>
+          {field(text.smbServer, server, setServer, false, failure?.reason === 'notFound')}
+          {!guest && field(text.smbUser, user, setUser, false, failure?.reason === 'auth')}
+          {!guest && field(text.smbPassword, password, setPassword, true, failure?.reason === 'auth')}
+        </SettingsGroup>
+        <SettingsGroup>
+          <SwitchRow title={text.smbGuest} value={guest} disabled={busy} onChange={setGuest} />
+          {!guest && <SwitchRow title={text.smbRemember} value={remember} disabled={busy} onChange={setRemember} />}
+        </SettingsGroup>
+      </>}
 
-    {step.at === 'shares' && (step.names.length ? <>
-      <Text style={[ui.heading, { color: colors.text }]}>{text.smbShares}</Text>
-      <SettingsGroup>
-        {step.names.map((share) => <SettingsRow key={share} symbol="externaldrive.connected.to.line.below" title={share}
-          onPress={() => { if (!busy) void browse(share, ''); }} />)}
-      </SettingsGroup>
-    </> : <Text style={{ color: colors.text }}>{text.smbNoShares}</Text>)}
+      {step.at === 'shares' && (step.names.length ? <>
+        <Text style={[ui.heading, { color: colors.text }]}>{text.smbShares}</Text>
+        <SettingsGroup>
+          {step.names.map((share) => <SettingsRow key={share} symbol="externaldrive.connected.to.line.below" title={share}
+            onPress={() => { if (!busy) void browse(share, ''); }} />)}
+        </SettingsGroup>
+      </> : <Text style={{ color: colors.text }}>{text.smbNoShares}</Text>)}
 
-    {step.at === 'folders' && (step.names.length ? <SettingsGroup>
-      {step.names.map((child) => <SettingsRow key={child} symbol="folder" title={child}
-        onPress={() => { if (!busy) void browse(step.share, step.path ? `${step.path}/${child}` : child); }} />)}
-    </SettingsGroup> : <Text style={{ color: colors.text }}>{text.smbNoFolders}</Text>)}
+      {step.at === 'folders' && (step.names.length ? <SettingsGroup>
+        {step.names.map((child) => <SettingsRow key={child} symbol="folder" title={child}
+          onPress={() => { if (!busy) void browse(step.share, step.path ? `${step.path}/${child}` : child); }} />)}
+      </SettingsGroup> : <Text style={{ color: colors.text }}>{text.smbNoFolders}</Text>)}
 
-    {!!message && <Text accessibilityRole="alert" style={{ color: '#d70015' }}>{message}</Text>}
-    {shownFailure?.reason === 'localNetwork' && <ActionButton title={text.smbOpenSettings}
-      onPress={() => { void Linking.openSettings(); }} />}
+      {step.at !== 'folders' && !!message && <Text accessibilityRole="alert" style={{ color: '#d70015' }}>{message}</Text>}
+      {shownFailure?.reason === 'localNetwork' && <ActionButton title={text.smbOpenSettings}
+        onPress={() => { void Linking.openSettings(); }} />}
 
-    {busy && !connecting && <View style={styles.busy}>
-      <ActivityIndicator />
-      <Text style={{ color: colors.text }}>{text[stepLabels.read]}</Text>
-      <ActionButton title={text.cancel} onPress={stopWaiting} />
-    </View>}
-    {busy ? null : step.at === 'form'
-      ? <ActionButton primary title={text.smbConnect} disabled={!host || (!guest && !name)} onPress={() => { void connect(); }} />
-      : step.at === 'folders' && <ActionButton primary title={text.smbUseFolder}
-          onPress={() => { void use(step.share, step.path); }} />}
-  </ScrollView>;
+      {busy && !connecting && <View style={styles.busy}>
+        <ActivityIndicator />
+        <Text style={{ color: colors.text }}>{text[stepLabels.read]}</Text>
+        <ActionButton title={text.cancel} onPress={stopWaiting} />
+      </View>}
+    </ScrollView>
+  </View>;
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 12 },
+  screen: { flex: 1 },
+  header: { paddingHorizontal: 16, paddingTop: 8, gap: 12 },
+  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24, gap: 12 },
+  titleRow: { flexDirection: 'row', alignItems: 'center' },
+  title: { flex: 1 },
+  proceed: { minHeight: 44, minWidth: 44, paddingLeft: 12, alignItems: 'flex-end', justifyContent: 'center' },
+  proceedText: { fontSize: 17, fontWeight: '600' },
   back: { minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6 },
   field: { paddingHorizontal: 14, paddingTop: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   input: { fontSize: 16, paddingVertical: 8 },
