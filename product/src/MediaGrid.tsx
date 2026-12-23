@@ -26,6 +26,7 @@ export function useGridColumns(db: SQLiteDatabase, text: ReturnType<typeof useLa
   const [columns, setColumns] = useState<GridColumns>(3);
   const [anchor, setAnchor] = useState<PopoverAnchor | null>(null);
   const button = useRef<HostInstance>(null);
+  const reduceMotion = useReduceMotion();
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -46,7 +47,7 @@ export function useGridColumns(db: SQLiteDatabase, text: ReturnType<typeof useLa
     control: <View ref={button} collapsable={false}>
       <IconButton symbol="square.grid.2x2" label={text.grid} testID="grid.button"
         onPress={() => button.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }))} />
-      {anchor && <LibraryGridPopover anchor={anchor} text={text} columns={columns} onSelect={select} onClose={() => setAnchor(null)} />}
+      <LibraryGridPopover anchor={anchor} reduceMotion={reduceMotion} text={text} columns={columns} onSelect={select} onClose={() => setAnchor(null)} />
     </View>,
   };
 }

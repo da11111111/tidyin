@@ -38,6 +38,7 @@ import { LibraryToolbar } from '../src/LibraryToolbar';
 import { useDisplayMeasurement, useListMeasured } from '../src/useDisplayMeasurement';
 import { useLibraryGrid } from '../src/useLibraryGrid';
 import { useLibraryStatus } from '../src/useLibraryStatus';
+import { createReflow, useLeaving } from '../src/reflow';
 import { useLanguage } from '../src/language';
 import { selectionPath, type MoveSelection } from '../src/moveSelection';
 import { pickImportFiles, pickImportPhotos } from '../src/rootFiles';
@@ -103,10 +104,12 @@ export default function Library() {
   }, [loading, path, restoreScrollPosition, restoreVersion]);
 
   const [leavingPaths, setLeavingPaths] = useState<ReadonlySet<string> | null>(null);
+  const [reflow] = useState(createReflow);
+  const leave = useLeaving(leavingPaths, reduceMotion, reflow);
   const { query, setQuery, searchOpen, setSearchOpen, 
     filter, setFilter, order, setOrder, showDescendants, setShowDescendants, setExpanded,
     expand, currentTree, expanding, files, searchingBelow, searchPartial } = useLibraryResults({
-      db, path, listing, indexed, leavingPaths,
+      db, path, listing, indexed, leavingPaths: leave.hidden,
     });
   usePreviewPrefetch(listing.status === 'complete' ? listing.rootId : '', path, files, focused && !loading);
   const currentColumns = columns;
@@ -191,7 +194,7 @@ export default function Library() {
 
   const renderEntry = (item: ScannedEntry | LibraryMatch, index: number) => <LibraryEntry item={item} ctx={{
               highlighted: item === highlighted,
-              entryActionServices, path, expand, selected, selectedPaths, loading, listing, files, currentColumns, colors, dark, reduceMotion,
+              entryActionServices, reflow, fading: leave.fading, path, expand, selected, selectedPaths, loading, listing, files, currentColumns, colors, dark, reduceMotion,
               width, windowHeight, listViewportRef, listGeometryRevision, pendingPresses, previewIndex: index, previewVisible: visibleIndices.has(index), previewActive: previewIndex === index, setPreviewLayer, setContextMenuOpen,
               text, selection, setFilter, setMoving, setNotice,
               requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, load, rememberMedia,
@@ -230,7 +233,7 @@ export default function Library() {
       <FolderOptimizationModal progress={optimization} title={text.optimizingFolder} checking={text.checkingFolder}
         cancelLabel={text.cancel} onCancel={optimizationCancellable ? cancelOptimization : undefined} />
       <LibraryHeader status={status} text={text} searchOpen={searchOpen} setSearchOpen={setSearchOpen} query={query}
-        setQuery={setQuery} setNotice={setNotice} addOpen={addOpen} setAddOpen={setAddOpen} loading={loading} />
+        setQuery={setQuery} setNotice={setNotice} addOpen={addOpen} setAddOpen={setAddOpen} loading={loading} reduceMotion={reduceMotion} />
       {listing.status !== 'complete' && !loading && <Button title={text.chooseFolder} onPress={traceLibraryButton('buttonChooseFolder', () => { void load([], true); })} />}
       {!loading && listing.status !== 'complete' && listing.status !== 'unselected' &&
         <Button title={text.retry} testID="library.retry" onPress={traceLibraryButton('buttonRetry', () => {
@@ -258,10 +261,10 @@ export default function Library() {
             descendantsOffered={showsDescendantToggle(listing, path.length, returning, showDescendants)} showDescendants={showDescendants}
             toggleDescendants={() => { setExpanded(null); setShowDescendants(!showDescendants); }}
             sortButton={sortButton} gridButton={gridButton} chooseSort={chooseSort} chooseGrid={chooseGrid} />
-          {sortAnchor && <LibrarySortPopover anchor={sortAnchor} text={text} order={order} setOrder={setOrder}
-            filter={filter} setFilter={setFilter} onClose={() => setSortAnchor(null)} />}
-          {gridAnchor && <LibraryGridPopover anchor={gridAnchor} text={text} columns={columns}
-            onSelect={saveGrid} onClose={() => setGridAnchor(null)} />}
+          <LibrarySortPopover anchor={sortAnchor} reduceMotion={reduceMotion} text={text} order={order} setOrder={setOrder}
+            filter={filter} setFilter={setFilter} onClose={() => setSortAnchor(null)} />
+          <LibraryGridPopover anchor={gridAnchor} reduceMotion={reduceMotion} text={text} columns={columns}
+            onSelect={saveGrid} onClose={() => setGridAnchor(null)} />
           {searchOpen && !!query.trim() && !expanding && !searchingBelow && <Text style={[ui.muted, { color: colors.text }]}>{text.itemCount(files.length)}</Text>}
           {(expanding || searchingBelow) && <ActivityIndicator />}
           {(currentTree?.partial || searchPartial) && <Text accessibilityRole="alert" style={{ color: colors.text }}>{text.searchPartial}</Text>}
@@ -288,11 +291,11 @@ export default function Library() {
             ListEmptyComponent={expanding || listing.partial ? undefined : opening ? <DelayedSpinner /> : <Text style={{ color: colors.text }}>{text.emptyFolder}</Text>} />
           </LibraryCellLayer.Provider>
             </>} />
-          {selected && <SelectionBar count={selected.length} countLabel={text.itemCount(selected.length)} actions={[
+          <SelectionBar open={!!selected} count={selected?.length ?? 0} countLabel={text.itemCount} reduceMotion={reduceMotion} actions={[
             { symbol: 'folder', label: text.move, onPress: traceLibraryButton('buttonMove', () => setMoving(selected)) },
             { symbol: 'doc.zipper', label: text.compress, testID: 'library.compress', onPress: traceLibraryButton('buttonCompress', () => requestZip()) },
-            { symbol: 'trash', label: text.moveToTrash, destructive: true, onPress: traceLibraryButton('buttonTrash', () => requestTrash(selected)) },
-          ]} />}
+            { symbol: 'trash', label: text.moveToTrash, destructive: true, onPress: traceLibraryButton('buttonTrash', () => requestTrash(selected ?? [])) },
+          ]} />
           </View>
           </GestureDetector>
           {!!moving?.length && <LibraryMoveSheet db={db} moving={moving} path={path} text={text} setMoving={setMoving} runChange={runChange} />}

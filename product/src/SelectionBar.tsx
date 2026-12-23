@@ -1,15 +1,28 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { useTheme } from 'expo-router/react-navigation';
-import { PlatformColor, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { useState } from 'react';
+import { Animated, PlatformColor, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+
+import { useAppear } from './useAppear';
 
 type Action = { symbol: SFSymbol; label: string; onPress: () => void; testID?: string; destructive?: boolean };
 
 /** Floating capsule shown over the list while items are being selected. */
-export function SelectionBar({ count, countLabel, actions }: { count: number; countLabel: string; actions: readonly Action[] }) {
+export function SelectionBar({ open, count, countLabel, actions, reduceMotion }: {
+  open: boolean; count: number; countLabel: (count: number) => string; actions: readonly Action[]; reduceMotion: boolean;
+}) {
   const { colors } = useTheme();
-  return <View style={[styles.bar, { backgroundColor: colors.card, borderColor: colors.border }]}>
-    <View accessible accessibilityLabel={countLabel} style={[styles.count, { backgroundColor: colors.primary }]}>
-      <Text style={styles.countText}>{count}</Text>
+  const { mounted, progress } = useAppear(open, reduceMotion, 260, 180, { bounce: true });
+  // The number stays as it was while the bar goes away.
+  const [kept, setKept] = useState(count);
+  if (open && kept !== count) setKept(count);
+  if (!mounted) return null;
+  const shown = open ? count : kept;
+  return <Animated.View pointerEvents={open ? 'auto' : 'none'} style={[styles.bar,
+    { backgroundColor: colors.card, borderColor: colors.border, opacity: progress,
+      transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [80, 0] }) }] }]}>
+    <View accessible accessibilityLabel={countLabel(shown)} style={[styles.count, { backgroundColor: colors.primary }]}>
+      <Text style={styles.countText}>{shown}</Text>
     </View>
     {actions.map(({ symbol, label, onPress, testID, destructive }) => {
       const color: ColorValue = destructive ? PlatformColor('systemRed') : colors.primary;
@@ -19,7 +32,7 @@ export function SelectionBar({ count, countLabel, actions }: { count: number; co
         <SymbolView name={symbol} size={24} tintColor={color} />
       </Pressable>;
     })}
-  </View>;
+  </Animated.View>;
 }
 
 const styles = StyleSheet.create({

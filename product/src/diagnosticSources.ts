@@ -3,6 +3,9 @@ const knownSources = new Set(`
 app/_layout
 app/contact
 src/useNotices
+src/reflow
+src/useAppear
+src/useCellMotion
 src/LibraryBreadcrumb
 src/LibraryHeader
 src/LibraryMoveSheet

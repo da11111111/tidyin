@@ -5,6 +5,7 @@ import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { Animated, Image, StyleSheet, View } from 'react-native';
+import { useAppear } from './useAppear';
 
 import { readAlbum } from './albumCover';
 import { ContextContents } from './ContextContents';
@@ -128,6 +129,7 @@ type PreviewViewProps = {
   photoLabel: string;
   videoLabel: string;
   selected?: boolean;
+  reduceMotion?: boolean;
   /** Smaller corners for a picture drawn very small. */
   radius?: number;
   grid?: boolean;
@@ -142,12 +144,13 @@ type PreviewViewProps = {
 
 const displayedPictures = new Set<string>();
 
-export function LibraryPreviewView({ item, data: { uri }, ratio, selected = false, onDisplayed, displayVersion, traceIndex, contents, contentsOpacity, radius, grid }: PreviewViewProps) {
+export function LibraryPreviewView({ item, data: { uri }, ratio, selected = false, reduceMotion = true, onDisplayed, displayVersion, traceIndex, contents, contentsOpacity, radius, grid }: PreviewViewProps) {
   const { colors } = useTheme();
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const showImage = !!uri && failedUri !== uri;
   const itemKind = libraryTraceKind[item.kind];
+  const check = useAppear(selected, reduceMotion, 260, 140, { bounce: true });
   const folderShape = grid && item.kind === 'folder' && !showImage;
   useEffect(() => {
     traceLibraryEvent('previewMount', { index: traceIndex, itemKind });
@@ -157,7 +160,9 @@ export function LibraryPreviewView({ item, data: { uri }, ratio, selected = fals
     if (showImage && loadedUri === uri) onDisplayed?.();
   }, [showImage, loadedUri, uri, onDisplayed, displayVersion]);
   return (
-    <View accessible={false} style={[styles.preview, { backgroundColor: folderShape && !contents ? 'transparent' : colors.card },
+    <Animated.View accessible={false} style={[styles.preview, { backgroundColor: folderShape && !contents ? 'transparent' : colors.card },
+      // A chosen card steps back a little.
+      grid && { transform: [{ scale: check.progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.93] }) }] },
       grid && styles.gridPreview,
       ratio ? { aspectRatio: ratio, width: '100%' } : { width: 38, height: 38 },
       radius !== undefined && { borderRadius: radius }]}>
@@ -177,7 +182,11 @@ export function LibraryPreviewView({ item, data: { uri }, ratio, selected = fals
         {contents}
       </Animated.View>}
       {selected && <View pointerEvents="none" style={[styles.selectionBorder, grid && styles.gridPreview, { borderColor: colors.primary }]} />}
-    </View>
+      {check.mounted && <Animated.View pointerEvents="none" style={[styles.check, !grid && styles.smallCheck,
+        { backgroundColor: colors.primary, transform: [{ scale: check.progress }] }]}>
+        <SymbolView name="checkmark" size={grid ? 13 : 9} tintColor="#fff" />
+      </Animated.View>}
+    </Animated.View>
   );
 }
 
@@ -197,5 +206,7 @@ const styles = StyleSheet.create({
   gridPreview: { borderRadius: 2 },
   folderShape: { width: '56%', height: '56%' },
   folderBadge: { position: 'absolute', left: 4, bottom: 4, borderRadius: 6, padding: 3 },
+  check: { position: 'absolute', right: 5, bottom: 5, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  smallCheck: { right: 2, bottom: 2, width: 15, height: 15, borderRadius: 8 },
   selectionBorder: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderWidth: 3, borderRadius: 12 },
 });

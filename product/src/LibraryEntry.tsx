@@ -6,6 +6,9 @@ import { Animated, Pressable, Text, View, type HostInstance } from 'react-native
 
 import { useLibraryContextMenu } from './useLibraryContextMenu';
 import { useAttentionPulse } from './useAttentionPulse';
+import { useCellMotion } from './useCellMotion';
+import { isLeaving } from './hideEntries';
+import type { Reflow } from './reflow';
 import { createLibraryEntryActions, type LibraryEntryActionsContext, type LibraryEntryItem } from './libraryEntryActions';
 import { LibraryPreviewView, previewContents, useLibraryPreview } from './LibraryPreview';
 import { contextLongPressDelay } from './contextMenuLayout';
@@ -25,6 +28,9 @@ export type LibraryEntryPresentationContext = {
   colors: ReturnType<typeof useTheme>['colors'];
   dark: boolean;
   reduceMotion: boolean;
+  reflow: Reflow;
+  /** Entries shrinking away before they leave the list. */
+  fading: ReadonlySet<string> | null;
   width: number;
   windowHeight: number;
   listViewportRef: { current: HostInstance | null };
@@ -92,7 +98,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
     <LibraryPreviewView item={item} data={displayedPreview}
       onDisplayed={previewVisible ? thumbnailDisplayed : undefined} displayVersion={measurementVersion}
       ratio={aspectRatios[currentColumns]} grid={currentColumns !== 1} photoLabel={text.photo} videoLabel={text.video}
-      selected={!!selected && !!marked} traceIndex={previewIndex}
+      selected={!!selected && !!marked} reduceMotion={reduceMotion} traceIndex={previewIndex}
       contentsOpacity={contentsFade} contents={expanded && listing.status === 'complete' ? previewContents(listing.rootId, address, item) : undefined} />
   ) : null;
   const animatedPreview = preview && (
@@ -144,12 +150,16 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
       {content}
     </Pressable>
   );
+  const motion = useCellMotion({ reflow: ctx.reflow, id: address, index: previewIndex, columns: currentColumns,
+    fading: isLeaving(ctx.fading, [...parent, item.name]), reduceMotion });
   return (
-    <Animated.View collapsable={false} testID={ctx.highlighted ? 'library.highlight' : undefined} onTouchStart={selecting ? () => {
+    <Animated.View collapsable={false} onLayout={motion.onLayout} testID={ctx.highlighted ? 'library.highlight' : undefined} onTouchStart={selecting ? () => {
       traceLibraryEvent('pressIn', { index: previewIndex, selected: !!marked, active: true, ready: canEdit });
     } : undefined} style={[currentColumns === 1 ? [row, styles.fileRow] : {
       width: (width - 8) / currentColumns, position: 'relative' as const,
-    }, currentColumns !== 1 && styles.gridCell, previewActive && styles.previewLayer, pulse]}>
+    }, currentColumns !== 1 && styles.gridCell, previewActive && styles.previewLayer, pulse,
+      // With reduced motion the pulse is a fade, and nothing shrinks or slides.
+      !reduceMotion && { opacity: motion.opacity, transform: [...motion.transform, ...(pulse.transform ?? [])] }]}>
       <View collapsable={false} style={[styles.fileName, previewActive && styles.previewLayer]}>{entry}</View>
       {/* A card has no button of its own; a long press opens its menu. */}
       {currentColumns === 1 && <View pointerEvents={selected ? 'none' : 'auto'}
