@@ -63,6 +63,7 @@ type RootFilesModule = {
   smbManage?: (server: string, user: string, password: string, share: string, path: string, remember: boolean) => Promise<SmbAnswer>;
   smbCancel?: () => void;
   isSharedRoot?: (rootId: string) => boolean;
+  retireShareSources?: (rootId: string) => Promise<'committed' | 'partial' | 'blocked'>;
   smbLastFailure?: () => { reason: string; code: string; step?: string } | null;
   probeRoot?: (check: ProbeCheck, attempts: number, intervalMs: number) => Promise<ProbeRow[]>;
   readDirectory: (segments: readonly string[]) => Promise<DirectoryListing>;
@@ -296,6 +297,9 @@ export function smbFolders(server: string, user: string, password: string, share
 }
 export function smbCancel() { rootFiles?.smbCancel?.(); }
 export function isSharedRoot(rootId: string) { return rootFiles?.isSharedRoot?.(rootId) ?? false; }
+export function retireShareSources(rootId: string) {
+  return rootFiles?.retireShareSources?.(rootId) ?? Promise.resolve('blocked' as const);
+}
 export function smbLastFailure() { return rootFiles?.smbLastFailure?.() ?? null; }
 
 /** A share or a recent folder that could not be opened, with the reason to show. */

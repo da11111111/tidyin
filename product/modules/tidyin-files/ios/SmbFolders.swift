@@ -168,12 +168,15 @@ struct SmbEntry {
     }
 }
 
-/// Reads of the managed share. Nothing here changes what is on it.
+/// The managed share. Everything that writes to it is in SmbArchive.
 final class SmbShare {
     let records: FolderRecords
     let browse = SmbLink("browse")
     let media = SmbLink("media")
     let pictures = SmbLink("pictures")
+    let archive = SmbLink("archive")
+    /// What the last archive operation read from the share, so that only that is removed afterwards.
+    var fetched: [(path: String, identity: String, isDirectory: Bool)] = []
 
     init(records: FolderRecords) {
         self.records = records

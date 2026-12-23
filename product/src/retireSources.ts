@@ -1,13 +1,15 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { selectionPath } from './moveSelection';
-import { keepsNoTrash } from './rootFiles';
+import { isSharedRoot, keepsNoTrash, retireShareSources } from './rootFiles';
 import { purgeTrashEntry, trashSelected } from './trash';
 import type { ZipSelection } from './zipSelection';
 
 // Over the network, or on another drive, nothing is kept: move into the app's folder, then remove for good.
 export async function retireSources(db: SQLiteDatabase, sources: readonly ZipSelection[]) {
   const rootId = sources[0]?.rootId;
+  // On a share the app is connected to, the archive operation itself knows what it read.
+  if (rootId && isSharedRoot(rootId)) return retireShareSources(rootId);
   if (!rootId || !await keepsNoTrash(rootId)) return trashSelected(db, sources);
   const itemIDs: string[] = [];
   for (const source of sources) {

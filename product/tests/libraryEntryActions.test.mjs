@@ -147,10 +147,10 @@ test('opens video cover in the viewer and releases in-flight state on failure', 
   assert.deepEqual(events.at(-1), ['notice', 'mediaUnavailable']);
 });
 
-test('a read-only share offers favorites but runs nothing that changes it', () => {
+test('a share offers favorites and compressing, but no selecting, renaming, moving or deleting', () => {
   const { actions, events } = fixture(item('folder', 'album'), { readOnly: true });
   const disabled = Object.fromEntries(actions.actions.map((action) => [action.id, !!action.disabled]));
-  assert.deepEqual(disabled, { select: true, rename: true, move: true, compress: true, favorite: false, delete: true });
-  for (const id of ['select', 'rename', 'move', 'compress', 'delete']) actions.executeAction(id);
+  assert.deepEqual(disabled, { select: true, rename: true, move: true, compress: false, favorite: false, delete: true });
+  for (const id of ['select', 'rename', 'move', 'delete']) actions.executeAction(id);
   assert.deepEqual(events, []);
 });
