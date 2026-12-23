@@ -51,6 +51,12 @@ export function clearPreviewCache() {
   for (const listener of listeners) listener();
 }
 
+/** Contents were saved for folders that had none, so their covers can be looked up now. */
+export function retryDirectoryPreviews() {
+  generation++;
+  for (const listener of listeners) listener();
+}
+
 // A directory scan can change its own cover and the covers of its ancestors.
 // Keep unrelated photo and video previews available when indexing a folder.
 export function invalidateDirectoryPreviews(rootId: string, path: readonly string[]) {
