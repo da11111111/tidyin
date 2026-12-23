@@ -2,6 +2,27 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-NEW-FOLDER-COVERS",
+      "decision": "引っぱり更新で中身が未保存のフォルダがある場合は、表紙が見つかるまでの範囲を裏で調べて保存する。",
+      "decision_date": "2026-12-23",
+      "grounds": "追加したフォルダの表紙が出ないと利用者が指摘し、直しを指示した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "送った。サムネが表示されてなかった。",
+          "直しを入れる"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-QUICK-PULL-REFRESH",
       "decision": "引っぱり更新は保存済みの一覧がある場合、増えた名前だけを調べる。比較は名前だけとし、容量は比べない。",
       "decision_date": "2026-12-23",
