@@ -662,6 +662,16 @@ public final class TidyinFilesModule: Module {
                 return false
             }
         }
+        AsyncFunction("keepsNoTrash") { (scope: String) -> Bool in
+            do {
+                return try self.bookmark.withSelectedRoot(matching: scope) {
+                    ExclusiveMove.isNetworkLocation($0) || !AppTrash.sharesVolume($0)
+                }
+            } catch {
+                tidyinDiagnostic("keepsNoTrash", "access", error)
+                return false
+            }
+        }
         AsyncFunction("observeFile") { (scope: String, path: String) -> [String: Any] in
             do {
                 let address = try RelativeFileAddress(path)

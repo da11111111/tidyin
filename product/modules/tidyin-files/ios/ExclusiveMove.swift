@@ -27,6 +27,14 @@ enum AppTrash {
         return url
     }()
 
+    /// A rename cannot leave its volume, so nothing on another one can be kept here.
+    static func sharesVolume(_ root: URL) -> Bool {
+        var mine = stat()
+        var other = stat()
+        guard stat(directory.path, &mine) == 0, stat(root.path, &other) == 0 else { return true }
+        return mine.st_dev == other.st_dev
+    }
+
     static func holds(_ segments: [String]) -> Bool {
         segments.first?.range(of: "^\\.tidyin-apptrash-[a-f0-9]{32}$", options: .regularExpression) != nil
     }

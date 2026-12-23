@@ -6,31 +6,31 @@ import { recordDirectoryListing } from './directoryRegistration';
 import { invalidateDirectoryListing } from './directorySnapshot';
 import { buildMoveTargets, type MoveSelection } from './moveSelection';
 import { freeImportName } from './importName';
-import { recordMovePlan } from './operationJournal';
+import { closeGoneMove, recordMovePlan } from './operationJournal';
 import { createFolder, moveExclusive, observeFile, trashUptimeMs, type DirectoryListing } from './rootFiles';
 import { runFileMove } from './runFileMove';
 import { isReservedTrashPath } from './trashPaths';
+import { goneFromBoth } from './goneFromBoth';
 
 type CompleteListing = Extract<DirectoryListing, { status: 'complete' }>;
 
 export async function checkInterruptedMoves(db: SQLiteDatabase, rootId: string): Promise<boolean> {
-  const pending = await db.getAllAsync<{ operation: string; item: string }>(
-    `SELECT operation.id AS operation, task.id AS item FROM operation_items AS task
+  const pending = await db.getAllAsync<{ operation: string; item: string; source: string; destination: string }>(
+    `SELECT operation.id AS operation, task.id AS item, task.source_locator AS source,
+       task.destination_locator AS destination FROM operation_items AS task
      JOIN operations AS operation ON operation.id = task.operation_id
      WHERE operation.root_id = ? AND operation.kind IN ('move', 'archive_retire', 'trash')
         AND task.state IN ('running', 'destination_verified', 'source_removed', 'needs_recovery')
      ORDER BY operation.created_at, task."order";`,
     rootId,
   );
-  let clear = true;
+  // A record that cannot be judged stays open and holds back only its own files (recordMovePlan),
+  // so it never stops the rest of the folder.
   for (const entry of pending) {
-    const outcome = await runFileMove(db, entry, { observeFile, moveExclusive, trashUptimeMs });
-    if (outcome === 'pending') clear = false;
-    if (outcome === 'blocked' && !await db.getFirstAsync(
-      "SELECT id FROM operation_items WHERE id = ? AND operation_id = ? AND state = 'cancelled';", entry.item, entry.operation,
-    )) clear = false;
+    if (await goneFromBoth(rootId, entry.source, entry.destination)) await closeGoneMove(db, entry);
+    else await runFileMove(db, entry, { observeFile, moveExclusive, trashUptimeMs });
   }
-  return clear;
+  return true;
 }
 
 async function id(db: SQLiteDatabase): Promise<string> {

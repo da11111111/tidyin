@@ -1,14 +1,14 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { selectionPath } from './moveSelection';
-import { isNetworkRoot } from './rootFiles';
+import { keepsNoTrash } from './rootFiles';
 import { purgeTrashEntry, trashSelected } from './trash';
 import type { ZipSelection } from './zipSelection';
 
-// Over the network nothing is kept: move into the app's folder, then remove for good.
+// Over the network, or on another drive, nothing is kept: move into the app's folder, then remove for good.
 export async function retireSources(db: SQLiteDatabase, sources: readonly ZipSelection[]) {
   const rootId = sources[0]?.rootId;
-  if (!rootId || !await isNetworkRoot(rootId)) return trashSelected(db, sources);
+  if (!rootId || !await keepsNoTrash(rootId)) return trashSelected(db, sources);
   const itemIDs: string[] = [];
   for (const source of sources) {
     const row = await db.getFirstAsync<{ id: string }>(

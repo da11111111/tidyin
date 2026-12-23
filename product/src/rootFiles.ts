@@ -32,6 +32,7 @@ type RootFilesModule = {
   trashUptimeMs: () => number;
   isNetworkRoot?: (rootId: string) => Promise<boolean>;
   appTrashAvailable?: () => boolean;
+  keepsNoTrash?: (rootId: string) => Promise<boolean>;
   verifyTrashContents: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<boolean>;
   purgeTrash: (rootId: string, path: string, owner: string, manifest: Record<string, string>) => Promise<'removed' | 'unchanged' | 'pending'>;
   pickImportFiles: () => Promise<PickedFile[]>;
@@ -128,6 +129,8 @@ export async function isNetworkRoot(rootId: string) {
 }
 /** False on a build from before the app's own trash, which would make its folder in the root. */
 export function appTrashAvailable() { return rootFiles?.appTrashAvailable?.() === true; }
+/** A share, or a drive other than the iPhone's own: a delete there is for good. */
+export function keepsNoTrash(rootId: string) { return rootFiles?.keepsNoTrash?.(rootId) ?? isNetworkRoot(rootId); }
 export function trashUptimeMs() { return rootFiles?.trashUptimeMs?.() ?? null; }
 export function verifyTrashContents(rootId: string, path: string, owner: string, manifest: Record<string, string>) {
   return rootFiles?.verifyTrashContents?.(rootId, path, owner, manifest) ?? Promise.resolve(false);

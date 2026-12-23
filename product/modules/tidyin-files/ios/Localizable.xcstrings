@@ -1,7 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "compressRemovesSources": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The originals are deleted after compression. On a shared folder this cannot be undone."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮後、元のファイルは削除されます。共有フォルダでは元に戻せません。"}}}},
+    "compressRemovesSources": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The originals are deleted after compression. On a shared folder or an external drive this cannot be undone."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮後、元のファイルは削除されます。共有フォルダや外付けドライブでは元に戻せません。"}}}},
     "compressSourceKept": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Compression completed. The originals could not be deleted."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮は完了しました。元のファイルを削除できませんでした。"}}}},
     "compressSourcePartial": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Compression completed. Some originals could not be deleted."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮は完了しました。一部の元ファイルを削除できませんでした。"}}}},
     "compressSourcePending": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Compression completed. Check whether the originals were deleted."}},"ja": {"stringUnit": {"state": "translated","value": "圧縮は完了しました。元ファイルの削除状態を確認してください。"}}}},
@@ -1597,13 +1597,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ネットワーク上のファイルは完全に削除され、元に戻せません。"
+            "value": "ネットワークや外付けドライブのファイルは完全に削除され、元に戻せません。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Files on the network are deleted permanently and cannot be restored."
+            "value": "Files on a network or an external drive are deleted permanently and cannot be restored."
           }
         }
       }
@@ -1996,6 +1996,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deleting soon"
+          }
+        }
+      }
+    },
+    "restoreNeedsFolder": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元のフォルダを選ぶと復元できます"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select the original folder to restore"
           }
         }
       }

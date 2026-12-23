@@ -1,6 +1,6 @@
 {
   "ja": {
-    "compressRemovesSources": "圧縮後、元のファイルは削除されます。共有フォルダでは元に戻せません。",
+    "compressRemovesSources": "圧縮後、元のファイルは削除されます。共有フォルダや外付けドライブでは元に戻せません。",
     "compressSourceKept": "圧縮は完了しました。元のファイルを削除できませんでした。",
     "compressSourcePartial": "圧縮は完了しました。一部の元ファイルを削除できませんでした。",
     "compressSourcePending": "圧縮は完了しました。元ファイルの削除状態を確認してください。",
@@ -201,7 +201,7 @@
     "restoreHere": "このフォルダへ復元",
     "restoreFailed": "一部の項目を復元できませんでした。",
     "purge": "完全に削除",
-    "networkDeleteExplanation": "ネットワーク上のファイルは完全に削除され、元に戻せません。",
+    "networkDeleteExplanation": "ネットワークや外付けドライブのファイルは完全に削除され、元に戻せません。",
     "confirmPurge": "完全に削除すると、ごみ箱から復元できなくなります。",
     "purgeFailed": "完全に削除できませんでした。ごみ箱の状態を確認してください。",
     "importError": "取り込みを完了できませんでした。",
@@ -225,6 +225,7 @@
     "trashHours": "残り%lld時間",
     "trashUnderHour": "残り1時間未満",
     "trashExpired": "まもなく削除",
+    "restoreNeedsFolder": "元のフォルダを選ぶと復元できます",
     "trashDays": "残り%lld日",
     "importProgress": "取り込み中 %1$lld/%2$lld件（%3$lld%%）",
     "importResult": "保存 %1$lld件、スキップ %2$lld件、確認が必要 %3$lld件。",
@@ -242,7 +243,7 @@
     "logError": "ログの操作を完了できませんでした。"
   },
   "en": {
-    "compressRemovesSources": "The originals are deleted after compression. On a shared folder this cannot be undone.",
+    "compressRemovesSources": "The originals are deleted after compression. On a shared folder or an external drive this cannot be undone.",
     "compressSourceKept": "Compression completed. The originals could not be deleted.",
     "compressSourcePartial": "Compression completed. Some originals could not be deleted.",
     "compressSourcePending": "Compression completed. Check whether the originals were deleted.",
@@ -443,7 +444,7 @@
     "restoreHere": "Restore here",
     "restoreFailed": "Some items could not be restored.",
     "purge": "Delete permanently",
-    "networkDeleteExplanation": "Files on the network are deleted permanently and cannot be restored.",
+    "networkDeleteExplanation": "Files on a network or an external drive are deleted permanently and cannot be restored.",
     "confirmPurge": "This item can no longer be restored from Trash after deletion.",
     "purgeFailed": "The item could not be permanently deleted. Check its status in Trash.",
     "importError": "The import could not be completed.",
@@ -467,6 +468,7 @@
     "trashHours": "%lld hours remaining",
     "trashUnderHour": "Less than 1 hour remaining",
     "trashExpired": "Deleting soon",
+    "restoreNeedsFolder": "Select the original folder to restore",
     "trashDays": "%lld days remaining",
     "importProgress": "Importing %1$lld of %2$lld (%3$lld%%)",
     "importResult": "%1$lld saved, %2$lld skipped, %3$lld need attention.",

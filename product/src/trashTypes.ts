@@ -2,6 +2,8 @@ import type { ItemState } from './operationJournal';
 
 export type TrashRow = {
   id: string;
+  /** The folder it was deleted from. */
+  root_id: string;
   item_id: string;
   name: string;
   kind: 'folder' | 'photo' | 'video' | 'archive' | 'other';

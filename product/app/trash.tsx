@@ -64,8 +64,9 @@ export default function Trash() {
     setNotice('');
     const choose: TrashRow[] = [];
     let failures = 0;
+    const here = entries.filter((item) => item.root_id === root);
     try {
-      for (const item of entries) {
+      for (const item of here) {
         const outcome = await restoreTrash(db, root, item, newParent);
         if (outcome === 'committed') markLibraryChanged();
         if (outcome === 'choose_destination') choose.push(item);
@@ -73,6 +74,7 @@ export default function Trash() {
       }
       setRows(await listTrash(db, root));
       if (failures) setNotice(text.restoreFailed);
+      else if (here.length < entries.length) setNotice(text.restoreNeedsFolder);
       else if (!choose.length) notices.succeed();
       if (choose.length) Alert.alert(text.restoreWhere, undefined, [
         { text: text.cancel, style: 'cancel' },
@@ -97,7 +99,7 @@ export default function Trash() {
         acting.current = true;
         void (async () => {
           setNotice('');
-          const purged = await purgeTrashEntry(db, root, item.id, true);
+          const purged = await purgeTrashEntry(db, item.root_id, item.id, true, root);
           setRows(await listTrash(db, root));
           if (purged) notices.succeed();
           else setNotice(text.purgeFailed);

@@ -37,7 +37,7 @@ function useTrashThumbnail(rootId: string, item: TrashRow, enabled: boolean) {
            JOIN items AS item ON item.id = member.item_id
            WHERE member.trash_id = ? AND member.previous_state = 'active' AND item.root_id = ?
              AND item.state = 'trashed' AND item.kind IN ('photo', 'video') AND item.provider_id IS NOT NULL
-           ORDER BY CASE item.kind WHEN 'photo' THEN 0 ELSE 1 END, item.relative_path LIMIT 1;`, item.id, rootId,
+           ORDER BY CASE item.kind WHEN 'photo' THEN 0 ELSE 1 END, item.relative_path LIMIT 1;`, item.id, item.root_id,
         );
       }
       const source = trashPreviewSource(item, member);
@@ -76,7 +76,7 @@ export function TrashGridItem({ item, rootId, columns, width, visible, text, onR
       <Pressable accessibilityRole="button" accessibilityLabel={text.restore + ': ' + item.name}
         accessibilityState={{ disabled: item.state !== 'held' }} disabled={item.state !== 'held'}
         testID={`trash.restore.${item.name}`} onPress={onRestore} style={styles.action}>
-        <SymbolView name="arrow.uturn.backward" size={20} tintColor={item.state === 'held' ? colors.primary : colors.border} />
+        <SymbolView name="arrow.uturn.backward" size={20} tintColor={item.state === 'held' && item.root_id === rootId ? colors.primary : colors.border} />
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={text.purge + ': ' + item.name}
         testID={`trash.purge.${item.name}`} onPress={onPurge} style={styles.action}>

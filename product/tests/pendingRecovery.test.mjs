@@ -21,9 +21,14 @@ test('an import given up on does not stop the background scan, but is still reco
 });
 
 test('the background scan still waits for work that can change files', async () => {
-  for (const [kind, state] of [['import', 'publishing'], ['move', 'needs_recovery'], ['trash', 'running'],
+  for (const [kind, state] of [['import', 'publishing'], ['trash', 'running'],
     ['archive_retire', 'source_removed'], ['trash_restore', 'planned']]) {
     assert.equal(await hasPendingRecovery(database(kind, state), 'r', { background: true }), true, kind);
+  }
+  // A move given up on is checked again in the foreground, and holds back only its own files.
+  for (const kind of ['move', 'archive_retire', 'trash', 'trash_restore']) {
+    assert.equal(await hasPendingRecovery(database(kind, 'needs_recovery'), 'r'), true, kind);
+    assert.equal(await hasPendingRecovery(database(kind, 'needs_recovery'), 'r', { background: true }), false, kind);
   }
   assert.equal(await hasPendingRecovery(database('move', 'committed'), 'r'), false);
   assert.equal(await hasPendingRecovery(database('import', 'publishing'), 'other'), false);

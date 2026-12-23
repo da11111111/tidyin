@@ -77,7 +77,8 @@ async function performReadAndIndex(
     let recoveryPending = true;
     let partialOperable: ReadonlySet<string> = new Set();
     try {
-      recoveryPending = await hasPendingRecovery(db, listing.rootId);
+      // What was given up on holds back only its own files, so it does not stop this list.
+      recoveryPending = await hasPendingRecovery(db, listing.rootId, { background: true });
       if (!recoveryPending) {
         partialOperable = await readPartialDirectoryAccess(db, listing.rootId, path, listing.entries, async (id, target) => {
           const observed = await observeFile(id, target);

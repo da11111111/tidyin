@@ -14,6 +14,9 @@ import {
 
 export type ImportedCopy = { path: string; identity: string; bytes: number; token: string; digest: string };
 
+/** Imports being saved right now. */
+const saving = new Set<string>();
+
 export async function reconcileImports(db: SQLiteDatabase, rootId: string) {
   const rows = await db.getAllAsync<{ operation: string; item: string; state: string; staged: string; destination: string; fingerprint: string }>(
     `SELECT op.id AS operation, it.id AS item, it.state, it.temporary_locator AS staged,
@@ -24,6 +27,7 @@ export async function reconcileImports(db: SQLiteDatabase, rootId: string) {
   );
   for (const row of rows) {
     // Only an operation that gave up: one still publishing may be running right now.
+    const abandoned = row.state === 'needs_recovery' || !saving.has(row.item);
     if (row.state === 'needs_recovery') {
       // SMB may have renumbered the staged copy since it was recorded.
       const fingerprint = await currentIdentity(row.fingerprint, () => observeFile(rootId, row.staged));
@@ -34,12 +38,18 @@ export async function reconcileImports(db: SQLiteDatabase, rootId: string) {
       }, { ...row, fingerprint })) continue;
       reportDiagnostic('importRecovery', 'kept');
     }
-    await publishImport({
+    const result = await publishImport({
       inspect: (path) => observeFile(rootId, path),
       markPublishing: async () => false,
       publish: async () => {},
       commit: () => finishFileImport(db, row.operation, row.item, 'committed'),
     }, row, false);
+    // With the staged copy gone there is nothing left to publish or delete: close the record,
+    // leaving whatever is at the destination as it is.
+    if (result === 'pending' && abandoned && (await observeFile(rootId, row.staged)).state === 'absent'
+      && (await observeFile(rootId, row.destination)).state !== 'unknown') {
+      await finishFileImport(db, row.operation, row.item, 'failed', 'unavailable');
+    }
   }
 }
 
@@ -106,6 +116,7 @@ async function saveStagedFile(
   const finish = (state: Parameters<typeof finishFileImport>[3], failure?: StageFailure | 'missing') =>
     finishFileImport(db, task.operation, task.item, state, failure);
   let stage = 'stage';
+  saving.add(task.item);
   try {
     if (signal.aborted) { await finish('cancelled'); return 'cancelled'; }
     const staged = await operation.stage(task.staged);
@@ -158,5 +169,7 @@ async function saveStagedFile(
     try { await finish('needs_recovery', 'unavailable'); }
     catch (journalError) { reportException('importFiles', 'journalRecovery', journalError); }
     return 'pending';
+  } finally {
+    saving.delete(task.item);
   }
 }
