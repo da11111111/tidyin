@@ -725,8 +725,9 @@ public final class TidyinFilesModule: Module {
                     used: Date().timeIntervalSince1970 * 1000, server: server, user: user, share: share,
                     path: folder, remember: remember)
                 let account = SmbAccount(server: server, user: user, password: password, share: share)
-                self.bookmark.records.keepPassword(password, for: record.id, remember: remember)
+                // Kept only once it has worked, so a mistyped one does not replace the saved one.
                 try self.bookmark.manage(record, account: account)
+                self.bookmark.records.keepPassword(password, for: record.id, remember: remember)
                 return [:]
             }
         }.runOnQueue(smbQueue)
@@ -738,7 +739,9 @@ public final class TidyinFilesModule: Module {
         }
 
         Function("smbLastFailure") { () -> [String: String]? in
-            self.bookmark.share.browse.lastFailure
+            let active = diagnosticOptional("smb", "lastFailure") { try self.bookmark.managedShare() }
+            guard let record = active ?? nil, let server = record.server, let share = record.share else { return nil }
+            return self.bookmark.share.browse.lastFailure(server: server, share: share)
         }
 
         AsyncFunction("isNetworkRoot") { (scope: String) -> Bool in

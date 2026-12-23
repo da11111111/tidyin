@@ -260,7 +260,7 @@ export default function Library() {
             <Button title={text.cancel} onPress={traceLibraryButton('buttonCancel', () => router.setParams({ restoreTrash: undefined }))} />
           </View>}
           <LibraryToolbar text={text} language={language}
-            selectable={indexed || (partialAccess?.listing === listing && partialAccess.keys.size > 0)} selected={!!selected}
+            selectable={!readOnly && (indexed || (partialAccess?.listing === listing && partialAccess.keys.size > 0))} selected={!!selected}
             toggleSelecting={() => { directoryBackgroundRefresh.cancel(); setSelected(selected ? null : []); }}
             descendantsOffered={showsDescendantToggle(listing, path.length, returning, showDescendants)} showDescendants={showDescendants}
             toggleDescendants={() => { setExpanded(null); setShowDescendants(!showDescendants); }}

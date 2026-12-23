@@ -63,16 +63,20 @@ final class SmbLink {
     private let guardLock = NSLock()
     private var running: (SMBClient, () -> Void)?
     private var failed: [String: String]?
+    private var failedAccount: SmbAccount?
 
     /// Why the last operation failed, so a screen can say so; nil once one has worked.
-    var lastFailure: [String: String]? {
+    /// Only for the share asked about: a failed try at another one says nothing about it.
+    func lastFailure(server: String, share: String) -> [String: String]? {
         guardLock.lock()
         defer { guardLock.unlock() }
+        guard failedAccount?.server == server, failedAccount?.share == share else { return nil }
         return failed
     }
 
-    private func note(_ failure: SmbFailure?) {
+    private func note(_ failure: SmbFailure?, _ account: SmbAccount) {
         guardLock.lock()
+        failedAccount = failure == nil ? nil : account
         failed = failure.map { ["reason": $0.kind, "code": $0.code] }
         guardLock.unlock()
     }
@@ -82,14 +86,26 @@ final class SmbLink {
     }
 
     private final class Box<T>: @unchecked Sendable {
-        var result: Result<T, Error>?
+        private let lock = NSLock()
+        private var kept: Result<T, Error>?
+        var result: Result<T, Error>? {
+            lock.lock()
+            defer { lock.unlock() }
+            return kept
+        }
+        /// The first of the answer and a cancel wins.
+        func offer(_ value: Result<T, Error>) {
+            lock.lock()
+            if kept == nil { kept = value }
+            lock.unlock()
+        }
     }
 
     private func wait<T>(_ client: SMBClient, seconds: Double, _ action: @escaping () async throws -> T) throws -> T {
         let box = Box<T>()
         let done = DispatchSemaphore(value: 0)
         guardLock.lock()
-        running = (client, { box.result = .failure(SmbFailure("cancelled")); done.signal() })
+        running = (client, { box.offer(.failure(SmbFailure("cancelled"))); done.signal() })
         guardLock.unlock()
         defer {
             guardLock.lock()
@@ -99,7 +115,7 @@ final class SmbLink {
         Task.detached {
             let result: Result<T, Error>
             do { result = .success(try await action()) } catch { result = .failure(error) }
-            if box.result == nil { box.result = result }
+            box.offer(result)
             done.signal()
         }
         guard done.wait(timeout: .now() + seconds) == .success, let result = box.result else {
@@ -147,11 +163,11 @@ final class SmbLink {
                 do {
                     let client = try connected(to: wanted)
                     let value = try wait(client, seconds: seconds) { try await action(client) }
-                    note(nil)
+                    note(nil, wanted)
                     return value
                 } catch {
                     let failure = SmbFailure.from(error)
-                    note(failure)
+                    note(failure, wanted)
                     tidyinDiagnostic("smb", stage, error)
                     DiagnosticStore.shared.append("smb", stage, failure.kind, nil,
                         value: "c" + failure.code.filter { $0.isLetter || $0.isNumber }, attempt: attempt)
