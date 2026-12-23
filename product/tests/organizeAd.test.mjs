@@ -34,8 +34,8 @@ test('both places that choose a folder offer the ad', async () => {
 test('every ad starts from the one trigger, at a listed place', async () => {
   const { adPlaces } = await import('../src/monetizationPolicy.ts');
   assert.deepEqual(Object.keys(adPlaces), ['import', 'compress', 'extract', 'organize']);
-  const files = await readFile(new URL('../src/useLibraryFileActions.ts', import.meta.url), 'utf8');
-  assert.match(files, /adTrigger\('import'\)/);
-  assert.match(files, /adTrigger\(mode\)/);
-  assert.doesNotMatch(files, /offerInterstitial/);
+  // Which place each task uses is checked by running it, in fileActionsBehavior.
+  for (const path of ['../src/useImportActions.ts', '../src/useArchiveActions.ts']) {
+    assert.doesNotMatch(await readFile(new URL(path, import.meta.url), 'utf8'), /offerInterstitial/, path);
+  }
 });

@@ -11,7 +11,7 @@ const stubs = {
     export const useCallback = (run) => run;`,
   'react-native': `export const Alert = {
     alert: (title, message, buttons) => globalThis.fake.dialogs.push({ title, buttons }),
-    prompt: (title, message, buttons) => globalThis.fake.dialogs.push({ title, buttons }),
+    prompt: (title, message, buttons) => globalThis.fake.dialogs.push({ title, message, buttons }),
   };`,
 };
 const device = {
@@ -38,7 +38,8 @@ registerHooks({
     return next(specifier, context);
   },
 });
-const { useLibraryFileActions } = await import('../src/useLibraryFileActions.ts');
+// The variable points the same tests at an earlier version of the hook.
+const { useLibraryFileActions } = await import(process.env.TIDYIN_ACTIONS_MODULE ?? '../src/useLibraryFileActions.ts');
 
 function renderHook(run) {
   const slots = [];
@@ -138,8 +139,9 @@ async function remove(view, items) {
 test('delete: hides the entries before the move, refreshes, then reports success', async (t) => {
   const view = await library(t);
   await remove(view, [file('a'), file('b')]);
-  assert.deepEqual(view.order('setLeavingPaths', 'trashSelected', 'readAndIndex', 'succeed'),
-    ['setLeavingPaths', 'trashSelected', 'readAndIndex', 'succeed', 'setLeavingPaths']);
+  // Shown again only after the refreshed list is in place, or deleted entries would flash back.
+  assert.deepEqual(view.order('setLeavingPaths', 'trashSelected', 'setListing', 'succeed'),
+    ['setLeavingPaths', 'trashSelected', 'setListing', 'succeed', 'setLeavingPaths']);
   assert.deepEqual([...view.of('setLeavingPaths')[0][0]], ['a', 'b']);
   assert.equal(view.of('purgeTrashEntry').length, 0);
   assert.equal(view.inFlight.current, false);
@@ -177,8 +179,8 @@ test('move: hides the entries first and reports success', async (t) => {
   const view = await library(t);
   view.actions.runChange([file('a')], undefined, ['out']);
   await settle();
-  assert.deepEqual(view.order('setLeavingPaths', 'moveIndexedFiles', 'succeed', 'readAndIndex'),
-    ['setLeavingPaths', 'moveIndexedFiles', 'succeed', 'readAndIndex', 'setLeavingPaths']);
+  assert.deepEqual(view.order('setLeavingPaths', 'moveIndexedFiles', 'succeed', 'setListing'),
+    ['setLeavingPaths', 'moveIndexedFiles', 'succeed', 'setListing', 'setLeavingPaths']);
   assert.deepEqual(view.of('moveIndexedFiles')[0].slice(2), [['out'], undefined]);
   assert.equal(view.inFlight.current, false);
 });
@@ -248,6 +250,10 @@ test('import: shows progress, then success that passes by itself', async (t) => 
   await settle();
   assert.equal(view.actions.task.kind, 'running');
   assert.equal(view.actions.task.label, 'taskImporting');
+  assert.deepEqual(view.of('adTrigger'), [['import']]);
+  // Half of the first of two files is a quarter of the whole.
+  view.of('watchImportProgress')[0][0]({ id: '1', copied: 1, total: 2 });
+  assert.equal(view.actions.task.percent, 25);
   finish('committed');
   await settle();
   finish('committed');
@@ -290,7 +296,11 @@ test('import from Files: offers to delete the originals and reports it', async (
 test('compress: makes the archive, retires the sources and points out the new file', async (t) => {
   const view = await library(t);
   view.actions.requestZip([file('a')]);
+  // The user is told beforehand that the originals go.
+  assert.equal(globalThis.fake.dialogs.at(-1).message, 'compressRemovesSources');
   await view.answer('compress', 'pack');
+  assert.deepEqual(view.order('createZipFile', 'trashSelected'), ['createZipFile', 'trashSelected']);
+  assert.deepEqual(view.of('adTrigger'), [['compress']]);
   assert.deepEqual(view.of('onCreated'), [[[], 'pack.zip']]);
   assert.equal(view.of('trashSelected').length, 1);
   assert.equal(view.actions.task.kind, 'done');
@@ -311,6 +321,7 @@ test('extract: unpacks a zip and retires it', async (t) => {
   view.actions.requestExtract({ ...file('a.zip', 'archive') });
   await settle();
   assert.equal(view.of('extractZipFile').length, 1);
+  assert.deepEqual(view.of('adTrigger'), [['extract']]);
   assert.equal(view.of('trashSelected').length, 1);
   assert.equal(view.actions.task.kind, 'done');
 });

@@ -15,17 +15,8 @@ test('a leaving entry and everything inside a leaving folder are hidden', () => 
   assert.equal(isLeaving(null, ['dir', 'a']), false);
 });
 
-test('deleting and moving hide entries in every view and bring back what stayed', async () => {
-  const actions = await read('../src/useLibraryFileActions.ts');
-  const trash = actions.slice(actions.indexOf('async function confirmTrashConfirmation'), actions.indexOf('function restoreHere'));
-  assert.ok(trash.indexOf('setLeavingPaths(new Set(') < trash.indexOf('await trashSelected('));
-  assert.match(trash, /finally \{\s+setLeavingPaths\(null\);/);
-  const move = actions.slice(actions.indexOf('function runChange('), actions.indexOf('function toggleSelection('));
-  assert.ok(move.indexOf('setLeavingPaths(new Set(') < move.indexOf('await moveIndexedFiles('));
-  assert.match(move, /if \(nextName === undefined\)/);
-  // Cleared only after the refreshed list is in place, or the moved entries would flash back.
-  const run = actions.slice(actions.indexOf('function runOperation('), actions.indexOf('function runChange('));
-  assert.ok(run.indexOf('setListing(refreshed.listing)') < run.indexOf('setLeavingPaths(null)'));
+test('every view hides what is leaving', async () => {
+  // When entries are hidden and shown again is checked by running it, in fileActionsBehavior.
   assert.match(await read('../src/useLibraryResults.ts'), /!isLeaving\(leavingPaths,/);
 });
 

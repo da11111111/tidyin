@@ -4,16 +4,8 @@ import test from 'node:test';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
-test('finished library operations show on the status card, but renaming does not', async () => {
-  const actions = await read('../src/useLibraryFileActions.ts');
-  // Delete.
-  assert.match(actions, /if \(complete\) \{\s*setSelected\(null\);\s*succeed\(\);/);
-  // Restore into a chosen folder, only when every entry came back.
-  assert.match(actions, /if \(restored !== wanted\.size\) setNotice\(text\.restoreFailed\);\s*else succeed\(\);/);
-  // Move, not rename, and not a move that left some behind.
-  assert.match(actions, /if \(nextName === undefined && !result\.blocked\) succeed\(\);/);
-  // New folder.
-  assert.match(actions, /const result = await createIndexedFolder\(db, rootId, path, value\);\s*if \(result === 'committed'\) succeed\(\);/);
+test('the library screen lends its card to the file actions', async () => {
+  // Which operations report success is checked by running them, in fileActionsBehavior.
   assert.match(await read('../app/index.tsx'), /succeed: notices\.succeed,/);
 });
 
