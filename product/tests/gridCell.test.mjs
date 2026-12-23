@@ -25,7 +25,7 @@ test('every grid picture is square with a small corner, the list row stays as it
 
 test('a folder without a picture looks like a folder until its contents are shown', () => {
   assert.match(preview, /const folderShape = grid && item\.kind === 'folder' && !showImage;/);
-  assert.match(preview, /backgroundColor: folderShape && !contents \? 'transparent' : colors\.card/);
+  assert.match(preview, /backgroundColor: folderShape && !lifted && !contents \? 'transparent' : colors\.card/);
 });
 
 test('grid cards have no menu button; long press and the accessibility action open the menu', () => {
@@ -38,9 +38,13 @@ test('grid cards have no menu button; long press and the accessibility action op
   }
 });
 
-test('a lifted folder without a cover shows the card, not its enlarged icon', async () => {
-  const preview = await (await import('node:fs/promises')).readFile(new URL('../src/LibraryPreview.tsx', import.meta.url), 'utf8');
-  assert.match(preview, /folderShape && lift && <Animated\.View/);
-  const entry = await (await import('node:fs/promises')).readFile(new URL('../src/LibraryEntry.tsx', import.meta.url), 'utf8');
-  assert.match(entry, /lift=\{previewValues\.progress\}/);
+test('a lifted folder without a cover shows the card without sharing the lift animation', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const preview = await readFile(new URL('../src/LibraryPreview.tsx', import.meta.url), 'utf8');
+  assert.match(preview, /!\(folderShape && \(lifted \|\| contents\)\) && <SymbolView/);
+  const entry = await readFile(new URL('../src/LibraryEntry.tsx', import.meta.url), 'utf8');
+  assert.match(entry, /lifted=\{lifted\}/);
+  const hook = await readFile(new URL('../src/useLibraryContextMenu.ts', import.meta.url), 'utf8');
+  assert.match(hook, /previewStarted\.current = true;\s*setLifted\(true\);/);
+  assert.doesNotMatch(preview, /previewValues|lift\.interpolate/);
 });

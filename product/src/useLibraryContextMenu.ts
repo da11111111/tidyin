@@ -66,6 +66,8 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
   const menuLocked = useRef(false);
   // While the menu is open the lifted thumbnail shows what the item holds.
   const [expanded, setExpanded] = useState(false);
+  // True from the moment the thumbnail starts to grow, not from the touch.
+  const [lifted, setLifted] = useState(false);
   // Its own value: a view that comes and goes must not share the one that lifts the thumbnail.
   const [contentsFade] = useState(() => new Animated.Value(0));
   // Started after the contents are on screen, so the whole fade is seen.
@@ -105,12 +107,15 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     pressGate.complete(activePressToken.current);
     previewValues.progress.stopAnimation();
     previewValues.progress.setValue(0);
+    setLifted(false);
     overlay.dismiss(overlayId);
     setOwnMenuLock(false);
     setPreviewLayer(previewIndex, false);
   }, [cancelPreviewTimer, measurementGuard, overlay, overlayId, previewValues, previewIndex,
     pressGate, releasePendingPress, setOwnMenuLock, setPreviewLayer]);
   useEffect(() => () => {
+    // The entry went away while its thumbnail was lifted: the menu would be left with nothing in it.
+    if (previewStarted.current) traceLibraryEvent('previewReset', { active: false, ready: false, locked: menuLocked.current, index: previewIndex });
     cancelPreviewTimer();
     releasePendingPress();
     measurementGuard.invalidate();
@@ -139,6 +144,7 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     previewTimeline.schedule(pressStartedAt.current, menuLocked.current, (duration) => {
       if (token !== menuVersion.current || !overlayPrepared.current) return;
       previewStarted.current = true;
+      setLifted(true);
       traceLibraryEvent('previewStart', { token: activePressToken.current ?? undefined,
         duration, active: true, interactive: menuLocked.current, value: 1, index: previewIndex });
       animateContextPreview(previewValues, 1, duration, reduceMotion);
@@ -379,5 +385,5 @@ export function useLibraryContextMenu(options: ContextMenuOptions) {
     traceLibraryEvent('itemPress', { index: previewIndex, token: activePressToken.current ?? undefined });
     action();
   };
-  return { expanded, contentsFade, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu };
+  return { expanded, lifted, contentsFade, entryRef, previewValues, onContextLongPress, onPressIn, onPressMove, onPressOut, runPressAction, openContextMenu };
 }
