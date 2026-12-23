@@ -14,6 +14,7 @@ import { libraryStyles } from '../src/libraryStyles';
 import { restoreDetachedMarks } from '../src/detachedMarks';
 import { clearPlayback, getPlaybackHistory, type HistoryRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
+import { listPlaylist } from '../src/listPlaylist';
 import { limitHistory, readPlaybackSettings } from '../src/playbackSettings';
 import { LibraryCell } from '../src/LibraryCell';
 import { MediaCard, MediaCellLayer, useGridColumns, useMediaMenuList } from '../src/MediaGrid';
@@ -82,7 +83,7 @@ export default function History() {
       const opened = await openLibraryMedia(db, {
         rootId: scope, path: item.relative_path, identity: item.provider_id,
         kind: 'video', dismissTitle: text.closeViewer, speedTitle: text.speed, cancelTitle: text.cancel,
-      });
+      }, listPlaylist(rows));
       if (!opened) setNotice(text.mediaUnavailable);
       else await reload(scope);
     });

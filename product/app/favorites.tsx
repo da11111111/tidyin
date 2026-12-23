@@ -11,6 +11,7 @@ import { MediaCard, MediaCellLayer, useGridColumns, useMediaMenuList } from '../
 import { restoreDetachedMarks } from '../src/detachedMarks';
 import { getFavorites, setFavorite, type MediaRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
+import { listPlaylist } from '../src/listPlaylist';
 import { activeRootId } from '../src/rootFiles';
 import { useStatusCard } from '../src/StatusCard';
 import { combineStatus } from '../src/statusSummary';
@@ -107,7 +108,7 @@ export default function Favorites() {
       rootId: root, path: item.relative_path, identity: item.provider_id, kind: item.kind,
       dismissTitle: text.closeViewer, speedTitle: text.speed, cancelTitle: text.cancel,
       coverTitle: text.setCover, favoriteTitle: text.addFavorite,
-    }).then((opened) => { if (!opened) fail(); })
+    }, listPlaylist(rows)).then((opened) => { if (!opened) fail(); })
       .catch((error) => { reportException('favorites', 'open', error); fail(); })
       .finally(() => setLoading(false));
   }
