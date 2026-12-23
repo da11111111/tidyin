@@ -4,7 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
-import { ActionButton as Button, IconButton, ui } from '../src/ui';
+import { ActionButton as Button, IconButton, ui, HeaderLine } from '../src/ui';
 
 import { useLabels } from '../src/labels';
 import { useStatusCard } from '../src/StatusCard';
@@ -115,6 +115,7 @@ export default function History() {
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
       <View style={libraryStyles.noticeHeader} {...status.header}>
+        <HeaderLine />
         <Text accessibilityRole="header" testID="screen.history" style={[ui.heading, { color: colors.text }]}>
           {text.history}
         </Text>

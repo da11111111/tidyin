@@ -9,8 +9,9 @@ import { FolderOptimizationModal } from '../src/FolderOptimizationModal';
 import { useLabels } from '../src/labels';
 import { manageShare, smbCancel, smbFolders, smbShares, watchDirectoryProgress, type ConnectStep, type SmbAnswer } from '../src/rootFiles';
 import { smbFailureText, stepLabels } from '../src/smbText';
-import { ActionButton, SettingsGroup, SettingsRow, SwitchRow, ui } from '../src/ui';
+import { ActionButton, SettingsGroup, SettingsRow, SwitchRow, ui, HeaderLine } from '../src/ui';
 import { useManagedFolderSwitch } from '../src/useManagedFolderSwitch';
+import { libraryStyles } from '../src/libraryStyles';
 
 type Step = { at: 'form' } | { at: 'shares'; names: string[] } | { at: 'folders'; share: string; path: string; names: string[] };
 
@@ -123,19 +124,18 @@ export default function SmbScreen() {
       onCancel={connecting ? stopWaiting : folder.cancellable ? folder.cancel : undefined} />
     {/* Stays in place while the list scrolls, so the choice is always in reach. */}
     <View style={styles.header}>
-      {/* The action sits level with the way back, as in an iOS navigation bar. */}
-      <View style={styles.bar}>
-        <Pressable accessibilityRole="button" testID="smb.back" onPress={back} style={styles.back}>
-          <SymbolView name="chevron.left" size={17} tintColor={colors.primary} />
-          <Text style={{ color: colors.primary, fontSize: 16 }}>{step.at === 'form' ? text.managedFolder : text.smbConnection}</Text>
+      {/* The way back, the title and the action share one row, as in an iOS navigation bar. */}
+      <View style={libraryStyles.noticeHeader}>
+        <HeaderLine />
+        <Pressable accessibilityRole="button" testID="smb.back" onPress={back} style={styles.back}
+          accessibilityLabel={step.at === 'form' ? text.managedFolder : text.smbConnection}>
+          <SymbolView name="chevron.left" size={19} tintColor={colors.primary} />
         </Pressable>
+        <Text accessibilityRole="header" numberOfLines={1} style={[ui.heading, { flex: 1, color: colors.text }]}>{title}</Text>
         {proceed && <Pressable accessibilityRole="button" testID="smb.connect" disabled={busy || incomplete}
           onPress={proceed} style={styles.proceed}>
           <Text style={[styles.proceedText, { color: colors.primary, opacity: busy || incomplete ? 0.4 : 1 }]}>{text.smbConnect}</Text>
         </Pressable>}
-      </View>
-      <View style={ui.screenTitle}>
-        <Text accessibilityRole="header" numberOfLines={1} style={[ui.heading, { color: colors.text }]}>{title}</Text>
       </View>
       {step.at === 'folders' && !!message && <Text accessibilityRole="alert" style={{ color: '#d70015' }}>{message}</Text>}
     </View>
@@ -181,12 +181,11 @@ export default function SmbScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { paddingHorizontal: 16 },
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  header: { paddingHorizontal: 16, paddingTop: 8 },
   content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24, gap: 12 },
   proceed: { minHeight: 44, minWidth: 44, paddingLeft: 12, marginRight: 12, alignItems: 'flex-end', justifyContent: 'center' },
   proceedText: { fontSize: 17, fontWeight: '600' },
-  back: { minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6 },
+  back: { minHeight: 44, minWidth: 28, justifyContent: 'center' },
   field: { paddingHorizontal: 14, paddingTop: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   input: { fontSize: 16, paddingVertical: 8 },
   busy: { alignItems: 'center', gap: 8 },

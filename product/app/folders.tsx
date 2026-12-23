@@ -12,8 +12,9 @@ import { activeRootId, folderHistory, isNetworkRoot, folderScreenAvailable, Fold
 import { ScreenBackButton } from '../src/ScreenBackButton';
 import { smbFailureText } from '../src/smbText';
 import { SwipeToDelete } from '../src/SwipeToDelete';
-import { SettingsGroup, SettingsRow, ui } from '../src/ui';
+import { SettingsGroup, SettingsRow, ui, HeaderLine } from '../src/ui';
 import { useManagedFolderSwitch } from '../src/useManagedFolderSwitch';
+import { libraryStyles } from '../src/libraryStyles';
 
 export default function ManagedFolders() {
   const { colors } = useTheme();
@@ -89,75 +90,80 @@ export default function ManagedFolders() {
   </View>;
   const muted = [ui.muted, { color: colors.text, opacity: 0.7 }];
 
-  return <ScrollView contentContainerStyle={styles.content} style={{ backgroundColor: colors.background }}>
-    <FolderOptimizationModal progress={folder.optimization} title={text.optimizingFolder} checking={text.checkingFolder}
-      cancelLabel={text.cancel} onCancel={folder.cancellable ? folder.cancel : undefined} />
-    <ScreenBackButton destination="/settings" label={text.settings} testID="folders.back" />
-    <View style={ui.screenTitle}>
-      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.managedFolder}</Text>
+  return <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={ui.screenTop}>
+      <View style={libraryStyles.noticeHeader}>
+        <HeaderLine />
+        <ScreenBackButton destination="/settings" label={text.settings} testID="folders.back" />
+        <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.managedFolder}</Text>
+      </View>
     </View>
-    {!!currentLabel && <View accessible testID="folders.current" style={[styles.card, currentShare
-      ? { backgroundColor: `${String(colors.primary)}1f` }
-      : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth }]}>
-      <View style={[styles.cardIcon, { backgroundColor: colors.background }]}>
-        <SymbolView name={currentShare ? 'server.rack' : 'folder'} size={25} tintColor={currentShare ? colors.primary : colors.text} />
-      </View>
-      <View style={styles.names}>
-        <Text numberOfLines={1} style={{ color: colors.text, fontSize: 18, fontWeight: '600' }}>{currentLabel}</Text>
-        <Text numberOfLines={1} style={muted}>{currentDetail}</Text>
-        {current?.kind === 'smb' && <Text style={{ color: lost ? '#d70015' : '#248a3d', fontSize: 13 }}>
-          ● {lost ? smbFailureText(lost, text) || text.smbNotConnected : text.smbConnected}
-        </Text>}
-      </View>
-    </View>}
-    {lost && current && <SettingsGroup>
-      <SettingsRow symbol="arrow.clockwise" title={text.smbRetry} testID="folders.retry" onPress={() => { void open(current); }} />
-    </SettingsGroup>}
-    <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.addFolder}</Text>
-    <SettingsGroup>
-      <SettingsRow symbol="folder.badge.plus" title={text.pickDeviceFolder} testID="folders.device"
-        onPress={() => { void folder.switchFolder(selectRoot).then(load); }} />
-      <SettingsRow symbol="server.rack" title={text.smbConnection} testID="folders.smb" onPress={() => router.push('/smb')} />
-    </SettingsGroup>
-    <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.recentFolders}</Text>
-    {currentLabel || others.length ? <SettingsGroup>
-      {/* The folder in use leads the history. It is not removed by swiping. */}
-      {!!currentLabel && <Pressable accessibilityRole="button" testID="folders.recent.current"
-        accessibilityState={{ selected: true }} accessibilityLabel={`${currentLabel} ${currentDetail}`}
-        onPress={() => { if (current) void open(current); else router.navigate('/'); }}
-        style={({ pressed }) => [styles.row, { borderBottomColor: colors.border, opacity: pressed ? 0.65 : 1 }]}>
-        {icon(currentShare)}
+    <ScrollView contentContainerStyle={styles.content} style={{ backgroundColor: colors.background }}>
+      <FolderOptimizationModal progress={folder.optimization} title={text.optimizingFolder} checking={text.checkingFolder}
+        cancelLabel={text.cancel} onCancel={folder.cancellable ? folder.cancel : undefined} />
+      {!!currentLabel && <View accessible testID="folders.current" style={[styles.card, currentShare
+        ? { backgroundColor: `${String(colors.primary)}1f` }
+        : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth }]}>
+        <View style={[styles.cardIcon, { backgroundColor: colors.background }]}>
+          <SymbolView name={currentShare ? 'server.rack' : 'folder'} size={25} tintColor={currentShare ? colors.primary : colors.text} />
+        </View>
         <View style={styles.names}>
-          <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16 }}>{currentLabel}</Text>
+          <Text numberOfLines={1} style={{ color: colors.text, fontSize: 18, fontWeight: '600' }}>{currentLabel}</Text>
           <Text numberOfLines={1} style={muted}>{currentDetail}</Text>
+          {current?.kind === 'smb' && <Text style={{ color: lost ? '#d70015' : '#248a3d', fontSize: 13 }}>
+            ● {lost ? smbFailureText(lost, text) || text.smbNotConnected : text.smbConnected}
+          </Text>}
         </View>
-        <SymbolView name="checkmark" size={17} tintColor={colors.primary} />
-      </Pressable>}
-      {others.map((entry) => <SwipeToDelete key={entry.id} label={text.delete} onDelete={() => remove(entry)}>
-        <Pressable accessibilityRole="button" testID="folders.recent"
-        accessibilityLabel={`${entry.label} ${detail(entry)}`}
-        onPress={() => { void open(entry); }}
-        accessibilityActions={[{ name: 'delete', label: text.removeFromList }]}
-        onAccessibilityAction={() => remove(entry)}
-        style={({ pressed }) => [styles.row, { borderBottomColor: colors.border, opacity: pressed ? 0.65 : 1 }]}>
-        {icon(shared(entry))}
-        <View style={styles.names}>
-          <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16 }}>{entry.label}</Text>
-          <Text numberOfLines={1} style={muted}>{detail(entry)}</Text>
-        </View>
-        </Pressable>
-      </SwipeToDelete>)}
-    </SettingsGroup> : <Text style={{ color: colors.text }}>
-      {folderScreenAvailable() ? text.noRecentFolders : text.smbNeedsUpdate}
-    </Text>}
-    {folder.failure && !!smbFailureText(folder.failure, text) && <Text accessibilityRole="alert" style={{ color: colors.text }}>
-      {smbFailureText(folder.failure, text)}
-    </Text>}
-  </ScrollView>;
+      </View>}
+      {lost && current && <SettingsGroup>
+        <SettingsRow symbol="arrow.clockwise" title={text.smbRetry} testID="folders.retry" onPress={() => { void open(current); }} />
+      </SettingsGroup>}
+      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.addFolder}</Text>
+      <SettingsGroup>
+        <SettingsRow symbol="folder.badge.plus" title={text.pickDeviceFolder} testID="folders.device"
+          onPress={() => { void folder.switchFolder(selectRoot).then(load); }} />
+        <SettingsRow symbol="server.rack" title={text.smbConnection} testID="folders.smb" onPress={() => router.push('/smb')} />
+      </SettingsGroup>
+      <Text accessibilityRole="header" style={[ui.heading, { color: colors.text }]}>{text.recentFolders}</Text>
+      {currentLabel || others.length ? <SettingsGroup>
+        {/* The folder in use leads the history. It is not removed by swiping. */}
+        {!!currentLabel && <Pressable accessibilityRole="button" testID="folders.recent.current"
+          accessibilityState={{ selected: true }} accessibilityLabel={`${currentLabel} ${currentDetail}`}
+          onPress={() => { if (current) void open(current); else router.navigate('/'); }}
+          style={({ pressed }) => [styles.row, { borderBottomColor: colors.border, opacity: pressed ? 0.65 : 1 }]}>
+          {icon(currentShare)}
+          <View style={styles.names}>
+            <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16 }}>{currentLabel}</Text>
+            <Text numberOfLines={1} style={muted}>{currentDetail}</Text>
+          </View>
+          <SymbolView name="checkmark" size={17} tintColor={colors.primary} />
+        </Pressable>}
+        {others.map((entry) => <SwipeToDelete key={entry.id} label={text.delete} onDelete={() => remove(entry)}>
+          <Pressable accessibilityRole="button" testID="folders.recent"
+          accessibilityLabel={`${entry.label} ${detail(entry)}`}
+          onPress={() => { void open(entry); }}
+          accessibilityActions={[{ name: 'delete', label: text.removeFromList }]}
+          onAccessibilityAction={() => remove(entry)}
+          style={({ pressed }) => [styles.row, { borderBottomColor: colors.border, opacity: pressed ? 0.65 : 1 }]}>
+          {icon(shared(entry))}
+          <View style={styles.names}>
+            <Text numberOfLines={1} style={{ color: colors.text, fontSize: 16 }}>{entry.label}</Text>
+            <Text numberOfLines={1} style={muted}>{detail(entry)}</Text>
+          </View>
+          </Pressable>
+        </SwipeToDelete>)}
+      </SettingsGroup> : <Text style={{ color: colors.text }}>
+        {folderScreenAvailable() ? text.noRecentFolders : text.smbNeedsUpdate}
+      </Text>}
+      {folder.failure && !!smbFailureText(folder.failure, text) && <Text accessibilityRole="alert" style={{ color: colors.text }}>
+        {smbFailureText(folder.failure, text)}
+      </Text>}
+    </ScrollView>
+  </View>;
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 12 },
+  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 8, minHeight: 52,
     borderBottomWidth: StyleSheet.hairlineWidth },
   names: { flex: 1 },

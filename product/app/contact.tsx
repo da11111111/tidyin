@@ -11,7 +11,7 @@ import { libraryStyles } from '../src/libraryStyles';
 import { ScreenBackButton } from '../src/ScreenBackButton';
 import { useStatusCard } from '../src/StatusCard';
 import { combineStatus } from '../src/statusSummary';
-import { ActionButton, SettingsGroup, SettingsRow, ui } from '../src/ui';
+import { ActionButton, SettingsGroup, SettingsRow, ui, HeaderLine } from '../src/ui';
 import { useNotices } from '../src/useNotices';
 
 export default function Contact() {
@@ -51,13 +51,16 @@ export default function Contact() {
     else notices.setNotice(text.contactFailed);
   }
 
-  return <View style={[libraryStyles.page, { backgroundColor: colors.background }]}>
-    <ScrollView contentContainerStyle={styles.content} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
-      <ScreenBackButton destination="/settings" label={text.settings} testID="contact.back" />
+  return <View style={[styles.page, { backgroundColor: colors.background }]}>
+    <View style={ui.screenTop}>
       <View style={libraryStyles.noticeHeader} {...status.header}>
+        <HeaderLine />
+        <ScreenBackButton destination="/settings" label={text.settings} testID="contact.back" />
         <Text accessibilityRole="header" testID="screen.contact" style={[ui.heading, { color: colors.text }]}>{text.contactUs}</Text>
         {status.card}
       </View>
+    </View>
+    <ScrollView contentContainerStyle={styles.content} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
       <SettingsGroup>
         <SettingsRow symbol="tag" title={text.contactKind} detail={labels[kind]} testID="contact.kind" onPress={chooseKind} />
       </SettingsGroup>
@@ -80,7 +83,8 @@ export default function Contact() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingBottom: 16, gap: 12 },
+  page: { flex: 1 },
+  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16, gap: 12 },
   field: { paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, minHeight: 48 },
   message: { minHeight: 160, textAlignVertical: 'top' },
 });

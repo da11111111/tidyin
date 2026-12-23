@@ -3,7 +3,7 @@ import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, FlatList, Text, useWindowDimensions, View } from 'react-native';
-import { ActionButton, ui } from '../src/ui';
+import { ActionButton, ui, HeaderLine } from '../src/ui';
 import { ScreenBackButton } from '../src/ScreenBackButton';
 
 import { useLabels } from '../src/labels';
@@ -112,8 +112,9 @@ export default function Trash() {
 
   return (
     <View style={[libraryStyles.page, { backgroundColor: colors.background }]}>
-      <ScreenBackButton destination="/settings" label={text.settings} testID="trash.back" />
       <View style={libraryStyles.noticeHeader} {...status.header}>
+        <HeaderLine />
+        <ScreenBackButton destination="/settings" label={text.settings} testID="trash.back" />
         <Text accessibilityRole="header" testID="screen.trash" style={[ui.heading, { color: colors.text }]}>{text.trash}</Text>
         {status.card}
       </View>

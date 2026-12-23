@@ -15,7 +15,7 @@ import { failureText, type OpenFailure } from '../src/openFailure';
 import { activeRootId } from '../src/rootFiles';
 import { useStatusCard } from '../src/StatusCard';
 import { combineStatus } from '../src/statusSummary';
-import { ui } from '../src/ui';
+import { ui, HeaderLine } from '../src/ui';
 import { useNotices } from '../src/useNotices';
 import { EmptyState } from '../src/EmptyState';
 
@@ -120,6 +120,7 @@ export default function Favorites() {
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
       <View style={[ui.screenTitle, styles.titleRow]} {...status.header}>
+        <HeaderLine />
         <Text accessibilityRole="header" testID="screen.favorites" style={[ui.heading, styles.title, { color: colors.text }]}>
           {text.favorites}
         </Text>
