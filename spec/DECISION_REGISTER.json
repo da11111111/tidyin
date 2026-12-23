@@ -2,6 +2,28 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-UNSETTLED-RECORDS",
+      "decision": "未完了の記録があっても全体の操作を止めず、判定できない対象だけを操作不可にする。別ドライブの削除は完全削除。アプリ専用ごみ箱は全項目を表示する。",
+      "decision_date": "2026-12-23",
+      "grounds": "同種の不具合で全体が操作できなくなることが繰り返されたため、利用者が方針を承認した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "1",
+          "6 方針を",
+          "全部おけ"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-APP-TRASH",
       "decision": "端末内の項目の削除は、アプリ専用領域の共通ごみ箱へ移す。共有フォルダは完全削除のまま。ごみ箱の合計容量と各項目の容量を表示する。",
       "decision_date": "2026-12-23",
