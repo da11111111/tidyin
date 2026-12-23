@@ -588,7 +588,7 @@ public final class TidyinFilesModule: Module {
                       let host = self.appContext?.utilities?.currentViewController() else {
                     tidyinRefusal("openMedia", !AppSecurity.shared.canPresentContent ? "locked"
                         : self.media != nil ? "viewerOpen" : self.selection != nil ? "pickerOpen" : "noHost")
-                    promise.resolve(["status": "unavailable"])
+                    promise.resolve(["status": "unavailable", "reason": "busy"])
                     return
                 }
                 var photoOptions = options
@@ -604,7 +604,7 @@ public final class TidyinFilesModule: Module {
                 if !(await presentation.present(from: host, video: video, resumeMs: resumeMs, options: photoOptions)) {
                     if self.media === presentation {
                         self.media = nil
-                        promise.resolve(["status": "unavailable"])
+                        promise.resolve(["status": "unavailable"].merging(presentation.failure) { status, _ in status })
                     }
                 }
             }

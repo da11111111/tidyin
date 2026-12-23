@@ -75,7 +75,7 @@ type RootFilesModule = {
 };
 
 type MediaResult =
-  | { status: 'unavailable' }
+  | { status: 'unavailable'; reason?: string; detail?: string }
   | { status: 'closed'; positionMs?: number; durationMs?: number; completed?: boolean; fullscreen?: boolean;
         photoIndex?: number; action?: 'previous' | 'next' | 'advance' | 'favorite' | 'cover';
         /** Set by the viewer that pages through photos and videos by itself. */

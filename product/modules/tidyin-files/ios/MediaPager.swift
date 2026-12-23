@@ -127,6 +127,8 @@ final class MediaPagerController: UIViewController, UIScrollViewDelegate, UIGest
         CGRect(x: pager.bounds.width * CGFloat(page) + gap, y: 0, width: view.bounds.width, height: view.bounds.height)
     }
 
+    var initialFailure: [String: String] { pages[index]?.failure ?? [:] }
+
     func prepareInitialPage() async -> Bool {
         view.layoutIfNeeded()
         let page = makePage(index)
@@ -177,6 +179,7 @@ final class MediaPagerController: UIViewController, UIScrollViewDelegate, UIGest
             resume = (seen["completed"] as? Bool) == true ? 0 : seen["positionMs"] as? Double ?? 0
         }
         let controller = MediaPageController(video: descriptor.video, resumeMs: resume, rate: rate)
+        controller.messages = options
         controller.onTap = { [weak self] in self?.onTap?() }
         controller.onEnd = { [weak self] in self?.advance(from: page) }
         pages[page] = controller
@@ -320,6 +323,8 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
     var onTap: (() -> Void)?
     var onEnd: (() -> Void)?
 
+    private(set) var failure: [String: String] = [:]
+    var messages: [String: String] = [:]
     private let video: Bool
     private let resumeMs: Double
     private var rate: Float
@@ -383,7 +388,11 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
         }
         self.lease = lease
         let loaded = video ? await loadVideo(lease.url) : await loadPhoto(lease.url)
-        if !loaded && !released { showFailure() }
+        if !loaded && !released {
+            let url = lease.url
+            failure = await Task.detached { MediaProbe.why(url) }.value
+            showFailure()
+        }
         return loaded
     }
 
@@ -521,6 +530,15 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
         icon.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
         icon.autoresizingMask = [.flexibleTopMargin, .flexibleBottomMargin, .flexibleLeftMargin, .flexibleRightMargin]
         view.addSubview(icon)
+        let key = failure["reason"] == "unsupported" ? "unsupportedMessage" : "unreadableMessage"
+        guard let message = messages[key], !message.isEmpty else { return }
+        let label = UILabel(frame: CGRect(x: 24, y: view.bounds.midY + 28, width: view.bounds.width - 48, height: 80))
+        label.text = failure["detail"].map { "\(message) (\($0))" } ?? message
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.textColor = .secondaryLabel
+        label.autoresizingMask = [.flexibleWidth, .flexibleTopMargin, .flexibleBottomMargin]
+        view.addSubview(label)
     }
 
     func activate(play: Bool) {

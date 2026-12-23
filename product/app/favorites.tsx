@@ -12,6 +12,7 @@ import { restoreDetachedMarks } from '../src/detachedMarks';
 import { getFavorites, setFavorite, type MediaRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
 import { listPlaylist } from '../src/listPlaylist';
+import { failureText, type OpenFailure } from '../src/openFailure';
 import { activeRootId } from '../src/rootFiles';
 import { useStatusCard } from '../src/StatusCard';
 import { combineStatus } from '../src/statusSummary';
@@ -104,11 +105,14 @@ export default function Favorites() {
       return;
     }
     setLoading(true);
+    let failure: OpenFailure | undefined;
     void openLibraryMedia(db, {
       rootId: root, path: item.relative_path, identity: item.provider_id, kind: item.kind,
       dismissTitle: text.closeViewer, speedTitle: text.speed, cancelTitle: text.cancel,
       coverTitle: text.setCover, favoriteTitle: text.addFavorite,
-    }, listPlaylist(rows)).then((opened) => { if (!opened) fail(); })
+      unsupportedMessage: text.mediaUnsupported, unreadableMessage: text.mediaUnreadable,
+      onFailure: (why) => { failure = why; },
+    }, listPlaylist(rows)).then((opened) => { if (!opened) setNotice(failureText(text, failure)); })
       .catch((error) => { reportException('favorites', 'open', error); fail(); })
       .finally(() => setLoading(false));
   }

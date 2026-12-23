@@ -14,6 +14,7 @@ import { takeLibraryChanged } from './libraryChanged';
 import { sameEntryIdentity } from './fileIdentity.ts';
 import { activeRootId, observeFile, selectRoot, watchDirectoryProgress, type DirectoryListing } from './rootFiles';
 import { directorySwipeTarget, recordDirectoryVisit, sameDirectory, type DirectoryHistory } from './directoryNavigation';
+import { failureText, type OpenFailure } from './openFailure';
 import { openLibraryMedia, type LibraryMediaSession } from './openLibraryMedia';
 import { readDirectorySnapshot, readDirectorySnapshotIdentity } from './directorySnapshot';
 import { coverNewFolders } from './newFolderCovers';
@@ -403,22 +404,23 @@ export function useLibraryNavigation({
     directoryBackgroundRefresh.cancel();
     inFlightRef.current = true;
     setNotice('');
+    let failure: OpenFailure | undefined;
     void (async () => {
       const { rootId, path: mediaPath, identity } = session.source;
       if (!identity || await activeRootId() !== rootId) return false;
       const file = await observeFile(rootId, mediaPath);
       if (file.state !== 'present' || !sameEntryIdentity(file.fingerprint ?? null, identity)) return false;
-      return openLibraryMedia(db, { ...session.source, onViewed: (current) => {
+      return openLibraryMedia(db, { ...session.source, onFailure: (why) => { failure = why; }, onViewed: (current) => {
         lastMedia.current = { ...session, source: { ...session.source, ...current } };
       } }, session.entries);
     })().then((opened) => {
       if (opened) beginDisplayMeasurement('mediaReturn', focusPath.current);
-      if (!opened) { lastMedia.current = null; setNotice(text.mediaUnavailable); }
+      if (!opened) { lastMedia.current = null; setNotice(failureText(text, failure)); }
     }).catch((error) => {
       reportException('index', 'reopenMedia', error);
       setNotice(text.mediaUnavailable);
     }).finally(() => { inFlightRef.current = false; });
-  }, [beginDisplayMeasurement, db, inFlightRef, setNotice, text.mediaUnavailable]);
+  }, [beginDisplayMeasurement, db, inFlightRef, setNotice, text]);
 
   /** True when "back" belonged to the screen this folder was opened from. */
   const returnToOrigin = useCallback(() => {

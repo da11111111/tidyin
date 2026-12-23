@@ -15,6 +15,7 @@ import { restoreDetachedMarks } from '../src/detachedMarks';
 import { clearPlayback, getPlaybackHistory, type HistoryRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
 import { listPlaylist } from '../src/listPlaylist';
+import { failureText, type OpenFailure } from '../src/openFailure';
 import { limitHistory, readPlaybackSettings } from '../src/playbackSettings';
 import { LibraryCell } from '../src/LibraryCell';
 import { MediaCard, MediaCellLayer, useGridColumns, useMediaMenuList } from '../src/MediaGrid';
@@ -80,11 +81,14 @@ export default function History() {
 
   function open(item: HistoryRow) {
     perform(async (scope) => {
+      let failure: OpenFailure | undefined;
       const opened = await openLibraryMedia(db, {
         rootId: scope, path: item.relative_path, identity: item.provider_id,
         kind: 'video', dismissTitle: text.closeViewer, speedTitle: text.speed, cancelTitle: text.cancel,
+        unsupportedMessage: text.mediaUnsupported, unreadableMessage: text.mediaUnreadable,
+        onFailure: (why) => { failure = why; },
       }, listPlaylist(rows));
-      if (!opened) setNotice(text.mediaUnavailable);
+      if (!opened) setNotice(failureText(text, failure));
       else await reload(scope);
     });
   }

@@ -8,6 +8,7 @@ import type { DirectoryListing } from './rootFiles';
 import type { ScannedEntry } from './scanPlan';
 import type { LibraryMatch } from './searchLibrary';
 import type { ZipSelection } from './zipSelection';
+import { failureText, type OpenFailure } from './openFailure.ts';
 
 export type LibraryEntryItem = ScannedEntry | LibraryMatch;
 export type LibraryMenuAction = {
@@ -37,6 +38,7 @@ export type LibraryEntryActionsContext = {
   text: Pick<ReturnType<typeof useLabels>,
     'selectItem' | 'rename' | 'move' | 'extract' | 'compress' | 'addFavorite' | 'setCover' | 'delete'
     | 'favoriteAdded' | 'renameBlocked' | 'saveError' | 'mediaUnavailable' | 'coverSaved'
+    | 'mediaUnsupported' | 'mediaUnreadable' | 'mediaMissing' | 'mediaBusy'
     | 'closeViewer' | 'speed' | 'cancel'>;
   selection: (item: LibraryEntryItem) => ZipSelection | null;
   setFilter: (value: 'all') => void;
@@ -117,12 +119,14 @@ export function createLibraryEntryActions(item: LibraryEntryItem, context: Libra
       cancelTitle: text.cancel,
       ...(forCover ? { autoPlay: true } : {}),
       onCoverSaved: () => setNotice(text.coverSaved),
+      unsupportedMessage: text.mediaUnsupported, unreadableMessage: text.mediaUnreadable,
     };
-    void services.openMedia({ ...source, onViewed: (current) => {
+    let failure: OpenFailure | undefined;
+    void services.openMedia({ ...source, onFailure: (why) => { failure = why; }, onViewed: (current) => {
       rememberMedia({ source: { ...source, ...current }, entries: playlist });
     } }, playlist).then((opened) => {
       if (opened) beginMediaReturn();
-      if (!opened) setNotice(text.mediaUnavailable);
+      if (!opened) setNotice(failureText(text, failure));
     }).catch((error) => { services.reportException('index', forCover ? 'coverPlayback' : 'playback', error); setNotice(text.mediaUnavailable); })
       .finally(() => { inFlight.current = false; });
   };

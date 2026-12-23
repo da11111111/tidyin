@@ -7,6 +7,26 @@ enum MediaProbe {
     private static let lock = NSLock()
     private static var probed = 0
 
+    /// The answer for the screen: whether the file could not be read or holds a format
+    /// the system cannot play. Reads from the file, so never call it on the main thread.
+    static func why(_ url: URL) -> [String: String] {
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            guard let head = try handle.read(upToCount: 16), !head.isEmpty else { return ["reason": "unreadable"] }
+        } catch {
+            tidyinDiagnostic("openMedia", "readForReason", error)
+            return ["reason": "unreadable"]
+        }
+        var detail = word(url.pathExtension.lowercased())
+        if let track = AVURLAsset(url: url).tracks(withMediaType: .video).first,
+           let description = track.formatDescriptions.first {
+            let code = CMFormatDescriptionGetMediaSubType(description as! CMFormatDescription)
+            detail = word(String(decoding: [24, 16, 8, 0].map { UInt8((code >> $0) & 0xff) }, as: UTF8.self))
+        }
+        return ["reason": "unsupported", "detail": detail]
+    }
+
     /// A list of thumbnails can fail by the dozen; a few files are enough to tell why.
     static func reportSome(_ operation: String, url: URL) {
         lock.lock()

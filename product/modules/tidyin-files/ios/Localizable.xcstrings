@@ -694,18 +694,82 @@
         }
       }
     },
-    "mediaUnavailable": {
+    "mediaUnsupported": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ファイルを開けません。形式やアクセス権を確認してください。"
+            "value": "iPhoneが対応していない形式のため開けません。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not open the file. Check the format and access."
+            "value": "The iPhone does not support this format."
+          }
+        }
+      }
+    },
+    "mediaUnreadable": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルを読み込めません。接続やアクセス権を確認してください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the file. Check the connection and access."
+          }
+        }
+      }
+    },
+    "mediaMissing": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルが見つかりません。移動または削除された可能性があります。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file was not found. It may have been moved or deleted."
+          }
+        }
+      }
+    },
+    "mediaBusy": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別の画面を表示しているため開けません。閉じてからもう一度開いてください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another screen is open. Close it and try again."
+          }
+        }
+      }
+    },
+    "mediaUnavailable": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生や表示ができません。ファイルが壊れているか、iPhoneが対応していない形式の可能性があります。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open the file. It may be damaged or in an unsupported format."
           }
         }
       }
