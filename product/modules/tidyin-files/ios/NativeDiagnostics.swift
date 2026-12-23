@@ -103,6 +103,12 @@ func diagnosticSummary(_ error: Error) -> String {
     return "stage=\(failure?.stage ?? "unknown") domain=\(domain.rawValue) code=\(native.code)"
 }
 
+/// Something was refused without an error to report. The stage says which check refused it.
+func tidyinRefusal(_ operation: String, _ stage: String) {
+    NSLog("[tidyin-diag] operation=%@ stage=%@ type=refused", operation, stage)
+    DiagnosticStore.shared.append(operation, stage, "refused", nil)
+}
+
 func tidyinDiagnostic(_ operation: String, _ stage: String, _ error: Error) {
     let failure = error as? DiagnosticFailure
     let resolvedStage = failure?.stage ?? stage

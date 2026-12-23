@@ -16,9 +16,14 @@ func fileSystemError(_ code: Int32 = errno) -> POSIXError {
 enum AppTrash {
     static let directory: URL = {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let url = support.appendingPathComponent("tidyin-trash", isDirectory: true)
-        do { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
-        catch { tidyinDiagnostic("trash", "appDirectory", error) }
+        var url = support.appendingPathComponent("tidyin-trash", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            // Deleted files must not take up the user's iCloud backup.
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try url.setResourceValues(values)
+        } catch { tidyinDiagnostic("trash", "appDirectory", error) }
         return url
     }()
 

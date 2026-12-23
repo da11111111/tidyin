@@ -41,7 +41,10 @@ final class MediaPresentation: NSObject {
     }
 
     func present(from host: UIViewController, video: Bool, resumeMs: Double, options: [String: String]) async -> Bool {
-        guard !closing, host.viewIfLoaded?.window != nil, host.presentedViewController == nil else { return false }
+        guard !closing, host.viewIfLoaded?.window != nil, host.presentedViewController == nil else {
+            tidyinRefusal("openMedia", "hostBusy")
+            return false
+        }
         fullscreen = options["fullscreen"] == "true"
         var items = options["mediaItems"].flatMap { $0.data(using: .utf8) }
             .flatMap { data in diagnosticOptional("mediaViewer", "decodeItems") {
@@ -63,8 +66,14 @@ final class MediaPresentation: NSObject {
         }
         pager.onAction = { [weak self] action in self?.finish(action: action) }
         pager.loadViewIfNeeded()
-        guard await pager.prepareInitialPage() else { return false }
-        guard !closing, host.viewIfLoaded?.window != nil, host.presentedViewController == nil else { return false }
+        guard await pager.prepareInitialPage() else {
+            tidyinRefusal("openMedia", video ? "videoNotPlayable" : "photoNotReadable")
+            return false
+        }
+        guard !closing, host.viewIfLoaded?.window != nil, host.presentedViewController == nil else {
+            tidyinRefusal("openMedia", "hostBusyAfterLoad")
+            return false
+        }
         pager.navigationItem.leftBarButtonItem = UIBarButtonItem(
             image: UIImage(systemName: "chevron.down"), style: .plain, target: self, action: #selector(close)
         )
