@@ -2,6 +2,27 @@
   "version": 1,
   "decisions": [
     {
+      "id": "DEC-2026-12-23-RESULTS-ON-STATUS-CARD",
+      "decision": "操作の結果はなるべくステータスカードに出す。移動、削除、フォルダ作成、ごみ箱の復元と完全削除、履歴の削除の成功、移動画面のフォルダ作成、お気に入りの読み込み失敗、セキュリティ設定の結果を対象にする。名前の変更の成功は出さない。",
+      "decision_date": "2026-12-23",
+      "grounds": "利用者がなるべく結果をステータスカードに出すことを求め、名前の変更だけを外すと指定した。",
+      "source": {
+        "system": "claude-code",
+        "excerpts": [
+          "なるべく結果はここに出したい",
+          "名前を変えた時だけ外して、残りはカードに出して"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed",
+      "git_status": "committed",
+      "integration_status": "not_integrated",
+      "last_updated": "2026-12-23"
+    },
+    {
       "id": "DEC-2026-12-23-STATUS-CARD-MOTION",
       "decision": "ステータスカードは幅を90に固定し、丸と文字の置き場所を固定する。丸は出てから消えるまで動かさない。出る時は丸だけが現れて一瞬止まり、丸の大きさから枠が広がる。消える時は丸の大きさまで枠を縮め、一瞬止まってから丸を小さくして消す。丸だけの時は周りに枠を出さない。結果への切り替わりはふわっと変える。",
       "decision_date": "2026-12-23",
