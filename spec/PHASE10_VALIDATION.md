@@ -32,6 +32,10 @@ Windowsで型チェック、lint、単体試験62件、Expo依存確認、finger
 
 GitHub Actions の iOS Build を `app_store=true` で起動すると、ReleaseビルドをApp Store Connectへ送る（DEC-2026-12-24-STORE-UPLOAD）。署名はApp Store ConnectのAPIキーによるAppleの自動署名を使い、証明書と秘密鍵をリポジトリや成果物に置かない。必要な設定はSecretsの `APP_STORE_CONNECT_KEY_ID`・`APP_STORE_CONNECT_ISSUER_ID`・`APP_STORE_CONNECT_PRIVATE_KEY`・`APPLE_TEAM_ID` と、VariablesのAdMobの2つのID。ビルド番号は実行番号。広告は承認するまで無効。審査へ出すビルドは[BRANCH_STRATEGY.md](BRANCH_STRATEGY.md)のリリースブランチから送る。`develop`などから送ったビルドはTestFlightでの確認にだけ使う。
 
+## 手元にない端末の画面確認
+
+Codemagicの `tidyin-preview` は、見本ファイル入りのシミュレータ用ビルドを作る。App Previewでブラウザから開き、iPadなどの表示を確かめる（DEC-2026-12-24-IPAD-PREVIEW）。広告は無効。見本を入れる合図はシミュレータ用のコードだけが読む。実機の確認の代わりにはしない。有料の利用はしない範囲で使う。
+
 ## 公開証拠台帳
 
 `spec/release-evidence.json` に `TEST_SPEC.md` の T01〜T30 と以下の公開条件を登録した。実行済みの証拠が揃った項目のみ `passed` にし、`date` に YYYY-MM-DD、`evidence` にリポジトリ内の記録ファイルまたは認証付きの記録へのHTTPSリンクを記入する。秘密情報・原本名・パスは記録しない。

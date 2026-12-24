@@ -2883,6 +2883,27 @@
       "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-IPAD-PREVIEW",
+      "decision_date": "2026-12-24",
+      "decision": "iPadの表示は、Codemagic App Previewで見本ファイル入りのシミュレータ用ビルドを開いて確認する。",
+      "grounds": "iPadの実機がない。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "ipadだけどcodemagicのapp preview使えないかな",
+          "良い。"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE10_VALIDATION.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_preview_build_pending",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
     }
   ]
 }
