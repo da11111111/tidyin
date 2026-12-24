@@ -109,6 +109,11 @@ async function saveStagedFile(
       const free = await freeImportName(name, stateOf);
       if (!free) return 'failed';
       name = free;
+    } else if (operation.kind === 'extract_zip' || operation.kind === 'extract_rar') {
+      // The listing the folder name was chosen from may not show everything on disk.
+      const free = await freeImportName(name, stateOf, true);
+      if (!free) return 'failed';
+      name = free;
     } else {
       const found = await stateOf(name);
       if (found !== 'absent') {
