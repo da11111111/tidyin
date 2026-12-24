@@ -34,3 +34,5 @@ StoreKit 2 の検証済み非消費型購入を使い、購入・復元・返金
 - [AppLovin メディエーション](https://developers.google.com/admob/ios/mediation/applovin)
 - [AppLovin プライバシー設定](https://support.applovin.com/en/max/ios/overview/privacy)
 - [Unity Ads 4.21 プライバシー設定](https://docs.unity.com/en-us/ads-ios/4.21.0/privacy/developer-consent/consent/consent-communication)
+
+2026-12-24の実機確認：TestFlight版（1.0.0）で、価格300円の表示と購入、購入後の表示の切り替えを確認した。復元と返金、購入後に広告が出ないことは未確認（このビルドは広告が無効）。
