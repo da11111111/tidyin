@@ -2796,6 +2796,50 @@
       "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-PRICE-300",
+      "decision_date": "2026-12-24",
+      "decision": "広告を非表示にする買い切り課金の日本の価格は300円とする（150円から変更）。",
+      "grounds": "ユーザーの指示。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "300円に変更で"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/ROADMAP.md",
+        "spec/TBD.md",
+        "spec/PHASE9_VALIDATION.md",
+        "spec/addenda/tidyin_ads_background_spec.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "not_applicable",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-NO-EU",
+      "decision_date": "2026-12-24",
+      "decision": "EUの27か国ではアプリを配信しない。",
+      "grounds": "ストアに事業者の連絡先を表示するEUの申告に対する、ユーザーの判断。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "EUは外す"
+        ]
+      },
+      "formal_targets": [
+        "spec/ROADMAP.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "not_applicable",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
     }
   ]
 }
