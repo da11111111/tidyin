@@ -79,12 +79,14 @@ export function useMediaMenuList<Item>(columns: GridColumns) {
 }
 
 /** One card, sized and labelled like a library card, with the library's long-press menu. */
-export function MediaCard({ rootId, address, item, columns, text, disabled, onPress, actions, onAction, menu, index, children }: {
+export function MediaCard({ rootId, address, item, columns, text, disabled, onPress, actions, onAction, menu, index, value, children }: {
   rootId: string; address: string; item: Pick<ScannedEntry, 'name' | 'kind' | 'stableIdentity' | 'displayName'>;
   columns: GridColumns; text: ReturnType<typeof useLabels>; disabled?: boolean;
   onPress: () => void; actions: LibraryMenuAction[]; onAction: (id: LibraryMenuAction['id']) => void;
   menu: Pick<ReturnType<typeof useLibraryListScroll>, 'listViewportRef' | 'listGeometryRevision' | 'pendingPresses'
     | 'setContextMenuOpen'>; index: number;
+  /** What the drawing on the picture says, read with the name. */
+  value?: string;
   /** Drawn along the bottom of the picture. */
   children?: ReactNode;
 }) {
@@ -108,7 +110,8 @@ export function MediaCard({ rootId, address, item, columns, text, disabled, onPr
   useLiftedPicture(overlayId, presented ? picture(true) : null);
   return <View collapsable={false} style={[{ width: (width - 8) / columns }, libraryStyles.gridCell]}>
     <View collapsable={false}>
-      <Pressable accessibilityRole="button" accessibilityLabel={name} disabled={disabled} delayLongPress={contextLongPressDelay}
+      <Pressable accessibilityRole="button" accessibilityLabel={name} accessibilityValue={value ? { text: value } : undefined}
+        disabled={disabled} delayLongPress={contextLongPressDelay}
         onPressIn={onPressIn} onPressMove={onPressMove} onPressOut={onPressOut} onLongPress={onContextLongPress}
         onPress={() => runPressAction(onPress)}
         accessibilityActions={[{ name: 'menu', label: text.itemActions }]}

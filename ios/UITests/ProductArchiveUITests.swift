@@ -30,7 +30,7 @@ final class ProductArchiveUITests: ProductUITestCase {
         XCTAssertFalse(element("library.folder.tidyin-incomplete", in: app).exists)
     }
 
-    func testCompressesGeneratedFolderAndKeepsIt() {
+    func testCompressesGeneratedFolderAndRemovesTheSource() {
         let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
@@ -42,7 +42,10 @@ final class ProductArchiveUITests: ProductUITestCase {
         input.typeText("roundtrip")
         dialog.buttons.element(boundBy: 1).tap()
         waitFor("library.item.roundtrip.zip", in: app)
-        waitFor("library.folder.tidyin-archives", in: app)
+        // What was compressed is removed once the ZIP is confirmed (F08).
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: element("library.folder.tidyin-archives", in: app)
+        )], timeout: 20), .completed)
     }
 
     func testInvalidArchiveShowsSpecificFailureAndKeepsSource() {

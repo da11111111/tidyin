@@ -149,10 +149,12 @@ final class ProductLibraryUITests: ProductUITestCase {
         tap("viewer.close", in: app)
         tap("tab.history", in: app)
         waitFor("screen.history", in: app)
-        // The screen is written out on failure, to tell an empty history from a row the test cannot see.
-        XCTAssertTrue(element("history.position.tidyin-video.mp4", in: app).waitForExistence(timeout: 20),
-                      app.debugDescription)
-        XCTAssertNotEqual(element("history.position.tidyin-video.mp4", in: app).label, "0:00")
+        // A card is one control to XCUITest: what is drawn on it is read from the card itself.
+        let card = app.buttons.matching(NSPredicate(format: "label == %@", "tidyin-video.mp4")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20), app.debugDescription)
+        let position = card.value as? String ?? ""
+        XCTAssertFalse(position.isEmpty, app.debugDescription)
+        XCTAssertNotEqual(position, "0:00")
     }
 
     private func renameFixture(in app: XCUIApplication, to newName: String) {

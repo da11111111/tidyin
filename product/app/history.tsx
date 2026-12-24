@@ -130,7 +130,7 @@ export default function History() {
           : playbackTime(item.position_ms);
         return root ? <MediaCard rootId={root} address={item.relative_path}
           item={{ name: item.name, kind: 'video', stableIdentity: item.provider_id, displayName: item.display_name }}
-          columns={grid.columns} text={text} menu={menu.card} index={index} onPress={() => open(item)}
+          columns={grid.columns} text={text} menu={menu.card} index={index} value={playbackTime(item.position_ms)} onPress={() => open(item)}
           actions={[
             { id: 'openFolder', title: text.openFolder, symbol: 'folder' },
             { id: 'removeHistory', title: text.removeHistory, symbol: 'clock.badge.xmark', destructive: true },
@@ -141,7 +141,7 @@ export default function History() {
             else remove(item);
           }}>
           <Text numberOfLines={1} adjustsFontSizeToFit style={styles.time}>{time}</Text>
-          <View accessible accessibilityLabel={playbackTime(item.position_ms)} testID={`history.position.${item.name}`} style={styles.track}>
+          <View style={styles.track}>
             <View style={{ width: `${progress * 100}%`, height: '100%', backgroundColor: colors.primary }} />
           </View>
         </MediaCard> : null;
