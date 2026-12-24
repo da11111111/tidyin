@@ -64,11 +64,12 @@ def device_framework_parent(name):
     return str(parent)
 
 
-ad_frameworks = ["AppLovinSDK", "UnityAds", "UnityCoherenceLib"]
-framework_flags = [flag for name in ad_frameworks for flag in ("-F", device_framework_parent(name))]
-run("広告 SDK のプライバシー API", ["xcrun", "swiftc", "-typecheck", "-swift-version", "5",
-     "-target", "arm64-apple-ios16.4", "-sdk", sdk, *framework_flags,
-     str(modules / "tidyin-files/ios/AdMediationPrivacy.swift")])
+# AdMob only: restore with the pods in TidyinFiles.podspec.
+# ad_frameworks = ["AppLovinSDK", "UnityAds", "UnityCoherenceLib"]
+# framework_flags = [flag for name in ad_frameworks for flag in ("-F", device_framework_parent(name))]
+# run("広告 SDK のプライバシー API", ["xcrun", "swiftc", "-typecheck", "-swift-version", "5",
+#      "-target", "arm64-apple-ios16.4", "-sdk", sdk, *framework_flags,
+#      str(modules / "tidyin-files/ios/AdMediationPrivacy.swift")])
 bridge = modules / "tidyin-files/ios/engines/TidyinRARBridge.cpp"
 run("C++ ブリッジ構文", ["xcrun", "--sdk", "iphoneos", "clang++", "-target", "arm64-apple-ios16.4",
                           "-isysroot", sdk, "-std=c++17", "-DRARDLL=1", "-D_FILE_OFFSET_BITS=64",

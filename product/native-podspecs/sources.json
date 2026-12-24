@@ -30,7 +30,37 @@
       "file": "GoogleUserMessagingPlatform-3.1.0.podspec.json",
       "url": "https://raw.githubusercontent.com/CocoaPods/Specs/master/Specs/7/e/f/GoogleUserMessagingPlatform/3.1.0/GoogleUserMessagingPlatform.podspec.json",
       "sha256": "856a6da1f548172032088075b11a2bd7a68ea08efed5e3d6a4ba2df45dd52337"
-    },
+    }
+  ],
+  "npmPods": [
+    {
+      "name": "ExpoModulesCore",
+      "module": "ExpoModulesCore",
+      "package": "expo-modules-core",
+      "version": "58.2.4",
+      "podspec": "ExpoModulesCore.podspec"
+    }
+  ],
+  "systemModules": [
+    "QuickLook",
+    "AVFoundation",
+    "AVKit",
+    "BackgroundTasks",
+    "CommonCrypto",
+    "CryptoKit",
+    "Darwin",
+    "FileProvider",
+    "Foundation",
+    "ImageIO",
+    "LocalAuthentication",
+    "Network",
+    "PhotosUI",
+    "Security",
+    "StoreKit",
+    "UIKit",
+    "UniformTypeIdentifiers"
+  ],
+  "disabledCocoapods": [
     {
       "name": "GoogleMobileAdsMediationAppLovin",
       "version": "13.7.0.0",
@@ -81,33 +111,5 @@
       "url": "https://raw.githubusercontent.com/CocoaPods/Specs/master/Specs/1/7/8/UnityCoherenceLib/0.2.0/UnityCoherenceLib.podspec.json",
       "sha256": "f96e59395d540ea4176617e93ba5a1e7eb5c6ed153b3660666692281aec31469"
     }
-  ],
-  "npmPods": [
-    {
-      "name": "ExpoModulesCore",
-      "module": "ExpoModulesCore",
-      "package": "expo-modules-core",
-      "version": "58.2.4",
-      "podspec": "ExpoModulesCore.podspec"
-    }
-  ],
-  "systemModules": [
-    "QuickLook",
-    "AVFoundation",
-    "AVKit",
-    "BackgroundTasks",
-    "CommonCrypto",
-    "CryptoKit",
-    "Darwin",
-    "FileProvider",
-    "Foundation",
-    "ImageIO",
-    "LocalAuthentication",
-    "Network",
-    "PhotosUI",
-    "Security",
-    "StoreKit",
-    "UIKit",
-    "UniformTypeIdentifiers"
   ]
 }

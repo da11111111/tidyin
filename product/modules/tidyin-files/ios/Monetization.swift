@@ -106,7 +106,7 @@ final class Monetization: NSObject, FullScreenContentDelegate {
             MobileAds.shared.requestConfiguration.publisherPrivacyPersonalizationState = .disabled
             MobileAds.shared.requestConfiguration.setPublisherFirstPartyIDEnabled(false)
             MobileAds.shared.requestConfiguration.coarseLocationCollectionEnabled = false
-            AdMediationPrivacy.configure()
+            // AdMediationPrivacy.configure()  // AdMob only: see TidyinFiles.podspec.
             _ = await MobileAds.shared.start()
             sdkStarted = true
         }
