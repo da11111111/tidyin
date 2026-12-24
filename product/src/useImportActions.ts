@@ -8,7 +8,7 @@ import { importPickedFile, type ImportedCopy } from './importFiles';
 import { overallPercent } from './importPercent';
 import { adTrigger } from './monetization';
 import { canRetryImport, failureMessageKey } from './operationFailures';
-import { cancelImport, pickImportFiles, releaseImportSources, removeImportedOriginal, watchImportProgress } from './rootFiles';
+import { cancelImport, pickImportFiles, releaseImportSources, removeImportedOriginal, smbWriteDenied, watchImportProgress } from './rootFiles';
 import type { RunOperation } from './useFileOperation';
 import type { TaskOutcome } from './useTaskOutcome';
 
@@ -99,7 +99,7 @@ export function useImportActions(context: ImportContext, outcomes: TaskOutcome, 
       }
       if (issues) failure = {
         title: saved ? text.partialAddFailed(selectedFiles.length, issues) : text.addFailed,
-        detail: [...reasons].map((key) => text[key]).join('\n'),
+        detail: smbWriteDenied(rootId) ? text.smbWriteDenied : [...reasons].map((key) => text[key]).join('\n'),
       };
       success = !controller.signal.aborted && issues === 0;
       if (fromFiles && !controller.signal.aborted) copiesToKeep = batch;

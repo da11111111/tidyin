@@ -5,6 +5,7 @@ import { reportException } from './diagnostics';
 import type { FileActionContext } from './fileActionContext';
 import { fileQueue } from './fileQueue';
 import { readAndIndex } from './libraryRefresh';
+import { smbWriteDenied } from './rootFiles';
 
 type OperationContext = Pick<FileActionContext, 'db' | 'text' | 'setListing' | 'setIndexed' | 'onRefreshed' | 'setRecoveryPending'
   | 'setNotice' | 'setSelected' | 'setPendingChanges' | 'changedFolders' | 'isShown'>;
@@ -80,6 +81,8 @@ export function useFileOperation(context: OperationContext) {
       if (outcome === 'blocked') setNotice(blockedNotice);
       if (outcome === 'pending' && pendingNotice) setNotice(pendingNotice);
       if (outcome === 'partial') setNotice(partialNotice);
+      // The server's refusal says more than which change it was.
+      if (outcome !== 'committed' && outcome !== 'handled' && smbWriteDenied(operation.rootId)) setNotice(text.smbWriteDenied);
       // What became of an unfinished one is settled by reading the folder again.
       if (outcome === 'committed' || outcome === 'partial' || outcome === 'pending') await refresh(operation);
       operation.shown?.(outcome);

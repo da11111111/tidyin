@@ -148,6 +148,22 @@ final class SmbLink {
         return try result.get()
     }
 
+    /// What the server allows this account on the share, as it said when the share was opened.
+    private var allowed: (server: String, share: String, access: UInt32)?
+
+    private func keep(_ access: UInt32, _ wanted: SmbAccount) {
+        guardLock.lock()
+        defer { guardLock.unlock() }
+        allowed = (wanted.server, wanted.share, access)
+    }
+
+    func access(server: String, share: String) -> UInt32? {
+        guardLock.lock()
+        defer { guardLock.unlock() }
+        guard let allowed, allowed.server == server, allowed.share == share else { return nil }
+        return allowed.access
+    }
+
     private func drop() {
         client?.session.disconnect()
         client = nil
@@ -161,7 +177,8 @@ final class SmbLink {
            account.server == wanted.server, account.user == wanted.user, account.password == wanted.password {
             enter("read")
             do {
-                try wait(client, seconds: 12) { _ = try await client.connectShare(wanted.share) }
+                let opened = try wait(client, seconds: 12) { try await client.connectShare(wanted.share).maximalAccess }
+                keep(opened, wanted)
                 self.account = wanted
                 return client
             } catch {
@@ -186,7 +203,9 @@ final class SmbLink {
                 }
             }
             enter("read")
-            if !wanted.share.isEmpty { try wait(next, seconds: 12) { _ = try await next.connectShare(wanted.share) } }
+            if !wanted.share.isEmpty {
+                keep(try wait(next, seconds: 12) { try await next.connectShare(wanted.share).maximalAccess }, wanted)
+            }
         } catch {
             next.session.disconnect()
             throw error

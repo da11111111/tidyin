@@ -279,6 +279,9 @@ public final class TidyinFilesModule: Module {
         Function("trashUptimeMs") { TrashPurge.continuousClockMs() }
         AsyncFunction("verifyTrashContents") { (scope: String, path: String, owner: String, manifest: [String: String]) -> Bool in
             do {
+                if let record = try self.bookmark.managedShare(scope) {
+                    return try self.bookmark.share.trashMatches(record, path: path, owner: owner, manifest: manifest)
+                }
                 return try self.bookmark.withLeasedRoot(matching: scope) { root in
                     try TrashPurge.matches(root: root, address: RelativeFileAddress(path), ownedIdentity: owner, manifest: manifest)
                 }
@@ -290,6 +293,9 @@ public final class TidyinFilesModule: Module {
         AsyncFunction("purgeTrash") { (scope: String, path: String, owner: String, manifest: [String: String]) -> String in
             defer { self.invalidateThumbnails(scope: scope, path: path) }
             do {
+                if let record = try self.bookmark.managedShare(scope) {
+                    return self.bookmark.share.purge(record, path: path, owner: owner, manifest: manifest).rawValue
+                }
                 let result = try self.bookmark.withLeasedRoot(matching: scope) { root in
                     try TrashPurge.remove(root: root, address: RelativeFileAddress(path), ownedIdentity: owner, manifest: manifest).rawValue
                 }
@@ -501,10 +507,17 @@ public final class TidyinFilesModule: Module {
             }
         }
 
-        Function("cancelImport") { self.importSources.cancel() }
+        Function("cancelImport") {
+            self.importSources.cancel()
+            self.bookmark.share.archive.cancel()
+        }
         Function("releaseImportSources") { self.importSources.release() }
         AsyncFunction("removeImportedOriginal") { (scope: String, token: String, path: String, identity: String, digest: String) -> Bool in
             do {
+                if let record = try self.bookmark.managedShare(scope) {
+                    return try self.removeShareImportedOriginal(record, token: token, path: path,
+                                                                identity: identity, digest: digest)
+                }
                 return try self.bookmark.withSelectedRoot(matching: scope) {
                     try self.importSources.removeOriginal(id: token, root: $0, destination: RelativeFileAddress(path),
                                                           identity: identity, digest: digest)
@@ -516,7 +529,12 @@ public final class TidyinFilesModule: Module {
         }.runOnQueue(importQueue)
         AsyncFunction("sameImportedBytes") {
                 (scope: String, staged: String, fingerprint: String, candidate: String, candidateIdentity: String) throws -> Bool in
-            do { return try self.bookmark.withSelectedRoot(matching: scope) {
+            do {
+                if let record = try self.bookmark.managedShare(scope) {
+                    return try self.sameShareBytes(record, staged: staged, fingerprint: fingerprint,
+                                                   candidate: candidate, candidateIdentity: candidateIdentity)
+                }
+                return try self.bookmark.withSelectedRoot(matching: scope) {
                 try VerifiedFileCopy.identical(root: $0, first: RelativeFileAddress(staged),
                                                second: RelativeFileAddress(candidate),
                                                firstIdentity: fingerprint, secondIdentity: candidateIdentity)
@@ -767,6 +785,18 @@ public final class TidyinFilesModule: Module {
             diagnosticOptional("smb", "isShared") { try self.bookmark.managedShare(scope) != nil } ?? false
         }
 
+        Function("isWritableShare") { (scope: String) -> Bool in
+            diagnosticOptional("smb", "isWritable") {
+                try self.bookmark.managedShare(scope).map { self.bookmark.share.writable($0) }
+            } ?? nil ?? false
+        }
+
+        Function("smbWriteDenied") { (scope: String) -> Bool in
+            diagnosticOptional("smb", "writeDenied") {
+                try self.bookmark.managedShare(scope).map { self.bookmark.share.writeDenied($0) }
+            } ?? nil ?? false
+        }
+
         Function("smbLastFailure") { () -> [String: String]? in
             let active = diagnosticOptional("smb", "lastFailure") { try self.bookmark.managedShare() }
             guard let record = active ?? nil, let server = record.server, let share = record.share else { return nil }
@@ -818,7 +848,13 @@ public final class TidyinFilesModule: Module {
             let from = try RelativeFileAddress(source)
             let to = try RelativeFileAddress(destination)
             if let record = try self.bookmark.managedShare(scope) {
-                try self.bookmark.share.publish(record, staged: source, destination: destination, expected: expected)
+                if SmbShare.isStaging(source) {
+                    try self.bookmark.share.publish(record, staged: source, destination: destination, expected: expected)
+                } else {
+                    try self.bookmark.share.move(record, source: source, destination: destination, expected: expected)
+                }
+                self.invalidateThumbnails(scope: scope, path: source)
+                self.invalidateThumbnails(scope: scope, path: destination)
                 return
             }
             try self.bookmark.withSelectedRoot(matching: scope) {
@@ -843,6 +879,10 @@ public final class TidyinFilesModule: Module {
         AsyncFunction("createFolder") { (scope: String, path: String) in
             do {
             let address = try RelativeFileAddress(path)
+            if let record = try self.bookmark.managedShare(scope) {
+                try self.bookmark.share.createFolder(record, path: path)
+                return
+            }
             try self.bookmark.withSelectedRoot(matching: scope) {
                 try ExclusiveMove.createFolder(root: $0, address: address)
             }

@@ -91,7 +91,7 @@ extension SmbShare {
     }
 
     /// Files that Windows and macOS make by themselves.
-    private static func isJunk(_ name: String) -> Bool {
+    static func isJunk(_ name: String) -> Bool {
         ["thumbs.db", "desktop.ini", ".ds_store"].contains(name.lowercased())
     }
 

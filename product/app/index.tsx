@@ -44,7 +44,7 @@ import { nothingPending } from '../src/fileActionContext';
 import { isInUse } from '../src/hideEntries';
 import { useLanguage } from '../src/language';
 import { selectionPath, type MoveSelection } from '../src/moveSelection';
-import { pickImportFiles, pickImportPhotos, isSharedRoot, smbLastFailure } from '../src/rootFiles';
+import { pickImportFiles, pickImportPhotos, isReadOnlyShare, smbLastFailure } from '../src/rootFiles';
 import type { ScannedEntry } from '../src/scanPlan';
 import type { ZipSelection } from '../src/zipSelection';
 import type { LibraryMatch } from '../src/searchLibrary';
@@ -224,8 +224,8 @@ export default function Library() {
   const status = useStatusCard(useLibraryStatus({ text, listing, recoveryPending, path, load, task, notices }), text, true);
   if (addOpen && (loading || !focused)) setAddOpen(false);
   const pickAdd = (run: () => void) => () => { setAddOpen(false); run(); };
-  // A share the app connects to itself can be looked at, not changed.
-  const readOnly = listing.status === 'complete' && isSharedRoot(listing.rootId);
+  // A share is changed only where the server says this account may write.
+  const readOnly = listing.status === 'complete' && isReadOnlyShare(listing.rootId);
   const sharedFailure = listing.status === 'complete' || listing.status === 'unselected' ? null : smbLastFailure();
   const addActions: AddAction[] = indexed && !expanding && !readOnly ? [
     { symbol: 'folder.badge.plus', label: text.createFolder, onPress: pickAdd(requestFolder) },
