@@ -2734,6 +2734,48 @@
       "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-DEFAULT-LANGUAGE",
+      "decision_date": "2026-12-24",
+      "decision": "端末の言語が日本語なら日本語、それ以外と判定できない場合は英語で表示する。設定で選んだ言語はこれより優先する。",
+      "grounds": "ユーザーの指示。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "書いてpushして"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/TBD.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "not_applicable",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-AD-SETTING-DROPPED",
+      "decision_date": "2026-12-24",
+      "decision": "「あと広告を非表示～」で途切れた追加の広告設定は取り下げる。既存の広告の表示条件と購入・復元は変えない。",
+      "grounds": "ユーザーの指示。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "もういい",
+          "書いてpushして"
+        ]
+      },
+      "formal_targets": [
+        "spec/TBD.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "not_applicable",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
     }
   ]
 }
