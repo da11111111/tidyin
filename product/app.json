@@ -2,6 +2,7 @@
   "expo": {
     "name": "tidyin",
     "slug": "tidyin",
+    "version": "1.0.0",
     "scheme": "tidyin",
     "locales": { "ja": "./locales/ja.json", "en": "./locales/en.json" },
     "platforms": [
