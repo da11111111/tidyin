@@ -12,6 +12,10 @@ on:
         description: Run iPhone simulator UI tests and capture a screenshot
         default: false
         type: boolean
+      ipad_screenshots:
+        description: With simulator_tests, take pictures of the screens on an iPad instead of running the tests
+        default: false
+        type: boolean
       device_ipa:
         description: Package the unsigned Expo development build for iPhone
         default: false
@@ -246,12 +250,14 @@ jobs:
       - name: Start the iPhone simulator
         if: ${{ inputs.simulator_tests }}
         id: simulator
+        env:
+          SIMULATOR_NAME: ${{ inputs.ipad_screenshots && 'iPad Pro 13-inch' || 'iPhone 17 Pro' }}
         run: |
           set -euo pipefail
-          udid="$(xcrun simctl list devices available --json | jq -er '
+          udid="$(xcrun simctl list devices available --json | jq -er --arg name "$SIMULATOR_NAME" '
             .devices | to_entries | map(select(.key | contains("SimRuntime.iOS-")))
             | sort_by(.key | split("iOS-")[1] | split("-") | map(tonumber)) | reverse
-            | map(.value[]) | map(select(.isAvailable and .name == "iPhone 17 Pro"))
+            | map(.value[]) | map(select(.isAvailable and (.name == $name or (.name | startswith($name + " (")))))
             | first.udid')"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$udid"
@@ -355,6 +361,7 @@ jobs:
         env:
           SIMULATOR_ID: ${{ steps.simulator.outputs.udid }}
           BUILD_TARGET: ${{ inputs.target }}
+          IPAD_SCREENSHOTS: ${{ inputs.ipad_screenshots }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/tidyin-results"
@@ -366,6 +373,9 @@ jobs:
               -only-testing:TidyinProbeUITests/ProductArchiveUITests
               -only-testing:TidyinProbeUITests/ProductLibraryUITests
             )
+          fi
+          if [[ "$IPAD_SCREENSHOTS" == true ]]; then
+            tests=(-only-testing:TidyinProbeUITests/ProductScreenshotUITests)
           fi
           xcodebuild -project ios/TidyinProbe.xcodeproj -scheme TidyinProbe \
             -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
@@ -398,10 +408,16 @@ jobs:
           xcrun simctl spawn "$SIMULATOR_ID" log show --last 25m --style compact --predicate 'eventMessage CONTAINS "[tidyin-rar-diag]" OR eventMessage CONTAINS "[tidyin-diag]"' | tee "$RUNNER_TEMP/tidyin-results/native-diagnostics.log"
 
       - name: Verify archive failure diagnostics
-        if: ${{ success() && inputs.simulator_tests && inputs.target == 'product' }}
+        if: ${{ success() && inputs.simulator_tests && inputs.target == 'product' && !inputs.ipad_screenshots }}
         run: |
           set -euo pipefail
           grep -E 'operation=extractZip stage=stage' "$RUNNER_TEMP/tidyin-results/native-diagnostics.log"
+
+      - name: Export the iPad screenshots
+        if: ${{ !cancelled() && inputs.simulator_tests && inputs.ipad_screenshots }}
+        run: |
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/tidyin-results/TidyinProbe.xcresult" \
+            --output-path "$RUNNER_TEMP/tidyin-results/screenshots"
 
       - name: Summarize tests
         if: ${{ !cancelled() && inputs.simulator_tests }}

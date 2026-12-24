@@ -178,6 +178,10 @@ final class FolderBookmark {
                     to: archives.appendingPathComponent("tidyin-invalid.zip"), options: .withoutOverwriting)
                 try Data("Unsupported video fixture".utf8).write(
                     to: gallery.appendingPathComponent("unsupported.mp4"), options: .withoutOverwriting)
+                // Only the screenshot run asks for these; the other tests keep their small folder.
+                if ProcessInfo.processInfo.environment["TIDYIN_SIMULATOR_SAMPLE_PHOTOS"] == "1" {
+                    try writeSamplePhotos(into: root)
+                }
             }
             return Selection(root: root, id: "simulator-" + fixture.uuidString, securityScoped: false)
         }
@@ -195,6 +199,22 @@ final class FolderBookmark {
         restoredSelection = selection
         return selection
     }
+
+#if targetEnvironment(simulator)
+    /// Enough pictures of different shapes to judge a layout by.
+    private func writeSamplePhotos(into root: URL) throws {
+        for index in 0..<8 {
+            let size = index % 3 == 0 ? CGSize(width: 600, height: 800) : CGSize(width: 800, height: 600)
+            let data = UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.8) { context in
+                UIColor(hue: CGFloat(index) / 8, saturation: 0.55, brightness: 0.85, alpha: 1).setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+                ("\(index + 1)" as NSString).draw(at: CGPoint(x: 40, y: 40), withAttributes: [
+                    .font: UIFont.boldSystemFont(ofSize: 160), .foregroundColor: UIColor.white])
+            }
+            try data.write(to: root.appendingPathComponent("sample-\(index + 1).jpg"), options: .withoutOverwriting)
+        }
+    }
+#endif
 
     private func managedFolder() throws -> URL {
         var folder = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
