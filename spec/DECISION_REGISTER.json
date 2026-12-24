@@ -2796,6 +2796,177 @@
       "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-PRICE-300",
+      "decision_date": "2026-12-24",
+      "decision": "広告を非表示にする買い切り課金の日本の価格は300円とする（150円から変更）。",
+      "grounds": "ユーザーの指示。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "300円に変更で"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/ROADMAP.md",
+        "spec/TBD.md",
+        "spec/PHASE9_VALIDATION.md",
+        "spec/addenda/tidyin_ads_background_spec.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "not_applicable",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-NO-EU",
+      "decision_date": "2026-12-24",
+      "decision": "EUの27か国ではアプリを配信しない。",
+      "grounds": "ストアに事業者の連絡先を表示するEUの申告に対する、ユーザーの判断。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "EUは外す"
+        ]
+      },
+      "formal_targets": [
+        "spec/ROADMAP.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "not_applicable",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-ADMOB-ONLY",
+      "decision_date": "2026-12-24",
+      "decision": "広告はAdMobだけで公開する。AppLovinとUnityの部品は削除せずコメントアウトして組み込まない。",
+      "grounds": "ストアの申告と通信監査を簡単にする提案を、ユーザーが承認した。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "外して",
+          "コメントアウトでよくね"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE9_VALIDATION.md",
+        "spec/TBD.md",
+        "spec/addenda/tidyin_ads_background_spec.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_build_and_device_check_pending",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-STORE-UPLOAD",
+      "decision_date": "2026-12-24",
+      "decision": "署名してApp Store Connectへ送る仕組みをGitHub Actionsに作る。",
+      "grounds": "審査に出すにはストアへ送ったビルドが必要。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "作り始めて"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE10_VALIDATION.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_upload_pending_keys",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-IPAD-PREVIEW",
+      "decision_date": "2026-12-24",
+      "decision": "iPadの表示は、GitHub ActionsのiPadシミュレータで撮った画面の画像で確認する。",
+      "grounds": "iPadの実機がない。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "ipadだけどcodemagicのapp preview使えないかな",
+          "良い。",
+          "画像で確認する"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE10_VALIDATION.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_screenshot_run_pending",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-STORE-UPLOAD-CODEMAGIC",
+      "decision_date": "2026-12-24",
+      "decision": "ストアへの送信は、CodemagicのApple Silicon Macからもできるようにする。IntelのMacは使わない。",
+      "grounds": "GitHubのMacが割り当てられず、送信が繰り返し失敗したため。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "インテルマックは遅いから無理",
+          "はい"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE10_VALIDATION.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_upload_pending",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-FIRST-SCREEN-BUTTON",
+      "decision_date": "2026-12-24",
+      "decision": "管理フォルダを選んでいない時の最初の画面は、「Let's」とアプリアイコンのボタン1つにする。押すと設定の管理フォルダの画面を開く。待機中はボタンを動かす。",
+      "grounds": "最初の画面にPCの共有へつなぐ入口がなかったため。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "設定の管理フォルダ選択に飛ばしてあげるべきでは。",
+          "Letsをアイコンの上に",
+          "何もしてない時、動かして。"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_device_preview_confirmed",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-SMB-WRITE",
+      "decision_date": "2026-12-24",
+      "decision": "SMB接続の共有は、サーバーがこのアカウントに書き込みと削除を許す場合、名前の変更、移動、フォルダの作成、取り込み、削除ができる。許さない場合だけ読み取り専用にする。削除は完全削除とし、一覧の時点から変わったものは消さない。",
+      "grounds": "サーバー側が読み取り専用でないのにアプリが読み取り専用にするのは不具合というユーザーの指摘。",
+      "source": {
+        "system": "Claude Code","excerpts": [
+          "ダメ。そんなの許してない","サーバー側で本当に読み取り専用になってたらそれでいいけどなってないならバグ","開始ボタンと同じブランチでいい"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_build_and_device_pending",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
     }
   ]
 }
