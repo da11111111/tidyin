@@ -18,8 +18,12 @@ const stubs = {
     export const cancelFolderSelectionMeasurement = () => {}; export const finishFolderSelectionMeasurement = () => {};`,
   './monetization': `export const adTrigger = async () => {};`,
   './openLibraryMedia': `export const openLibraryMedia = async () => true;`,
+  './backgroundWork': `export const beginWork = async () => null; export const endWork = async () => {}; export const updateWork = () => {};`,
+  'react-native': `export const Alert = { alert() {}, prompt: (title, message, buttons) => { globalThis.asked = buttons; } };`,
 };
-const device = { './rootFiles': ['watchDirectoryProgress', 'selectRoot', 'validateDirectory', 'getThumbnail', 'readDirectoryChanges', 'isNetworkRoot', 'purgeTrash', 'verifyTrashContents', 'stageZipExtraction', 'stageZip', 'stageRarExtraction', 'stageImport', 'discardStagedImport', 'trashUptimeMs', 'readDirectory', 'observeFile', 'moveExclusive', 'keepsNoTrash', 'createFolder', 'appTrashAvailable', 'activeRootId'] };
+const device = { './rootFiles': ['watchDirectoryProgress', 'selectRoot', 'validateDirectory', 'getThumbnail', 'readDirectoryChanges', 'isNetworkRoot', 'purgeTrash', 'verifyTrashContents', 'stageZipExtraction', 'stageZip', 'stageRarExtraction', 'stageImport', 'discardStagedImport', 'trashUptimeMs', 'readDirectory', 'observeFile', 'moveExclusive', 'keepsNoTrash', 'createFolder', 'appTrashAvailable', 'activeRootId',
+  'isSharedRoot', 'retireShareSources', 'pickImportFiles', 'rarHeaders', 'releaseImportSources', 'removeImportedOriginal', 'cancelArchive', 'cancelImport',
+  'watchArchiveProgress', 'watchImportProgress'] };
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier in stubs) return { url: 'data:text/javascript,' + encodeURIComponent(stubs[specifier]), shortCircuit: true };
@@ -33,6 +37,10 @@ registerHooks({
 });
 const { migrate } = await import('../src/database.ts');
 const { useLibraryNavigation } = await import('../src/useLibraryNavigation.ts');
+const { useLibraryFileActions } = await import('../src/useLibraryFileActions.ts');
+const { nothingPending } = await import('../src/fileActionContext.ts');
+const { isLeaving, withNewNames } = await import('../src/hideEntries.ts');
+const { fileQueue } = await import('../src/fileQueue.ts');
 const { folderScan } = await import('../src/optimizeSelectedDirectory.ts');
 const { invalidateDirectoryListing } = await import('../src/directorySnapshot.ts');
 const { markLibraryChanged } = await import('../src/libraryChanged.ts');
@@ -399,4 +407,196 @@ test('organizing many folders looks for replaced favorites once per saved folder
     .reduce((sum, [, count]) => sum + count, 0);
   delete globalThis.log;
   assert.ok(looked <= 30, 'looked ' + looked + ' times for 21 folders');
+});
+
+/** The screen together with what can be done to its files, on a device that can change them. */
+async function acting(t) {
+  const p = await phone(t);
+  const below = (path) => [...p.files.keys()].filter((key) => key === path || key.startsWith(path + '/'));
+  Object.assign(globalThis.device, {
+    keepsNoTrash: async () => false, appTrashAvailable: () => false, trashUptimeMs: () => null, releaseImportSources: () => {},
+    createFolder: async (_root, path) => { p.add(path, 'folder'); },
+    moveExclusive: async (_root, { source, destination }) => {
+      const gate = p.disk.gates?.shift();
+      gate?.reached(); await gate?.until;
+      if (gate?.fails) throw new Error('refused');
+      for (const key of below(source)) { p.files.set(destination + key.slice(source.length), p.files.get(key)); p.files.delete(key); }
+      cache.refreshPreviewCache();
+    },
+  });
+  p.add('trip/x'); p.add('trip/y');
+  const notices = [], drawn = [];
+  const text = new Proxy({}, { get: (_target, key) => String(key) });
+  const inFlight = { current: false };
+  const nothing = () => {};
+  const props = { params: {}, focused: true };
+  let hook;
+  const router = { navigate: nothing, setParams: (next) => { props.params = { ...props.params, ...next }; hook.render(); } };
+  hook = renderHook(() => {
+    const nav = useLibraryNavigation({ db: p.db, router, ...props, text, inFlightRef: inFlight, setNotice: (value) => { if (value) notices.push(value); },
+      beginDisplayMeasurement: nothing, clearScrollPositions: nothing, queueScrollPosition: nothing,
+      isScrollLocked: () => false, resetImports: nothing, startSelection: nothing, clearResults: nothing });
+    const [pending, setPendingChanges] = globalThis.hooks.state(nothingPending);
+    const actions = useLibraryFileActions({ ...nav, db: p.db, text, inFlight, restoringTrash: [], clearRestoringTrash: nothing,
+      selected: null, selection: (item) => item, setSelected: nothing, setMoving: nothing, succeed: nothing, onCreated: nothing,
+      setNotice: (value) => { if (value) notices.push(value); }, setPendingChanges,
+      onRefreshed: (result, path) => nav.rememberVisit(path, result) });
+    // Every list that is drawn, however briefly.
+    if (nav.listing.entries && !nav.opening) drawn.push([nav.path.join('/'), nav.listing.entries.map((entry) => entry.name).sort().join()]);
+    return { nav, actions, pending };
+  });
+  t.after(() => hook.unmount());
+  await settle();
+  const pick = (path) => ({ rootId: 'root', path: path.split('/').slice(0, -1), name: path.split('/').at(-1),
+    kind: p.files.get(path).kind, expectedIdentity: p.files.get(path).identity });
+  const act = async (run) => { run(hook.current); await settle(); };
+  const screen = {
+    get now() { return hook.current.nav; },
+    /** What is drawn: entries on their way out are not, and a new name shows. */
+    shown() {
+      const { nav, pending } = hook.current;
+      return withNewNames(nav.listing.entries.filter((entry) => !isLeaving(pending.leaving, [...nav.path, entry.name])), nav.path, pending.renaming)
+        .map((entry) => entry.displayName || entry.name).sort();
+    },
+    open: (path) => act(({ nav }) => void nav.load(path ? path.split('/') : [])),
+    back: () => act(({ nav }) => nav.goBack()),
+    pull: () => act(({ nav }) => void nav.load(nav.path, false, true)),
+    async remove(...paths) {
+      await act(({ actions }) => actions.requestTrash(paths.map(pick)));
+      await act(({ actions }) => void actions.confirmTrashConfirmation());
+    },
+    move: (path, to) => act(({ actions }) => actions.runChange([pick(path)], undefined, to.split('/').filter(Boolean))),
+    rename: (path, name) => act(({ actions }) => actions.runChange([pick(path)], name)),
+    async folder(name) { await act(({ actions }) => actions.requestFolder()); globalThis.asked.at(-1).onPress(name); await settle(); },
+  };
+  /** The next move stops until it is let go. */
+  const gate = (fails = false) => {
+    let resume, reached;
+    const step = { fails, until: new Promise((done) => { resume = done; }), there: new Promise((done) => { reached = done; }) };
+    (p.disk.gates ??= []).push({ ...step, reached });
+    return { there: step.there, async go() { resume(); await settle(); } };
+  };
+  await screen.open('');
+  for (const path of ['trip', 'work']) { await screen.open(path); await screen.back(); }
+  return { ...p, screen, gate, notices, drawn };
+}
+
+test('right after a delete the entry is gone and another folder opens, while the delete still runs', async (t) => {
+  const p = await acting(t);
+  await p.screen.open('trip');
+  const gate = p.gate();
+  await p.screen.remove('trip/a');
+  await gate.there;
+  assert.deepEqual(p.screen.shown(), ['day1', 'x', 'y']);
+  assert.equal(p.screen.now.loading, false);
+  await p.screen.back();
+  await p.screen.open('work');
+  assert.deepEqual(p.screen.shown(), ['c']);
+  assert.equal(p.screen.now.indexed, true);
+  await gate.go();
+  assert.deepEqual(p.screen.shown(), ['c']);
+  await p.screen.back(); await p.screen.open('trip');
+  assert.deepEqual(p.screen.shown(), ['day1', 'x', 'y']);
+  assert.deepEqual(p.notices, []);
+});
+
+test('several deletes in a row: none flashes back, and one that fails returns with the reason', async (t) => {
+  const p = await acting(t);
+  await p.screen.open('trip');
+  const gates = [p.gate(), p.gate(true), p.gate()];
+  for (const name of ['a', 'x', 'y']) await p.screen.remove('trip/' + name);
+  assert.deepEqual(p.screen.shown(), ['day1']);
+  await gates[0].go();
+  assert.deepEqual(p.screen.shown(), ['day1']);
+  await gates[1].go();
+  assert.deepEqual(p.screen.shown(), ['day1', 'x']);
+  assert.deepEqual(p.notices, ['trashBlocked']);
+  await gates[2].go();
+  assert.deepEqual(p.screen.shown(), ['day1', 'x']);
+  assert.equal(fileQueue.busy(), false);
+});
+
+test('after a delete, a move, a rename or a new folder nothing is read in full, here or where it went', async (t) => {
+  const p = await acting(t);
+  const full = [];
+  const { readDirectory, readDirectoryChanges } = globalThis.device;
+  let changes = false;
+  globalThis.device.readDirectory = (path) => { if (!changes) full.push(path.join('/')); return readDirectory(path); };
+  globalThis.device.readDirectoryChanges = async (...args) => { changes = true; try { return await readDirectoryChanges(...args); } finally { changes = false; } };
+  await p.screen.open('trip');
+  await p.screen.remove('trip/a');
+  await p.screen.move('trip/x', 'work');
+  await p.screen.rename('trip/y', 'z');
+  await p.screen.folder('new');
+  assert.deepEqual(p.screen.shown(), ['day1', 'new', 'z']);
+  await p.screen.back(); await p.screen.open('work');
+  assert.deepEqual(p.screen.shown(), ['c', 'x']);
+  assert.deepEqual(full, []);
+  assert.deepEqual(p.notices, []);
+});
+
+test('the folder a file was moved to never shows the list from before the move', async (t) => {
+  const p = await acting(t);
+  await p.screen.open('trip');
+  await p.screen.move('trip/x', 'work');
+  await p.screen.back();
+  p.drawn.length = 0;
+  await p.screen.open('work');
+  assert.deepEqual([...new Set(p.drawn.filter(([path]) => path === 'work').map(([, names]) => names))], ['c,x']);
+});
+
+test('a renamed entry shows its new name before the file has it', async (t) => {
+  const p = await acting(t);
+  await p.screen.open('trip');
+  const gate = p.gate();
+  await p.screen.rename('trip/a', 'holiday');
+  assert.deepEqual(p.screen.shown(), ['day1', 'holiday', 'x', 'y']);
+  assert.ok(p.files.has('trip/a'));
+  await gate.go();
+  assert.deepEqual(p.screen.shown(), ['day1', 'holiday', 'x', 'y']);
+  assert.ok(p.files.has('trip/holiday'));
+});
+
+test('pulling down while a delete waits does not bring the entry back', async (t) => {
+  const p = await acting(t);
+  await p.screen.open('trip');
+  const gates = [p.gate(), p.gate()];
+  await p.screen.remove('trip/a'); await p.screen.remove('trip/x');
+  const pulled = p.screen.pull();
+  await gates[0].go(); await pulled;
+  assert.deepEqual(p.screen.shown(), ['day1', 'y']);
+  await gates[1].go();
+  assert.deepEqual(p.screen.shown(), ['day1', 'y']);
+});
+
+test('a file put back from the trash after the library is on screen again appears by itself', async (t) => {
+  const p = await acting(t);
+  await p.screen.open('trip');
+  p.add('trip/back');
+  const { readAndIndex } = await import('../src/libraryRefresh.ts');
+  await readAndIndex(p.db, ['trip'], undefined, { changesOnly: true });
+  markLibraryChanged();
+  await settle();
+  assert.deepEqual(p.screen.shown(), ['a', 'back', 'day1', 'x', 'y']);
+});
+
+test('choosing another managed folder waits for the files, and giving up meanwhile keeps the list', async (t) => {
+  const p = await acting(t);
+  let picked = 0;
+  globalThis.device.selectRoot = async () => { picked++; return false; };
+  await p.screen.open('trip');
+  const gate = p.gate();
+  await p.screen.remove('trip/a');
+  await gate.there;
+  void p.screen.now.load([], true);
+  await settle();
+  assert.deepEqual([picked, p.screen.now.optimizationCancellable], [0, true]);
+  p.screen.now.cancelOptimization();
+  await settle();
+  assert.deepEqual([p.screen.shown(), p.screen.now.loading, p.screen.now.optimization], [['day1', 'x', 'y'], false, null]);
+  await gate.go();
+  await new Promise((done) => setTimeout(done, 450));
+  assert.equal(picked, 0);
+  assert.deepEqual(p.screen.shown(), ['day1', 'x', 'y']);
+  assert.equal(p.files.has('trip/a'), false);
 });

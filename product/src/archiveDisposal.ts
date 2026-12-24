@@ -7,6 +7,7 @@ import type { MoveSelection } from './moveSelection';
 import { cancelJournalMove, recordMovePlan } from './operationJournal';
 import { appTrashAvailable, createFolder, keepsNoTrash, moveExclusive, observeFile, readDirectory, trashUptimeMs, type DirectoryListing } from './rootFiles';
 import { runFileMove } from './runFileMove';
+import { takeChangeTurn } from './fileTurns';
 import { appTrashPrefix, isReservedTrashPath, trashFolderName } from './trashPaths.ts';
 
 export type ArchiveSource = { path: string; fingerprint: string };
@@ -106,7 +107,8 @@ export async function moveToOwnedTrash(
       reportDiagnostic('trash', 'trashFolderChangedMidway');
       return committed ? 'partial' : 'blocked';
     }
-    const outcome = await runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive, trashUptimeMs });
+    const outcome = await takeChangeTurn(db, () =>
+      runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive, trashUptimeMs }));
     if (outcome === 'committed') committed++;
     else if (outcome === 'blocked') blocked++;
     else {

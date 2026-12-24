@@ -20,11 +20,11 @@ import type { TaskOutcome } from './useTaskOutcome';
 import { planZipSelection, type ZipSelection } from './zipSelection';
 
 type ArchiveContext = Pick<FileActionContext, 'db' | 'text' | 'path' | 'listing' | 'inFlight' | 'selected' | 'selection'
-  | 'setSelected' | 'setIndexed' | 'onCreated'>;
+  | 'onCreated'>;
 
 /** Compressing and extracting. */
 export function useArchiveActions(context: ArchiveContext, outcomes: TaskOutcome, runOperation: RunOperation) {
-  const { db, text, path, listing, inFlight, selected, selection, setSelected, setIndexed, onCreated } = context;
+  const { db, text, path, listing, inFlight, selected, selection, onCreated } = context;
   const { succeedTask, failTask, clearOutcome } = outcomes;
   const [zipProgress, setZipProgress] = useState<{ mode: 'compress' | 'extract'; percent: number }>();
   const archiveJob = useRef<AbortController | null>(null);
@@ -41,10 +41,10 @@ export function useArchiveActions(context: ArchiveContext, outcomes: TaskOutcome
     Alert.prompt(text.archiveName, text.compressRemovesSources, [
       { text: text.cancel, style: 'cancel' },
       { text: text.compress, onPress: (name) => {
-        if (!name?.trim() || inFlight.current) return;
+        if (!name?.trim()) return;
         const entered = name.trim();
         const filename = /\.zip$/i.test(entered) ? entered : entered + '.zip';
-        runArchive('compress', async (signal) => {
+        runArchive('compress', plan.rootId, items.map(selectionPath), async (signal) => {
           const result = await createZipFile(db, plan.rootId, path, filename, plan.inputs.map((item) => ({
             path: item.path, fingerprint: item.expectedIdentity, prefix: item.archivePrefix.join('/'),
           })), signal);
@@ -71,7 +71,7 @@ export function useArchiveActions(context: ArchiveContext, outcomes: TaskOutcome
           ? [[entry.name, { path: [...path, entry.name].join('/'), fingerprint: entry.stableIdentity }] as const]
           : []
       )));
-      runArchive('extract', async (signal) => {
+      runArchive('extract', target.rootId, [...candidates.values()].map((input) => input.path), async (signal) => {
         const headers = await rarHeaders(target.rootId, [...candidates.values()]);
         if (signal.aborted) return 'cancelled';
         const volumes = [...candidates].map(([name, input]) => ({ name, header: headers[input.path] ?? 'unreadable' as const }));
@@ -100,7 +100,7 @@ export function useArchiveActions(context: ArchiveContext, outcomes: TaskOutcome
     const folder = extractionFolderName(item.name, 'zip', 'standalone', listing.entries.map((entry) => entry.name));
     if (!folder) { failTask(text.extractFailedTitle, text.extractFailed); return; }
     const source = selectionPath(target);
-    runArchive('extract', (signal) => finishExtraction(() =>
+    runArchive('extract', target.rootId, [source], (signal) => finishExtraction(() =>
       extractZipFile(db, target.rootId, path, folder, source, target.expectedIdentity, signal, false), [target], signal));
   }
 
@@ -138,16 +138,17 @@ export function useArchiveActions(context: ArchiveContext, outcomes: TaskOutcome
     setMissingNames((shown) => [...shown, ...page]);
   }
 
-  function runArchive(mode: 'compress' | 'extract', work: (signal: AbortSignal) => ReturnType<typeof createZipFile>) {
+  function runArchive(mode: 'compress' | 'extract', rootId: string, held: readonly string[],
+    work: (signal: AbortSignal) => ReturnType<typeof createZipFile>) {
     const controller = new AbortController();
-    archiveJob.current = controller;
     missingVolumes.current = null;
     setMissingNames([]);
     setMoreMissing(false);
     clearOutcome();
-    archiveWarning.current = '';
     const failedTitle = mode === 'compress' ? text.compressFailed : text.extractFailedTitle;
-    runOperation(async () => {
+    void runOperation({ kind: mode === 'compress' ? 'Compress' : 'Extract', rootId, folders: [path], held, pendingNotice: '', perform: async () => {
+      archiveJob.current = controller;
+      archiveWarning.current = '';
       let progress: ReturnType<typeof watchArchiveProgress>;
       let success = false;
       let ad: Promise<void> = Promise.resolve();
@@ -165,10 +166,7 @@ export function useArchiveActions(context: ArchiveContext, outcomes: TaskOutcome
         });
         const outcome = await work(controller.signal);
         success = outcome === 'committed';
-        if (success) {
-          setSelected(null);
-          updateWork(backgroundId.current, 100);
-        }
+        if (success) updateWork(backgroundId.current, 100);
         if (outcome === 'committed') {
           if (archiveWarning.current) failure = { title: text.attention, detail: archiveWarning.current };
           return 'committed';
@@ -186,8 +184,7 @@ export function useArchiveActions(context: ArchiveContext, outcomes: TaskOutcome
       } catch (error) {
         reportException('archive', mode, error);
         failure = { title: failedTitle, detail: text.renamePending };
-        setIndexed(false);
-        return 'handled';
+        return 'pending';
       } finally {
         await endWork(backgroundId.current, success);
         backgroundId.current = null;
@@ -198,7 +195,7 @@ export function useArchiveActions(context: ArchiveContext, outcomes: TaskOutcome
         setZipProgress(undefined);
         archiveJob.current = null;
       }
-    }, text.renameBlocked, '');
+    } });
   }
 
   function cancelRunningArchive() {

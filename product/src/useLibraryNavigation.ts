@@ -10,7 +10,8 @@ import { createDirectoryRequestLifetime } from './directoryRequestLifetime';
 import { createDirectoryVisitCache, matchesDirectoryVisit, sameListing } from './directoryVisitCache';
 import { createDirectoryDisplayRestoration } from './directoryDisplayRestoration';
 import { reportException } from './diagnostics';
-import { takeLibraryChanged } from './libraryChanged';
+import { onLibraryChanged, takeLibraryChanged } from './libraryChanged';
+import { waitForFileQueue } from './fileQueue';
 import { sameEntryIdentity } from './fileIdentity.ts';
 import { activeRootId, observeFile, selectRoot, watchDirectoryProgress, type DirectoryListing } from './rootFiles';
 import { directorySwipeTarget, recordDirectoryVisit, sameDirectory, type DirectoryHistory } from './directoryNavigation';
@@ -169,6 +170,8 @@ export function useLibraryNavigation({
     });
   }, [db, rememberVisit, requests, inFlightRef, setNotice, text.folderUnavailable]);
 
+  /** Choosing another managed folder waits for the file changes asked for before it. */
+  const waitingForFiles = useRef(false);
   const load = useCallback(async (segments: readonly string[], selecting = false, force = false,
     initialListing?: Extract<DirectoryListing, { status: 'complete' }>) => {
     if (inFlightRef.current) return;
@@ -261,6 +264,13 @@ export function useLibraryNavigation({
       let previousRoot: string | null = null;
       let selectedRoot: string | null = null;
       if (selecting) {
+        await waitForFileQueue((waiting) => {
+          waitingForFiles.current = waiting;
+          if (!isCurrent()) return;
+          setOptimizationCancellable(waiting);
+          setOptimization(waiting ? {} : null);
+        });
+        if (!isCurrent()) return;
         const choice = await pickFolder({ activeRoot: activeRootId, select: selectRoot }, () => {
           selectionCommitted = true;
           selectionWaiting = false;
@@ -395,6 +405,8 @@ export function useLibraryNavigation({
     inFlightRef.current = false;
     setOptimization(null);
     setLoading(false);
+    // Nothing has been chosen yet, so the folder on screen is still the one that is managed.
+    if (waitingForFiles.current) return;
     setIndexed(false);
     setCachedListing(false);
     setListing({ status: 'incomplete' });
@@ -529,6 +541,39 @@ export function useLibraryNavigation({
     return () => { active = false; controller.abort(); };
   }, [db, params.rootChanged, params.openFolder, rememberVisit, restoreAttempt, inFlightRef, settleOpening, visits]));
 
+  /** What these folders showed is out of date, and so is everything below the addresses that are gone.
+   * Names the folder on screen when it, or a folder in it, is one of them. */
+  const changedFolders = useCallback((folders: readonly (readonly string[])[], gone: readonly string[] = []) => {
+    for (const key of [...shownResults.current.keys()]) {
+      const shown = (JSON.parse(key) as string[]).join('/');
+      if (folders.some((folder) => folder.join('/') === shown)
+          || gone.some((address) => shown === address || shown.startsWith(address + '/'))) shownResults.current.delete(key);
+    }
+    const here = focusPath.current;
+    return folders.some((folder) => here.every((part, index) => folder[index] === part)) ? here : null;
+  }, []);
+  const isShown = useCallback((path: readonly string[]) => focusPath.current === path, []);
+  // Something restored from the trash can arrive after the library is back on screen.
+  useEffect(() => {
+    if (!focused) return;
+    return onLibraryChanged(() => {
+      if (inFlightRef.current || listingRef.current.status !== 'complete') return;
+      takeLibraryChanged();
+      visits.clear();
+      shownResults.current.clear();
+      const here = focusPath.current;
+      void readAndIndex(db, here, undefined, { useCache: true }).then((next) => {
+        if (focusPath.current !== here || inFlightRef.current) return;
+        rememberVisit(here, next);
+        setListing(next.listing);
+        setIndexed(next.indexed);
+        setPartialAccess(partialAccessFor(next));
+        setCachedListing(next.cached);
+        setRecoveryPending(next.recoveryPending);
+      }).catch((error) => reportException('index', 'refreshAfterChange', error));
+    });
+  }, [db, focused, inFlightRef, rememberVisit, visits]);
+
   const resetNavigationHistory = useCallback(() => {
     directoryBackgroundRefresh.cancel();
     refreshedDirectories.current.clear();
@@ -547,6 +592,6 @@ export function useLibraryNavigation({
     path, listing, loading, indexed, partialAccess, recoveryPending, cachedListing,
     optimization, optimizationCancellable, selectionFailed, load, cancelOptimization, retryDirectory, resetNavigationHistory,
     setListing, setIndexed, setPartialAccess, setRecoveryPending, setLoading, rememberMedia, handleDirectorySwipe,
-    goBack, opening, canReturn: returnAt !== null, returnsElsewhere: returnAt === JSON.stringify(path),
+    goBack, changedFolders, isShown, rememberVisit, opening, canReturn: returnAt !== null, returnsElsewhere: returnAt === JSON.stringify(path),
   };
 }

@@ -7,7 +7,7 @@ import { filterVisible, listVisible, type ListingOrder } from './libraryOrder';
 import { defaultLibraryView, readLibraryView, saveLibraryView } from './libraryViewSettings';
 import type { DirectoryListing } from './rootFiles';
 import type { FileKind, ScannedEntry } from './scanPlan';
-import { isLeaving } from './hideEntries';
+import { isLeaving, withNewNames } from './hideEntries';
 import type { LibraryMatch } from './searchLibrary';
 import { searchIndexedBelow } from './searchFolders';
 
@@ -18,6 +18,8 @@ type ResultsContext = {
   indexed: boolean;
   /** Being moved or deleted: not shown while that runs. */
   leavingPaths: ReadonlySet<string> | null;
+  /** The new names of entries whose rename is still to be done. */
+  renaming: ReadonlyMap<string, string> | null;
 };
 
 type ExpandedListing = {
@@ -32,7 +34,7 @@ type ExpandedListing = {
 // While the files below a folder are being read.
 const redrawEvery = 200;
 
-export function useLibraryResults({ db, path, listing, indexed, leavingPaths }: ResultsContext) {
+export function useLibraryResults({ db, path, listing, indexed, leavingPaths, renaming }: ResultsContext) {
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [filter, setFilter] = useState<FileKind | 'all'>('all');
@@ -121,11 +123,12 @@ export function useLibraryResults({ db, path, listing, indexed, leavingPaths }: 
     return () => { controller.abort(); };
   }, [db, expand, indexed, listing, order, path]);
 
-  const visible = useMemo(() => listing.status === 'complete'
-    ? expand ? filterVisible(currentTree?.entries ?? [], query, filter)
-      : listVisible<ScannedEntry | LibraryMatch>(found?.entries ?? listing.entries, query, order,
-        filter)
-    : [], [listing, query, order, filter, expand, currentTree, found]);
+  const visible = useMemo(() => {
+    if (listing.status !== 'complete') return [];
+    const named = <T extends ScannedEntry | LibraryMatch>(entries: readonly T[]) => withNewNames(entries, path, renaming);
+    return expand ? filterVisible(named(currentTree?.entries ?? []), query, filter)
+      : listVisible<ScannedEntry | LibraryMatch>(named(found?.entries ?? listing.entries), query, order, filter);
+  }, [listing, query, order, filter, expand, currentTree, found, path, renaming]);
   const files = useMemo(() => !leavingPaths ? visible : visible.filter((item) =>
     !isLeaving(leavingPaths, [...('parentPath' in item ? item.parentPath : path), item.name])),
   [visible, leavingPaths, path]);

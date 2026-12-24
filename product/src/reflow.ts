@@ -39,13 +39,19 @@ export type Reflow = ReturnType<typeof createReflow>;
 
 /** Holds leaving entries in the list just long enough to shrink them away. */
 export function useLeaving(leavingPaths: ReadonlySet<string> | null, reduceMotion: boolean, reflow: Reflow) {
+  // Those that have finished shrinking. More may start to leave while these are still on their way out.
   const [settled, setSettled] = useState<ReadonlySet<string> | null>(null);
+  if (settled && [...settled].some((path) => !leavingPaths?.has(path))) {
+    const still = [...settled].filter((path) => leavingPaths?.has(path));
+    setSettled(still.length ? new Set(still) : null);
+  }
   useEffect(() => {
     reflow.arm();
     if (!leavingPaths || reduceMotion) return;
     const timer = setTimeout(() => { reflow.arm(); setSettled(leavingPaths); }, leaveDuration);
     return () => clearTimeout(timer);
   }, [leavingPaths, reduceMotion, reflow]);
-  const done = reduceMotion || settled === leavingPaths;
-  return { hidden: done ? leavingPaths : null, fading: done ? null : leavingPaths };
+  if (reduceMotion || !leavingPaths) return { hidden: leavingPaths, fading: null };
+  const gone = settled && [...settled].every((path) => leavingPaths.has(path)) ? settled : null;
+  return { hidden: gone, fading: gone?.size === leavingPaths.size ? null : leavingPaths };
 }

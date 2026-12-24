@@ -3,6 +3,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { reportException } from './diagnostics.ts';
+import { waitForFileQueue } from './fileQueue';
 import type { OptimizationProgress } from './FolderOptimizationModal';
 import { beginFolderSelectionMeasurement, cancelFolderSelectionMeasurement } from './folderSelectionPerformance';
 import { adTrigger } from './monetization';
@@ -36,6 +37,12 @@ export function useManagedFolderSwitch() {
     const request = new AbortController();
     folderRequest.current = request;
     setFailure(null);
+    await waitForFileQueue((waiting) => {
+      if (request.signal.aborted) return;
+      setOptimizationCancellable(waiting);
+      setOptimization(waiting ? {} : null);
+    });
+    if (request.signal.aborted) return;
     let selectionWaiting = true;
     const progress = watchDirectoryProgress((event) => {
       if (request.signal.aborted) return;

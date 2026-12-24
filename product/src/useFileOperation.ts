@@ -1,65 +1,90 @@
+import { useRef } from 'react';
+
 import { directoryBackgroundRefresh } from './directoryBackgroundRefresh';
 import { reportException } from './diagnostics';
 import type { FileActionContext } from './fileActionContext';
+import { fileQueue } from './fileQueue';
 import { readAndIndex } from './libraryRefresh';
 
-type RefreshContext = Pick<FileActionContext, 'setListing' | 'setIndexed' | 'onRefreshed' | 'setRecoveryPending'>;
+type OperationContext = Pick<FileActionContext, 'db' | 'text' | 'setListing' | 'setIndexed' | 'onRefreshed' | 'setRecoveryPending'
+  | 'setNotice' | 'setSelected' | 'setPendingChanges' | 'changedFolders' | 'isShown'>;
 
-/** Puts a freshly read folder on the screen. */
-export function showRefreshed(
-  { setListing, setIndexed, onRefreshed, setRecoveryPending }: RefreshContext,
-  refreshed: Awaited<ReturnType<typeof readAndIndex>>,
-) {
-  setListing(refreshed.listing);
-  setIndexed(refreshed.indexed);
-  onRefreshed(refreshed);
-  setRecoveryPending(refreshed.recoveryPending);
-}
+type Outcome = 'committed' | 'partial' | 'blocked' | 'pending' | 'handled';
+type Operation = {
+  kind: Parameters<typeof fileQueue.run>[0];
+  rootId: string;
+  /** The folders whose contents change. */
+  folders: readonly (readonly string[])[];
+  /** Gone from the screen from now on: deleted or moved. */
+  leaving?: readonly string[];
+  /** Shown under its new name from now on. */
+  renaming?: { path: string; name: string };
+  /** Being read, so nothing else may be done to them. */
+  held?: readonly string[];
+  perform: () => Promise<Outcome>;
+  /** After the list on screen is right. */
+  shown?: (outcome: Outcome) => void;
+  blockedNotice?: string;
+  pendingNotice?: string;
+  partialNotice?: string;
+};
 
-type OperationContext = RefreshContext & Pick<FileActionContext,
-  'db' | 'text' | 'path' | 'inFlight' | 'setLoading' | 'setNotice' | 'setMoving' | 'setSelected' | 'setIndexed' | 'setLeavingPaths'>;
-
-/** Runs one change to the files at a time, then shows what became of the folder. */
+/** Changes to the files. The screen shows the result at once and stays free; the work is done in the
+ * queue, one after another. What could not be done comes back to the list, with the reason. */
 export function useFileOperation(context: OperationContext) {
-  const { db, text, path, inFlight: inFlightRef, setLoading, setNotice, setMoving, setSelected, setIndexed, setLeavingPaths } = context;
+  const { db, text, setListing, setIndexed, onRefreshed, setRecoveryPending, setNotice, setSelected, setPendingChanges,
+    changedFolders, isShown } = context;
+  const pending = useRef<readonly Operation[]>([]);
 
-  function runOperation(
-    perform: () => Promise<'committed' | 'partial' | 'blocked' | 'pending' | 'handled'>,
-    blockedNotice = text.renameBlocked, pendingNotice = text.renamePending,
-  ) {
-    if (inFlightRef.current) return;
-    directoryBackgroundRefresh.cancel();
-    inFlightRef.current = true;
-    setLoading(true);
-    setNotice('');
-    void (async () => {
-      try {
-        const result = await perform();
-        if (result === 'blocked') setNotice(blockedNotice);
-        if (result === 'pending') {
-          if (pendingNotice) setNotice(pendingNotice);
-          setMoving(null);
-          setIndexed(false);
-        }
-        if (result === 'partial') setNotice(text.skippedMove);
-        if (result === 'committed' || result === 'partial') {
-          setMoving(null);
-          setSelected(null);
-          const refreshed = await readAndIndex(db, path);
-          showRefreshed(context, refreshed);
-        }
-      } catch (error) { reportException('index', 'moveOrRename', error);
-        setNotice(text.renamePending);
-        setIndexed(false);
-        setMoving(null);
-      } finally {
-        setLeavingPaths(null);
-        inFlightRef.current = false;
-        setLoading(false);
-      }
-    })();
+  function show(operations: readonly Operation[]) {
+    pending.current = operations;
+    const leaving = operations.flatMap((operation) => operation.leaving ?? []);
+    const renaming = operations.flatMap(({ renaming }) => renaming ? [[renaming.path, renaming.name] as const] : []);
+    const held = operations.flatMap((operation) => operation.held ?? []);
+    setPendingChanges({ leaving: leaving.length ? new Set(leaving) : null, renaming: renaming.length ? new Map(renaming) : null,
+      held: held.length ? new Set(held) : null });
   }
 
-  return runOperation;
+  /** The saved lists already have the change, so only what else is new is asked of the device. */
+  async function refresh({ rootId, folders, leaving = [], renaming }: Operation) {
+    // One that began before the change would put the old list back.
+    directoryBackgroundRefresh.cancel();
+    const path = changedFolders(folders, renaming ? [renaming.path] : leaving);
+    if (!path) return;
+    try {
+      const refreshed = await readAndIndex(db, path, rootId, { changesOnly: true });
+      if (!isShown(path)) return;
+      setListing(refreshed.listing);
+      setIndexed(refreshed.indexed);
+      onRefreshed(refreshed, path);
+      setRecoveryPending(refreshed.recoveryPending);
+    } catch (error) {
+      reportException('index', 'refreshAfterChange', error);
+      if (!isShown(path)) return;
+      setIndexed(false);
+      setNotice(text.folderUnavailable);
+    }
+  }
+
+  return function runOperation(operation: Operation) {
+    const { blockedNotice = text.renameBlocked, pendingNotice = text.renamePending,
+      partialNotice = text.skippedMove } = operation;
+    setNotice('');
+    setSelected(null);
+    show([...pending.current, operation]);
+    return fileQueue.run(operation.kind, async () => {
+      let outcome: Outcome = 'pending';
+      try {
+        outcome = await operation.perform();
+      } catch (error) { reportException('index', 'fileOperation', error); }
+      if (outcome === 'blocked') setNotice(blockedNotice);
+      if (outcome === 'pending' && pendingNotice) setNotice(pendingNotice);
+      if (outcome === 'partial') setNotice(partialNotice);
+      // What became of an unfinished one is settled by reading the folder again.
+      if (outcome === 'committed' || outcome === 'partial' || outcome === 'pending') await refresh(operation);
+      operation.shown?.(outcome);
+      show(pending.current.filter((other) => other !== operation));
+    });
+  };
 }
 export type RunOperation = ReturnType<typeof useFileOperation>;

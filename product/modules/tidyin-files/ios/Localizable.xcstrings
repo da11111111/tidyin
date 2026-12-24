@@ -1761,6 +1761,22 @@
         }
       }
     },
+    "importBusy": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前の取り込みが終わっていません。終わってからもう一度選んでください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last import has not finished. Choose the files again once it has."
+          }
+        }
+      }
+    },
     "ascending": {
       "localizations": {
         "ja": {

@@ -4,6 +4,7 @@ import { verifiedTrashOwner } from './archiveDisposal';
 import { purgeTrash } from './rootFiles';
 import { processExpiredTrash, trashRetentionMs } from './trashPlan';
 import { readTrashManifest } from './trashManifest';
+import { putSnapshotsBack, takeSnapshots } from './keptSnapshots';
 import { refreshRetentionClock } from './trashRetention';
 import { removeFinishedTrashRecord } from './trashRecords';
 import { removePurgedIndexItems } from './trashPurgeIndex';
@@ -49,12 +50,16 @@ export async function purgeTrashEntry(db: SQLiteDatabase, rootId: string, id: st
     }
     stage = 'commit';
     await db.withExclusiveTransactionAsync(async (tx) => {
-      const kept = await tx.getFirstAsync(
-        "SELECT id FROM trash WHERE id = ? AND root_id = ? AND state = 'purge_pending';", id, rootId,
+      const held = await tx.getFirstAsync<{ parent: string | null }>(
+        `SELECT items.parent_id AS parent FROM trash LEFT JOIN items ON items.id = trash.item_id
+         WHERE trash.id = ? AND trash.root_id = ? AND trash.state = 'purge_pending';`, id, rootId,
       );
-      if (!kept) return;
+      if (!held) return;
+      // What goes was in no list any more.
+      const kept = await takeSnapshots(tx, rootId, [held.parent]);
       await removePurgedIndexItems(tx, id);
       await removeFinishedTrashRecord(tx, rootId, id, 'purge_pending');
+      await putSnapshotsBack(tx, rootId, kept);
     });
     return true;
   } catch (error) {

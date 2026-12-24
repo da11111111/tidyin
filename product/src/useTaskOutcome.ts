@@ -7,7 +7,8 @@ export function useTaskOutcome() {
   const [outcome, setOutcome] = useState<Outcome>();
   return {
     outcome,
-    succeedTask: (title: string) => setOutcome({ kind: 'done', title, detail: '' }),
+    /** A failure nobody has read yet stays: the next task in the queue may end well. */
+    succeedTask: (title: string) => setOutcome((current) => current?.kind === 'failed' ? current : { kind: 'done', title, detail: '' }),
     failTask: (title: string, detail = '') => setOutcome({ kind: 'failed', title, detail }),
     clearOutcome: () => setOutcome(undefined),
   };

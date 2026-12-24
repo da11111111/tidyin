@@ -235,14 +235,14 @@ test('44 search does not find a deleted file, and finds a new folder', async (t)
   assert.deepEqual(await searchIndexedFolders(p.db, 'root', [], 'inner'), []);
 });
 
-test('45 the files below a renamed folder are listed again once it has been opened', async (t) => {
+test('45 the files below a renamed folder are found under its new name, and nothing is read for it', async (t) => {
   const p = await phone(t);
   await moveIndexedFiles(p.db, [p.pick('x/inner')], ['x'], 'moved');
-  await p.open('x');
-  assert.deepEqual(await below(p, ['x']), ['x/one', 'x/two']);
   p.disk.reads = [];
+  await p.open('x');
+  assert.deepEqual(await below(p, ['x']), ['x/moved/deep', 'x/one', 'x/two']);
   await p.open('x/moved');
-  assert.deepEqual(p.disk.reads, ['x/moved']);
+  assert.deepEqual(p.disk.reads, []);
   assert.deepEqual(await below(p, ['x']), ['x/moved/deep', 'x/one', 'x/two']);
 });
 

@@ -7,6 +7,7 @@ import { ActionButton, ui, HeaderLine } from '../src/ui';
 import { ScreenBackButton } from '../src/ScreenBackButton';
 
 import { useLabels } from '../src/labels';
+import { fileQueue } from '../src/fileQueue';
 import { markLibraryChanged } from '../src/libraryChanged';
 import { useStatusCard } from '../src/StatusCard';
 import { combineStatus } from '../src/statusSummary';
@@ -27,16 +28,21 @@ export default function Trash() {
   const router = useRouter();
   const focused = useIsFocused();
   const { width } = useWindowDimensions();
-  const acting = useRef(false);
+  // Off the list from the moment it is asked for; back if it could not be done.
+  const going = useRef(new Set<string>());
   const [columns, setColumns] = useState<GridColumns>(3);
   const [rows, setRows] = useState<TrashRow[]>([]);
   const [root, setRoot] = useState<string | null>(null);
   const notices = useNotices(text);
   const { setNotice } = notices;
+  const open = useRef(false);
+  // The work goes on after this screen is closed, and a failure still has to be told.
+  const tellFailure = (message: string) => { if (open.current) setNotice(message); else Alert.alert(message); };
   const status = useStatusCard(combineStatus(undefined, notices.failures, notices.succeeded, text.backgroundOrganized), text);
 
   useFocusEffect(useCallback(() => {
     let focused = true;
+    open.current = true;
     void (async () => {
       const savedColumns = await readSetting(db, 'libraryColumns').catch((error) => {
         reportException('trash', 'readLayout', error);
@@ -52,30 +58,42 @@ export default function Trash() {
       const entries = scope ? await listTrash(db, scope) : [];
       if (focused) {
         setRoot(scope);
-        setRows(entries);
+        setRows(entries.filter((entry) => !going.current.has(entry.id)));
         setNotice('');
       }
     })().catch((error) => { reportException('trash', 'load', error); if (focused) setNotice(text.readError); });
-    return () => { focused = false; };
+    return () => { focused = false; open.current = false; };
   }, [db, setNotice, text]));
 
-  async function restore(entries: readonly TrashRow[], newParent?: readonly string[]) {
-    if (!root || acting.current || !entries.length) return;
-    acting.current = true;
+  /** Runs in the queue with every other change to the files. */
+  async function act(kind: 'Restore' | 'Purge', entries: readonly TrashRow[], work: () => Promise<void>, failed: string) {
+    for (const entry of entries) going.current.add(entry.id);
+    setRows((current) => current.filter((entry) => !going.current.has(entry.id)));
     setNotice('');
+    await fileQueue.run(kind, async () => {
+      try { await work(); }
+      catch (error) { reportException('trash', kind === 'Restore' ? 'restore' : 'purge', error); tellFailure(failed); }
+      for (const entry of entries) going.current.delete(entry.id);
+      if (!root) return;
+      const left = await listTrash(db, root);
+      setRows(left.filter((entry) => !going.current.has(entry.id)));
+    }).catch((error) => { reportException('trash', 'load', error); setNotice(text.readError); });
+  }
+
+  async function restore(entries: readonly TrashRow[]) {
+    if (!root || !entries.length) return;
     const choose: TrashRow[] = [];
     let failures = 0;
     const here = entries.filter((item) => item.root_id === root);
-    try {
+    await act('Restore', entries, async () => {
       for (const item of here) {
-        const outcome = await restoreTrash(db, root, item, newParent);
+        const outcome = await restoreTrash(db, root, item);
         if (outcome === 'committed') markLibraryChanged();
         if (outcome === 'choose_destination') choose.push(item);
         else if (outcome !== 'committed') failures++;
       }
-      setRows(await listTrash(db, root));
-      if (failures) setNotice(text.restoreFailed);
-      else if (here.length < entries.length) setNotice(text.restoreNeedsFolder);
+      if (failures) tellFailure(text.restoreFailed);
+      else if (here.length < entries.length) tellFailure(text.restoreNeedsFolder);
       else if (!choose.length) notices.succeed();
       if (choose.length) Alert.alert(text.restoreWhere, undefined, [
         { text: text.cancel, style: 'cancel' },
@@ -83,29 +101,18 @@ export default function Trash() {
           pathname: '/', params: { restoreTrash: choose.map((entry) => entry.id).join(',') },
         }) },
       ]);
-    } catch (error) {
-      reportException('trash', 'restore', error);
-      setNotice(text.restoreFailed);
-    } finally {
-      acting.current = false;
-    }
+    }, text.restoreFailed);
   }
 
   function confirmPurge(item: TrashRow) {
-    if (!root || acting.current) return;
+    if (!root) return;
     Alert.alert(text.purge, text.confirmPurge, [
       { text: text.cancel, style: 'cancel' },
       { text: text.purge, style: 'destructive', onPress: () => {
-        if (acting.current) return;
-        acting.current = true;
-        void (async () => {
-          setNotice('');
-          const purged = await purgeTrashEntry(db, item.root_id, item.id, true, root);
-          setRows(await listTrash(db, root));
-          if (purged) notices.succeed();
-          else setNotice(text.purgeFailed);
-        })().catch((error) => { reportException('trash', 'purge', error); setNotice(text.purgeFailed); })
-          .finally(() => { acting.current = false; });
+        void act('Purge', [item], async () => {
+          if (await purgeTrashEntry(db, item.root_id, item.id, true, root)) notices.succeed();
+          else tellFailure(text.purgeFailed);
+        }, text.purgeFailed);
       } },
     ]);
   }

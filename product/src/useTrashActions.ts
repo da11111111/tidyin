@@ -2,27 +2,24 @@ import { useEffect, useState } from 'react';
 
 import { readSetting, saveSetting } from './database';
 import { reportDiagnostic, reportException } from './diagnostics';
-import { directoryBackgroundRefresh } from './directoryBackgroundRefresh';
 import type { FileActionContext } from './fileActionContext';
 import { sameEntryIdentity } from './fileIdentity';
-import { readAndIndex } from './libraryRefresh';
 import { purgeItems } from './retireSources';
 import { keepsNoTrash } from './rootFiles';
 import { listTrash, restoreTrash, trashSelected } from './trash';
 import { planTrashSelection } from './trashPlan';
-import { showRefreshed, type RunOperation } from './useFileOperation';
+import type { RunOperation } from './useFileOperation';
 import type { ZipSelection } from './zipSelection';
 
 const permanentDeleteSetting = 'permanentDeleteOnDelete';
 
 type TrashContext = Pick<FileActionContext, 'db' | 'text' | 'path' | 'listing' | 'indexed' | 'restoringTrash' | 'clearRestoringTrash'
-  | 'inFlight' | 'setSelected' | 'setLoading' | 'setNotice' | 'succeed' | 'setLeavingPaths' | 'setListing' | 'setIndexed'
-  | 'onRefreshed' | 'setRecoveryPending'>;
+  | 'inFlight' | 'setNotice' | 'succeed'>;
 
 /** Deleting, and putting deleted entries back into a chosen folder. */
 export function useTrashActions(context: TrashContext, runOperation: RunOperation) {
-  const { db, text, path, listing, indexed, restoringTrash, clearRestoringTrash, inFlight: inFlightRef, setSelected, setLoading,
-    setNotice, succeed, setLeavingPaths, setIndexed } = context;
+  const { db, text, path, listing, indexed, restoringTrash, clearRestoringTrash, inFlight: inFlightRef,
+    setNotice, succeed } = context;
   const [trashConfirmationEntries, setTrashConfirmationEntries] = useState<readonly ZipSelection[] | null>(null);
   const [permanentDelete, setPermanentDelete] = useState(false);
   const [deletePreferenceReady, setDeletePreferenceReady] = useState(false);
@@ -73,55 +70,41 @@ export function useTrashActions(context: TrashContext, runOperation: RunOperatio
   async function confirmTrashConfirmation() {
     const entries = trashConfirmationEntries;
     const plan = entries && planTrashSelection(entries);
-    if (!entries || !plan || inFlightRef.current) { reportDiagnostic('trash', !plan ? 'selectionRejected' : 'busy'); return; }
-    directoryBackgroundRefresh.cancel();
+    if (!entries || !plan) { reportDiagnostic('trash', 'selectionRejected'); return; }
     setTrashConfirmationEntries(null);
-    inFlightRef.current = true;
-    setLoading(true);
-    setNotice('');
-    try {
-      const itemIDs: string[] = [];
-      const selections: ZipSelection[] = [];
-      for (const item of plan.items) {
-        const row = await db.getFirstAsync<{ id: string; identity: string | null }>(
-          `SELECT id, provider_id AS identity FROM items WHERE root_id = ? AND relative_path = ?
-           AND kind = ? AND state = 'active';`,
-          plan.rootId, item.originalPath, item.kind,
-        );
-        if (!row) { reportDiagnostic('trash', 'selectedRowMissing'); setNotice(text.trashBlocked); return; }
-        // The list may hold the number this file had before SMB gave it a new one.
-        if (!row.identity || !sameEntryIdentity(row.identity, item.expectedIdentity ?? null)) {
-          reportDiagnostic('trash', 'selectedIdentityChanged'); setNotice(text.trashBlocked); return;
-        }
-        itemIDs.push(row.id);
-        selections.push({ ...item, kind: item.kind as ZipSelection['kind'], expectedIdentity: row.identity });
-      }
+    const permanent = networkDelete || permanentDelete;
+    const itemIDs: string[] = [];
+    await runOperation({
+      kind: 'Delete', rootId: plan.rootId, folders: plan.items.map((item) => item.path),
       // All of them leave the screen at once; a share can only move them one after another.
-      setLeavingPaths(new Set(plan.items.map((item) => item.originalPath)));
-      const permanent = networkDelete || permanentDelete;
-      const moved = await trashSelected(db, selections, permanent);
-      if (moved === 'blocked' || moved === 'pending') { setNotice(text.trashBlocked); return; }
-
-      const complete = moved === 'committed';
-      const refreshed = await readAndIndex(db, path, plan.rootId);
-      showRefreshed(context, refreshed);
-      if (complete) {
-        setSelected(null);
-        succeed();
-      }
-      else setNotice(permanent ? text.purgeFailed : text.trashBlocked);
-      // The entries are already out of the list. Removing them for good can take long,
-      // so it goes on behind the screen; anything left over is retried later.
-      if (permanent) removeForGood(plan.rootId, itemIDs);
-    } catch (error) {
-      reportException('index', 'confirmDelete', error);
-      setNotice(permanentDelete ? text.purgeFailed : text.trashBlocked);
-      setIndexed(false);
-    } finally {
-      setLeavingPaths(null);
-      inFlightRef.current = false;
-      setLoading(false);
-    }
+      leaving: plan.items.map((item) => item.originalPath),
+      blockedNotice: text.trashBlocked, pendingNotice: text.trashBlocked,
+      partialNotice: permanent ? text.purgeFailed : text.trashBlocked,
+      perform: async () => {
+        const selections: ZipSelection[] = [];
+        for (const item of plan.items) {
+          const row = await db.getFirstAsync<{ id: string; identity: string | null }>(
+            `SELECT id, provider_id AS identity FROM items WHERE root_id = ? AND relative_path = ?
+             AND kind = ? AND state = 'active';`,
+            plan.rootId, item.originalPath, item.kind,
+          );
+          if (!row) { reportDiagnostic('trash', 'selectedRowMissing'); return 'blocked'; }
+          // The list may hold the number this file had before SMB gave it a new one.
+          if (!row.identity || !sameEntryIdentity(row.identity, item.expectedIdentity ?? null)) {
+            reportDiagnostic('trash', 'selectedIdentityChanged'); return 'blocked';
+          }
+          itemIDs.push(row.id);
+          selections.push({ ...item, kind: item.kind as ZipSelection['kind'], expectedIdentity: row.identity });
+        }
+        return trashSelected(db, selections, permanent);
+      },
+      shown: (outcome) => {
+        if (outcome === 'committed') succeed();
+        // The entries are already out of the list. Removing them for good can take long,
+        // so it goes on behind the screen; anything left over is retried later.
+        if (permanent && (outcome === 'committed' || outcome === 'partial')) removeForGood(plan.rootId, itemIDs);
+      },
+    });
   }
 
   function removeForGood(rootId: string, itemIDs: readonly string[]) {
@@ -132,18 +115,19 @@ export function useTrashActions(context: TrashContext, runOperation: RunOperatio
   function restoreHere() {
     if (!restoringTrash.length || !indexed || listing.status !== 'complete' || inFlightRef.current) return;
     const rootId = listing.rootId;
-    runOperation(async () => {
-      const wanted = new Set(restoringTrash);
+    const wanted = new Set(restoringTrash);
+    // The button goes with the choice, so it cannot be pressed twice.
+    clearRestoringTrash();
+    void runOperation({ kind: 'Restore', rootId, folders: [path], perform: async () => {
       const sources = (await listTrash(db, rootId)).filter((entry) => wanted.has(entry.id));
       let restored = 0;
       for (const entry of sources) {
         if (await restoreTrash(db, rootId, entry, path) === 'committed') restored++;
       }
-      clearRestoringTrash();
       if (restored !== wanted.size) setNotice(text.restoreFailed);
       else succeed();
       return restored ? 'committed' : 'handled';
-    });
+    } });
   }
 
   return { requestTrash, trashConfirmationEntries, permanentDelete, networkDelete, deletePreferenceReady, deletePreferenceSaving,

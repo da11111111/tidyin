@@ -7,6 +7,7 @@ import { finishFileImport, recordCheckedImport, startFileImport } from './import
 import { freeImportName } from './importName';
 import { discardAbandonedImport, publishImport } from './importRecovery';
 import { currentIdentity } from './fileIdentity.ts';
+import { takeChangeTurn } from './fileTurns.ts';
 import {
   discardStagedImport, moveExclusive, observeFile, stageImport, stageRarExtraction, stageZip, stageZipExtraction,
   type PickedFile, type RarInput, type ZipInput,
@@ -146,27 +147,30 @@ async function saveStagedFile(
       return 'cancelled';
     }
     stage = 'publish';
-    const result = await publishImport({
-      inspect: (path) => observeFile(rootId, path),
-      markPublishing: async () => {
-        if (signal.aborted) return false;
-        const updated = await db.runAsync(
-          "UPDATE operation_items SET state = 'publishing' WHERE id = ? AND state = 'destination_verified';",
-          task.item,
-        );
-        return updated.changes === 1;
-      },
-      publish: (address) => moveExclusive(rootId, {
-        destination: address.destination, source: address.staged, fingerprint: address.fingerprint,
-      }),
-      commit: () => finish('committed'),
-    }, { ...task, fingerprint: staged.fingerprint }, true);
+    const result = await takeChangeTurn(db, async () => {
+      const published = await publishImport({
+        inspect: (path) => observeFile(rootId, path),
+        markPublishing: async () => {
+          if (signal.aborted) return false;
+          const updated = await db.runAsync(
+            "UPDATE operation_items SET state = 'publishing' WHERE id = ? AND state = 'destination_verified';",
+            task.item,
+          );
+          return updated.changes === 1;
+        },
+        publish: (address) => moveExclusive(rootId, {
+          destination: address.destination, source: address.staged, fingerprint: address.fingerprint,
+        }),
+        commit: () => finish('committed'),
+      }, { ...task, fingerprint: staged.fingerprint }, true);
+      if (published !== 'committed') await finish('needs_recovery', 'unavailable');
+      return published;
+    });
     if (result === 'committed') {
       operation.batch?.push({ path: task.destination, identity: staged.fingerprint, bytes: staged.bytes,
         token, digest: staged.sha256 });
       return result;
     }
-    await finish('needs_recovery', 'unavailable');
     return 'pending';
   } catch (error) {
     reportException('importFiles', stage, error);
