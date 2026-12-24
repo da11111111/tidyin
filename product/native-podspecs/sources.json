@@ -54,7 +54,7 @@
     "ImageIO",
     "LocalAuthentication",
     "Network",
-    "PhotosUI",
+    "Photos", "PhotosUI",
     "Security",
     "StoreKit",
     "UIKit",

@@ -79,6 +79,7 @@ public final class TidyinFilesModule: Module {
     }
     let importSources = SelectedImportFiles()
     private let importQueue = DispatchQueue(label: "tidyin.import", qos: .userInitiated)
+    let photoQueue = DispatchQueue(label: "tidyin.photoSave", qos: .userInitiated)
     // Removing for good can take long; browsing must not wait behind it.
     private let purgeQueue = DispatchQueue(label: "tidyin.purge", qos: .utility)
     let archiveLock = NSLock()
@@ -631,6 +632,10 @@ public final class TidyinFilesModule: Module {
             catch { tidyinDiagnostic("validateDirectory", "access", error); return false }
         }
 
+        AsyncFunction("saveToPhotos") { (scope: String, path: String, identity: String?, video: Bool) -> String in
+            self.saveToPhotos(scope: scope, path: path, identity: identity, video: video)
+        }.runOnQueue(photoQueue)
+
         AsyncFunction("openMedia") {
             (scope: String, path: String, identity: String?, video: Bool, resumeMs: Double, options: [String: String], promise: Promise) in
             guard let lease = self.mediaLease(scope: scope, path: path, identity: identity, operation: "openMedia") else {
@@ -650,7 +655,7 @@ public final class TidyinFilesModule: Module {
                 photoOptions["identity"] = identity
                 let presentation = MediaPresentation(lease: lease, photoLeaseFor: { [weak self] path, identity in
                     self?.mediaLease(scope: scope, path: path, identity: identity, operation: "openMedia")
-                }) { [weak self] result in
+                }, save: self.photoSaver(scope: scope)) { [weak self] result in
                     self?.media = nil
                     promise.resolve(result)
                 }

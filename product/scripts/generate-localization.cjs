@@ -22,7 +22,8 @@ const destination = path.join(root, 'src/localization.generated.json');
 const content = JSON.stringify(generated, null, 2) + '\n';
 const outputs = [[destination, content], ...['ja', 'en'].map((language) => [
   path.join(root, 'locales', language + '.json'),
-  JSON.stringify({ ios: { NSFaceIDUsageDescription: generated[language].faceIdUsage } }, null, 2) + '\n',
+  JSON.stringify({ ios: { NSFaceIDUsageDescription: generated[language].faceIdUsage,
+    NSPhotoLibraryAddUsageDescription: generated[language].photoAddUsage } }, null, 2) + '\n',
 ])];
 if (process.argv.includes('--check')) {
   for (const [file, value] of outputs) {

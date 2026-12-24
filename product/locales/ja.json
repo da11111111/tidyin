@@ -1,5 +1,6 @@
 {
   "ios": {
-    "NSFaceIDUsageDescription": "Face IDでtidyinのロックを解除します。"
+    "NSFaceIDUsageDescription": "Face IDでtidyinのロックを解除します。",
+    "NSPhotoLibraryAddUsageDescription": "選んだ写真と動画を「写真」に追加します。"
   }
 }

@@ -6,7 +6,7 @@ import type { LibraryEntryActionServices } from './libraryEntryActions';
 import { favoriteIndexedEntry, saveVerifiedAlbumCover } from './mediaIndex';
 import { selectionPath } from './moveSelection';
 import { openLibraryMedia } from './openLibraryMedia';
-import { getCoverImage, observeFile } from './rootFiles';
+import { canSaveToPhotos, getCoverImage, observeFile, saveToPhotos } from './rootFiles';
 
 // Bind the concrete database and file provider once at the screen boundary.
 export function createLibraryEntryActionServices(db: SQLiteDatabase): LibraryEntryActionServices {
@@ -17,6 +17,7 @@ export function createLibraryEntryActionServices(db: SQLiteDatabase): LibraryEnt
       (jpeg) => saveVerifiedAlbumCover(db, rootId, path, identity, kind, jpeg, frameMs, observeFile, rootLabel),
     ),
     openMedia: (source, entries) => openLibraryMedia(db, source, entries),
+    ...(canSaveToPhotos() ? { saveToPhotos } : {}),
     reportDiagnostic,
     reportException,
   };

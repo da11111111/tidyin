@@ -9,10 +9,11 @@ import type { ScannedEntry } from './scanPlan';
 import type { LibraryMatch } from './searchLibrary';
 import type { ZipSelection } from './zipSelection';
 import { failureText, type OpenFailure } from './openFailure.ts';
+import { saveItemsToPhotos, viewerSaveOptions, type PhotoSaveItem, type PhotoSaveResult } from './photoSaving.ts';
 
 export type LibraryEntryItem = ScannedEntry | LibraryMatch;
 export type LibraryMenuAction = {
-  id: 'select' | 'rename' | 'move' | 'extract' | 'compress' | 'favorite' | 'cover' | 'delete'
+  id: 'select' | 'rename' | 'move' | 'extract' | 'compress' | 'favorite' | 'cover' | 'save' | 'delete'
     | 'unfavorite' | 'removeHistory' | 'openFolder';
   title: string; symbol: SFSymbol; destructive?: boolean; disabled?: boolean;
 };
@@ -24,6 +25,8 @@ export type LibraryEntryActionServices = {
     kind: 'photo' | 'video'; frameMs: number | null;
   }) => Promise<'saved' | 'imageUnavailable' | 'saveFailed'>;
   openMedia: (source: LibraryMediaSource, entries: readonly LibraryMedia[]) => Promise<boolean>;
+  /** Absent on a build that cannot save to Photos. */
+  saveToPhotos?: (rootId: string, item: PhotoSaveItem) => Promise<PhotoSaveResult>;
   reportException: (operation: string, stage: string, error: unknown) => void;
   reportDiagnostic: (operation: string, stage: string) => void;
 };
@@ -39,7 +42,9 @@ export type LibraryEntryActionsContext = {
     'selectItem' | 'rename' | 'move' | 'extract' | 'compress' | 'addFavorite' | 'setCover' | 'delete'
     | 'favoriteAdded' | 'renameBlocked' | 'saveError' | 'mediaUnavailable' | 'coverSaved'
     | 'mediaUnsupported' | 'mediaUnreadable' | 'mediaMissing' | 'mediaBusy'
-    | 'closeViewer' | 'speed' | 'cancel'>;
+    | 'closeViewer' | 'speed' | 'cancel'
+    | 'saveToPhotos' | 'photoSaving' | 'photoSaved' | 'photoSavedSome' | 'photoSaveDenied' | 'photoSaveUnsupported'
+    | 'photoSaveNoSpace' | 'photoSaveUnreadable' | 'photoSaveFailed'>;
   selection: (item: LibraryEntryItem) => ZipSelection | null;
   /** A share the app connects to itself cannot be changed yet. */
   readOnly?: boolean;
@@ -120,6 +125,7 @@ export function createLibraryEntryActions(item: LibraryEntryItem, context: Libra
       kind: mediaKind, dismissTitle: text.closeViewer, speedTitle: text.speed,
       favoriteTitle: text.addFavorite, coverTitle: canShowCover ? text.setCover : undefined,
       cancelTitle: text.cancel,
+      ...(services.saveToPhotos ? { saveOptions: viewerSaveOptions(text) } : {}),
       ...(forCover ? { autoPlay: true } : {}),
       onCoverSaved: () => setNotice(text.coverSaved),
       unsupportedMessage: text.mediaUnsupported, unreadableMessage: text.mediaUnreadable,
@@ -134,6 +140,17 @@ export function createLibraryEntryActions(item: LibraryEntryItem, context: Libra
       .finally(() => { inFlight.current = false; });
   };
 
+  const saveMedia = () => {
+    const save = services.saveToPhotos;
+    if (!save || !mediaKind || listing.status !== 'complete') return;
+    const rootId = listing.rootId;
+    setNotice(text.photoSaving);
+    // Only reads, so the file at this address is what gets saved, as when swiping in the viewer.
+    void saveItemsToPhotos([{ path: address, identity: null, kind: mediaKind }], (each) => save(rootId, each), text)
+      .then((message) => { if (message) setNotice(message); })
+      .catch((error) => { services.reportException('photoSave', 'save', error); setNotice(text.photoSaveFailed); });
+  };
+
   const actions: LibraryMenuAction[] = [
     { id: 'select', title: text.selectItem, symbol: 'checkmark.circle', disabled: !canEdit },
     { id: 'rename', title: text.rename, symbol: 'pencil', disabled: !canEdit },
@@ -142,6 +159,7 @@ export function createLibraryEntryActions(item: LibraryEntryItem, context: Libra
     ...(canFavorite ? [{ id: 'compress' as const, title: text.compress, symbol: 'archivebox' as const, disabled: !known }] : []),
     ...(canFavorite ? [{ id: 'favorite' as const, title: text.addFavorite, symbol: 'star' as const, disabled: !known }] : []),
     ...(canShowCover ? [{ id: 'cover' as const, title: text.setCover, symbol: 'photo' as const }] : []),
+    ...(mediaKind && services.saveToPhotos ? [{ id: 'save' as const, title: text.saveToPhotos, symbol: 'square.and.arrow.down' as const, disabled: !known }] : []),
     { id: 'delete', title: text.delete, symbol: 'trash', destructive: true, disabled: !canEdit },
   ];
 
@@ -159,7 +177,8 @@ export function createLibraryEntryActions(item: LibraryEntryItem, context: Libra
     else if (id === 'cover') {
       if (mediaKind === 'photo') setCover(null);
       else playMedia(true);
-    } else if (id === 'delete') {
+    } else if (id === 'save') saveMedia();
+    else if (id === 'delete') {
       const target = selection(item);
       if (target) requestTrash([target]);
     }

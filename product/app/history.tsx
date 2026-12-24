@@ -18,7 +18,8 @@ import { listPlaylist } from '../src/listPlaylist';
 import { failureText, type OpenFailure } from '../src/openFailure';
 import { limitHistory, readPlaybackSettings } from '../src/playbackSettings';
 import { MediaCard, useGridColumns, useMediaMenuList } from '../src/MediaGrid';
-import { activeRootId } from '../src/rootFiles';
+import { activeRootId, canSaveToPhotos } from '../src/rootFiles';
+import { viewerSaveOptions } from '../src/photoSaving';
 import { playbackTime } from '../src/historyText';
 import { EmptyState } from '../src/EmptyState';
 
@@ -81,6 +82,7 @@ export default function History() {
         rootId: scope, path: item.relative_path, identity: item.provider_id,
         kind: 'video', dismissTitle: text.closeViewer, speedTitle: text.speed, cancelTitle: text.cancel,
         unsupportedMessage: text.mediaUnsupported, unreadableMessage: text.mediaUnreadable,
+        saveOptions: canSaveToPhotos() ? viewerSaveOptions(text) : undefined,
         onFailure: (why) => { failure = why; },
       }, listPlaylist(rows));
       if (!opened) setNotice(failureText(text, failure));

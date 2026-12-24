@@ -4,7 +4,7 @@ import { Alert } from 'react-native';
 import { extractionFolderName } from './archiveDestination';
 import { retireAfterVerifiedExtraction } from './archiveExtractionCompletion';
 import { beginWork, endWork, updateWork } from './backgroundWork';
-import { reportException } from './diagnostics';
+import { reportDiagnostic, reportException } from './diagnostics';
 import type { FileActionContext } from './fileActionContext';
 import { createZipFile, extractRarFiles, extractZipFile } from './importFiles';
 import { adTrigger } from './monetization';
@@ -98,7 +98,7 @@ export function useArchiveActions(context: ArchiveContext, outcomes: TaskOutcome
       return;
     }
     const folder = extractionFolderName(item.name, 'zip', 'standalone', listing.entries.map((entry) => entry.name));
-    if (!folder) { failTask(text.extractFailedTitle, text.extractFailed); return; }
+    if (!folder) { reportDiagnostic('archive', 'extractNoFolderName'); failTask(text.extractFailedTitle, text.extractFailed); return; }
     const source = selectionPath(target);
     runArchive('extract', target.rootId, [source], (signal) => finishExtraction(() =>
       extractZipFile(db, target.rootId, path, folder, source, target.expectedIdentity, signal, false), [target], signal));
@@ -166,6 +166,8 @@ export function useArchiveActions(context: ArchiveContext, outcomes: TaskOutcome
         });
         const outcome = await work(controller.signal);
         success = outcome === 'committed';
+        // Some endings return without a native error, so the log says how each one ended.
+        if (!success) reportDiagnostic('archive', mode + outcome.replace(/[^A-Za-z0-9]/g, ''));
         if (success) updateWork(backgroundId.current, 100);
         if (outcome === 'committed') {
           if (archiveWarning.current) failure = { title: text.attention, detail: archiveWarning.current };

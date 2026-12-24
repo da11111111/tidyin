@@ -13,6 +13,8 @@ export type LibraryMediaSource = LibraryMedia & {
   rootId: string; rootLabel?: string; dismissTitle: string; speedTitle?: string; cancelTitle?: string;
   coverTitle?: string; favoriteTitle?: string; autoPlay?: boolean; onCoverSaved?: () => void;
   onViewed?: (media: LibraryMedia) => void;
+  /** Words for saving to Photos; without them the viewer offers no such command. */
+  saveOptions?: Record<string, string>;
   /** Told why just before the opening answers false. */
   onFailure?: (failure: OpenFailure) => void;
   /** What the viewer writes over a page it cannot show. */
@@ -61,6 +63,7 @@ export async function openLibraryMedia(
       mediaIndex: String(index),
       ...(source.coverTitle ? { coverTitle: source.coverTitle } : {}),
       ...(source.favoriteTitle ? { favoriteTitle: source.favoriteTitle } : {}),
+      ...source.saveOptions,
       ...(current.kind === 'photo' ? {
         // Saved numbers of the neighbours may be stale on SMB, and checking each
         // one would delay opening. Swiping only reads, inside the managed root.

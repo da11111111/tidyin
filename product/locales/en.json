@@ -1,5 +1,6 @@
 {
   "ios": {
-    "NSFaceIDUsageDescription": "Use Face ID to unlock tidyin."
+    "NSFaceIDUsageDescription": "Use Face ID to unlock tidyin.",
+    "NSPhotoLibraryAddUsageDescription": "tidyin adds the photos and videos you choose to Photos."
   }
 }

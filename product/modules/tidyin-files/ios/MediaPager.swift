@@ -56,6 +56,7 @@ final class MediaPagerController: UIViewController, UIScrollViewDelegate, UIGest
     var onSwipe: ((UISwipeGestureRecognizer.Direction) -> Void)?
     var onTap: (() -> Void)?
     var onAction: ((String) -> Void)?
+    var onSave: ((MediaPageDescriptor) -> Void)?
 
     private let items: [MediaPageDescriptor]
     private var index: Int
@@ -282,6 +283,9 @@ final class MediaPagerController: UIViewController, UIScrollViewDelegate, UIGest
         }
         if item.cover == true, let title = options["coverTitle"] {
             menu.append(UIAction(title: title) { [weak self] _ in self?.onAction?("cover") })
+        }
+        if let title = options["saveTitle"] {
+            menu.append(UIAction(title: title) { [weak self] _ in self?.onSave?(item) })
         }
         navigationItem.rightBarButtonItem = menu.isEmpty ? nil : UIBarButtonItem(
             title: nil, image: UIImage(systemName: "ellipsis.circle"), primaryAction: nil, menu: UIMenu(children: menu)
