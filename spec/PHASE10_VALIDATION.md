@@ -36,6 +36,8 @@ GitHub Actions の iOS Build を `app_store=true` で起動すると、Release�
 
 `iOS Build` を `simulator_tests=true`・`ipad_screenshots=true` で起動すると、通常のUIテストの代わりに、iPadのシミュレータで主な画面の画像を撮る（DEC-2026-12-24-IPAD-PREVIEW）。画像は `tidyin-ios-simulator` の `screenshots` に入る。実機の確認の代わりにはしない。Codemagic App Previewはチーム用の有料機能のため使わない。
 
+Codemagicの `tidyin-app-store`（手動起動のみ）からも、同じ手順（`.github/scripts/ios-app-store.sh`）で送れる（DEC-2026-12-24-STORE-UPLOAD-CODEMAGIC）。キーとチームIDは変数グループ `tidyin_app_store` に置く。ビルド番号は、どちらから送っても増えるように、1970年からの経過分数にする。
+
 ## 公開証拠台帳
 
 `spec/release-evidence.json` に `TEST_SPEC.md` の T01〜T30 と以下の公開条件を登録した。実行済みの証拠が揃った項目のみ `passed` にし、`date` に YYYY-MM-DD、`evidence` にリポジトリ内の記録ファイルまたは認証付きの記録へのHTTPSリンクを記入する。秘密情報・原本名・パスは記録しない。
