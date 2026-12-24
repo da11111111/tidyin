@@ -2967,6 +2967,47 @@
       "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-IPHONE-ONLY",
+      "decision_date": "2026-12-24",
+      "decision": "初回の公開はiPhone専用とする。iPadには後の版で対応を足せる。",
+      "grounds": "iPadの実機がなく、表示を確認していない。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "iPhoneだけにする"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_build_pending",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-SAVE-TO-PHOTOS",
+      "decision_date": "2026-12-24",
+      "decision": "写真と動画を「写真」アプリに保存できる。長押しメニュー、複数選択、開いた画面の右上メニューから行う。元のファイルは変えず、追加の許可だけを求める。",
+      "grounds": "ユーザーの要望。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "写真と動画はIphoneに保存できるようにしたい。",
+          "一緒で良い。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_build_and_device_pending",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
     }
   ]
 }
