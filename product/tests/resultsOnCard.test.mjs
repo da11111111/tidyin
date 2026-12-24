@@ -20,7 +20,7 @@ test('the move sheet reports its new folder on its own card, not in a popup', as
 test('trash and history report success on the status card', async () => {
   const trash = await read('../app/trash.tsx');
   assert.match(trash, /else if \(!choose\.length\) notices\.succeed\(\);/);
-  assert.match(trash, /if \(purged\) notices\.succeed\(\);\s*else setNotice\(text\.purgeFailed\);/);
+  assert.match(trash, /if \(await purgeTrashEntry\([^;]*\)\) notices\.succeed\(\);\s*else tellFailure\(text\.purgeFailed\);/);
   const history = await read('../app/history.tsx');
   assert.equal(history.match(/await reload\(scope\);\s*notices\.succeed\(\);/g)?.length, 2);
 });

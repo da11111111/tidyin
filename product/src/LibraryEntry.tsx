@@ -31,6 +31,8 @@ export type LibraryEntryPresentationContext = {
   reflow: Reflow;
   /** Entries shrinking away before they leave the list. */
   fading: ReadonlySet<string> | null;
+  /** Waiting for a new name: it cannot be opened under either until it has it. */
+  renaming: ReadonlyMap<string, string> | null;
   width: number;
   windowHeight: number;
   listViewportRef: { current: HostInstance | null };
@@ -75,6 +77,7 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
       {item.displayName || item.name}
     </Text>
   );
+  const closed = loading || !!ctx.renaming?.has(address);
   const marked = selectedPaths.has([...parent, item.name].join('/'));
   const selectionTap = useRef<{ start: number; expected: boolean; token: number } | null>(null);
   const selectionSequence = useRef(0);
@@ -112,10 +115,10 @@ export function LibraryEntry({ item, ctx }: { item: Entry; ctx: LibraryEntryCont
   const pulse = useAttentionPulse(!!ctx.highlighted, reduceMotion, 1.12);
   const entry = (
     <Pressable accessibilityRole={selecting ? 'checkbox' : 'button'}
-      accessibilityState={selecting ? { checked: !!marked, disabled: !canEdit } : { disabled: loading }}
+      accessibilityState={selecting ? { checked: !!marked, disabled: !canEdit } : { disabled: closed }}
       accessibilityLabel={selecting ? item.displayName || item.name : undefined}
       testID={selecting ? undefined : mediaKind ? `library.media.${item.name}` : folder || 'parentPath' in item ? `library.folder.${item.name}` : undefined}
-      disabled={selecting ? !canEdit : loading}
+      disabled={selecting ? !canEdit : closed}
       style={styles.fileName} delayLongPress={contextLongPressDelay}
       accessibilityActions={!selecting ? [{ name: 'menu', label: text.itemActions }] : undefined}
       onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'menu') openContextMenu(entryRef.current); }}

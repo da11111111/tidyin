@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import { AppState } from 'react-native';
 
+import { fileQueue } from './fileQueue';
 import { activeRootId } from './rootFiles';
 import { reportException } from './diagnostics.ts';
 import { purgeExpiredTrash } from './trash';
@@ -17,8 +18,11 @@ export function TrashMaintenance() {
       if (!active || running || AppState.currentState !== 'active') return;
       running = true;
       try {
-        const root = await activeRootId();
-        if (root && active) await purgeExpiredTrash(db, root);
+        await fileQueue.run('Expired', async () => {
+          const root = await activeRootId();
+          // What the user asks for goes first; the rest is found again a minute later.
+          if (root && active) await purgeExpiredTrash(db, root, () => active && !fileQueue.waiting());
+        });
       } catch (error) {
         reportException('trashMaintenance', 'purgeExpired', error);
         // Unavailable providers remain in the journal and can be checked again.

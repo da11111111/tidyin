@@ -3,36 +3,39 @@ import { Alert } from 'react-native';
 
 import { beginWork, endWork, updateWork } from './backgroundWork';
 import { reportException } from './diagnostics';
-import { directoryBackgroundRefresh } from './directoryBackgroundRefresh';
 import type { FileActionContext } from './fileActionContext';
 import { importPickedFile, type ImportedCopy } from './importFiles';
 import { overallPercent } from './importPercent';
-import { readAndIndex } from './libraryRefresh';
 import { adTrigger } from './monetization';
 import { canRetryImport, failureMessageKey } from './operationFailures';
 import { cancelImport, pickImportFiles, releaseImportSources, removeImportedOriginal, watchImportProgress } from './rootFiles';
-import { showRefreshed, type RunOperation } from './useFileOperation';
+import type { RunOperation } from './useFileOperation';
 import type { TaskOutcome } from './useTaskOutcome';
 
-type ImportContext = Pick<FileActionContext, 'db' | 'text' | 'path' | 'listing' | 'inFlight' | 'setLoading' | 'setNotice'
-  | 'setListing' | 'setIndexed' | 'onRefreshed' | 'setRecoveryPending'>;
+type ImportContext = Pick<FileActionContext, 'db' | 'text' | 'path' | 'listing' | 'inFlight' | 'setLoading' | 'setNotice'>;
 
 /** Adding photos and files, and deleting the originals they were copied from. */
 export function useImportActions(context: ImportContext, outcomes: TaskOutcome, runOperation: RunOperation) {
-  const { db, text, path, listing, inFlight: inFlightRef, setLoading, setNotice } = context;
+  const { db, text, listing, inFlight: inFlightRef, setLoading, setNotice } = context;
   const { succeedTask, failTask, clearOutcome } = outcomes;
   const importJob = useRef<AbortController | null>(null);
   const backgroundId = useRef<string | null>(null);
   const [importProgress, setImportProgress] = useState<{ file: number; count: number; percent: number }>();
   const [retryImport, setRetryImport] = useState<Awaited<ReturnType<typeof pickImportFiles>>>([]);
   const [keepSource, setKeepSource] = useState<readonly ImportedCopy[]>([]);
+  // The device keeps one set of picked files. Choosing others, or letting go of them, would take them away
+  // from the work that still reads them.
+  const usingSources = useRef(false);
+  // Trying again adds to the folder the files were meant for, not the one on screen by then.
+  const target = useRef<readonly string[]>([]);
 
   async function importFiles(pick: typeof pickImportFiles, retrying = false, fromFiles = false) {
     if (listing.status !== 'complete' || inFlightRef.current) return;
-    directoryBackgroundRefresh.cancel();
+    if (usingSources.current) { setNotice(text.importBusy); return; }
     const rootId = listing.rootId;
-    const controller = new AbortController();
-    importJob.current = controller;
+    const path = retrying ? target.current : context.path;
+    target.current = path;
+    usingSources.current = true;
     inFlightRef.current = true;
     setLoading(true);
     setNotice('');
@@ -40,19 +43,34 @@ export function useImportActions(context: ImportContext, outcomes: TaskOutcome, 
     setRetryImport([]);
     setKeepSource([]);
     if (!retrying) releaseImportSources();
+    let picked: Awaited<ReturnType<typeof pickImportFiles>> = [];
+    try { picked = await pick(); }
+    catch (error) { reportException('index', 'import', error); failTask(text.addFailed, text.importError); }
+    finally {
+      inFlightRef.current = false;
+      setLoading(false);
+    }
+    if (!picked.length) {
+      usingSources.current = false;
+      if (!retrying) releaseImportSources();
+      return;
+    }
+    await runOperation({ kind: 'Import', rootId, folders: [path], perform: () => copyFiles(rootId, path, picked, fromFiles) });
+  }
+
+  async function copyFiles(rootId: string, path: readonly string[], selectedFiles: Awaited<ReturnType<typeof pickImportFiles>>,
+    fromFiles: boolean) {
+    const controller = new AbortController();
+    importJob.current = controller;
     let subscription: ReturnType<typeof watchImportProgress>;
-    let success = false;
     let ad: Promise<void> = Promise.resolve();
     let failure: { title: string; detail: string } | undefined;
-    let completed = false;
+    let success = false;
     let copiesToKeep: ImportedCopy[] = [];
     const retryable: Awaited<ReturnType<typeof pickImportFiles>> = [];
     try {
-      const selectedFiles = await pick();
-      if (selectedFiles.length) {
-        backgroundId.current = await beginWork('import', text.importTitle, text.backgroundProcessing, controller);
-        ad = adTrigger('import');
-      }
+      backgroundId.current = await beginWork('import', text.importTitle, text.backgroundProcessing, controller);
+      ad = adTrigger('import');
       let saved = 0;
       let issues = 0;
       const reasons = new Set<NonNullable<ReturnType<typeof failureMessageKey>>>();
@@ -79,17 +97,12 @@ export function useImportActions(context: ImportContext, outcomes: TaskOutcome, 
           if (canRetryImport(result)) retryable.push(file);
         }
       }
-      if (selectedFiles.length) {
-        const refreshed = await readAndIndex(db, path, rootId);
-        showRefreshed(context, refreshed);
-        completed = !controller.signal.aborted && issues === 0;
-        if (issues) failure = {
-          title: saved ? text.partialAddFailed(selectedFiles.length, issues) : text.addFailed,
-          detail: [...reasons].map((key) => text[key]).join('\n'),
-        };
-      }
-      if (fromFiles && !controller.signal.aborted && batch.length) copiesToKeep = batch;
+      if (issues) failure = {
+        title: saved ? text.partialAddFailed(selectedFiles.length, issues) : text.addFailed,
+        detail: [...reasons].map((key) => text[key]).join('\n'),
+      };
       success = !controller.signal.aborted && issues === 0;
+      if (fromFiles && !controller.signal.aborted) copiesToKeep = batch;
     } catch (error) { reportException('index', 'import', error);
       failure = { title: text.addFailed, detail: text.importError };
     } finally {
@@ -97,37 +110,41 @@ export function useImportActions(context: ImportContext, outcomes: TaskOutcome, 
       backgroundId.current = null;
       await ad;
       if (failure) failTask(failure.title, failure.detail);
-      else if (completed) succeedTask(text.backgroundOrganized);
+      else if (success) succeedTask(text.backgroundOrganized);
       if (copiesToKeep.length) setKeepSource(copiesToKeep);
       subscription?.remove();
       if (retryable.length && !controller.signal.aborted) setRetryImport(retryable);
       else if (!fromFiles || controller.signal.aborted) releaseImportSources();
       importJob.current = null;
-      inFlightRef.current = false;
+      usingSources.current = false;
       setImportProgress(undefined);
-      setLoading(false);
     }
+    return 'committed' as const;
   }
 
   function requestSourceDeletion() {
-    if (listing.status !== 'complete' || !keepSource.length || inFlightRef.current) return;
+    if (listing.status !== 'complete' || !keepSource.length || usingSources.current) return;
     const rootId = listing.rootId;
     const verified = keepSource;
     Alert.alert(text.removeOriginal, text.confirmRemoveOriginal, [
       { text: text.cancel, style: 'cancel' },
       { text: text.removeOriginal, style: 'destructive', onPress: () => {
-        runOperation(async () => {
+        usingSources.current = true;
+        clearOutcome();
+        void runOperation({ kind: 'RemoveOriginal', rootId, folders: [], perform: async () => {
           let removed = 0;
-          for (const file of verified) {
-            if (await removeImportedOriginal(rootId, file.token, file.path, file.identity, file.digest)) removed++;
-          }
+          try {
+            for (const file of verified) {
+              if (await removeImportedOriginal(rootId, file.token, file.path, file.identity, file.digest)) removed++;
+            }
+          } finally { usingSources.current = false; }
           setKeepSource([]);
           if (!retryImport.length) releaseImportSources();
           const result = text.originalRemovalResult(removed, verified.length);
           if (removed === verified.length) succeedTask(result);
           else failTask(text.attention, result);
           return 'handled';
-        });
+        } });
       } },
     ]);
   }
@@ -137,7 +154,9 @@ export function useImportActions(context: ImportContext, outcomes: TaskOutcome, 
     cancelImport();
   }
 
+  /** Also called on every change of folder, which may happen while files are still being copied. */
   function resetImport() {
+    if (usingSources.current) return;
     setRetryImport([]);
     setKeepSource([]);
     releaseImportSources();

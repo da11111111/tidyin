@@ -73,6 +73,24 @@ test('leaving entries stay until they have shrunk, then leave; failure brings th
   render(null, false, reflow);
 });
 
+test('entries that leave while others are leaving do not bring those back', async () => {
+  const reflow = createReflow();
+  render(new Set(['a']), false, reflow);
+  await wait();
+  const both = new Set(['a', 'b']);
+  assert.deepEqual(render(both, false, reflow), { hidden: new Set(['a']), fading: both });
+  await wait();
+  assert.deepEqual(render(both, false, reflow), { hidden: both, fading: null });
+  // The first is done. The second stays away.
+  render(new Set(['b']), false, reflow);
+  assert.deepEqual(render(new Set(['b']), false, reflow), { hidden: new Set(['b']), fading: null });
+  // The same entry, back and deleted again, shrinks again.
+  render(null, false, reflow); render(null, false, reflow);
+  const again = new Set(['a']);
+  assert.deepEqual(render(again, false, reflow), { hidden: null, fading: again });
+  render(null, false, reflow);
+});
+
 test('with reduced motion entries leave at once', () => {
   const leaving = new Set(['a']);
   assert.deepEqual(render(leaving, true, createReflow()), { hidden: leaving, fading: null });

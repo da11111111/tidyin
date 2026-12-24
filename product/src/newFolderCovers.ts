@@ -7,12 +7,15 @@ const readsPerFolder = 20;
 
 /** A cover is only ever made from saved contents, so a folder that has just
  * appeared has none. Save as much of it as finding its cover takes. */
-export async function coverNewFolders({ rootId, path, entries, signal, saved, read, ready, failed }: {
+export async function coverNewFolders({ rootId, path, entries, signal, saved, read, ready, failed,
+  known = async (target) => !!await saved(target) }: {
   rootId: string;
   path: readonly string[];
   entries: readonly ScannedEntry[];
   signal: AbortSignal;
   saved: (path: readonly string[]) => Promise<DirectoryListing | null>;
+  /** Whether it has been saved, without reading what is in it. */
+  known?: (path: readonly string[]) => Promise<boolean>;
   /** Reads a folder and saves it. */
   read: (path: readonly string[]) => Promise<DirectoryListing>;
   /** New contents were saved below this folder. */
@@ -25,7 +28,7 @@ export async function coverNewFolders({ rootId, path, entries, signal, saved, re
     const folder = [...path, entry.name];
     let reads = 0;
     try {
-      if (await saved(folder)) continue;
+      if (await known(folder)) continue;
       await readAlbum(async (target) => {
         const known = await saved(target);
         if (known) return known;

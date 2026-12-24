@@ -58,10 +58,17 @@ export function retryDirectoryPreviews() {
   for (const listener of listeners) listener();
 }
 
+// Other caches of a folder's saved contents. Each says whether it was holding the one just written.
+const holders: ((rootId: string, path: readonly string[]) => boolean)[] = [];
+export function holdsDirectoryContents(forget: (rootId: string, path: readonly string[]) => boolean) {
+  holders.push(forget);
+}
+
 // A directory scan can change its own cover and the covers of its ancestors.
 // Keep unrelated photo and video previews available when indexing a folder.
 export function invalidateDirectoryPreviews(rootId: string, path: readonly string[]) {
-  let changed = false;
+  // A folder looked at before and found without a picture has nothing in `values` to drop.
+  let changed = holders.map((forget) => forget(rootId, path)).includes(true);
   const directory = path.join('/');
   for (const key of values.keys()) {
     const [root, address, kind] = JSON.parse(key) as [string, string, string];

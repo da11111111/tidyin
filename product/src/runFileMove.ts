@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { reportDiagnostic } from './diagnostics.ts';
 import { executeMove, reconcileMove, type FileObservation } from './moveRecovery.ts';
 import { advanceJournalItem, cancelJournalMove, updateMoveOperationState, type ItemState } from './operationJournal.ts';
+import { putSnapshotsBack, savedListsChanged, takeSnapshots } from './keptSnapshots.ts';
 import { trashRetentionMs } from './trashPlan.ts';
 
 type SavedMove = {
@@ -69,6 +70,12 @@ export async function runFileMove(
           parentId = parent.id;
         }
         const isTrashing = saved.operationKind !== 'move';
+        const from = await tx.getFirstAsync<{ parent: string | null }>(
+          'SELECT parent_id AS parent FROM items WHERE id = ?;', saved.itemId,
+        );
+        if (!from) return;
+        const kept = await takeSnapshots(tx, saved.rootId, isTrashing ? [from.parent] : [from.parent, parentId],
+          !isTrashing && saved.kind === 'folder' ? { from: address.source, to: address.destination } : undefined);
         const now = Date.now();
         const uptime = isTrashing ? files.trashUptimeMs?.() ?? null : null;
         const observedUptime = uptime !== null && Number.isFinite(uptime) && uptime >= 0 ? Math.floor(uptime) : null;
@@ -135,8 +142,11 @@ export async function runFileMove(
           ids.operation, ids.item,
         );
         await updateMoveOperationState(tx, ids.operation);
+        await putSnapshotsBack(tx, saved.rootId, kept);
         committed = true;
       });
+      if (committed) savedListsChanged(saved.rootId, [address.source, address.destination]
+        .slice(0, saved.operationKind === 'move' ? 2 : 1).map((path) => path.split('/').slice(0, -1)));
       return committed;
     },
   };

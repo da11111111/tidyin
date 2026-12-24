@@ -4,6 +4,8 @@ import { reportException, reportDiagnostic } from './diagnostics.ts';
 
 import { recordDirectoryListing } from './directoryRegistration';
 import { invalidateDirectoryListing } from './directorySnapshot';
+import { takeChangeTurn } from './fileTurns';
+import { putSnapshotsBack, savedListsChanged, takeSnapshots } from './keptSnapshots';
 import { buildMoveTargets, type MoveSelection } from './moveSelection';
 import { freeImportName } from './importName';
 import { closeGoneMove, recordMovePlan } from './operationJournal';
@@ -50,9 +52,13 @@ export async function createIndexedFolder(
   name: string,
 ): Promise<'committed' | 'blocked' | 'pending'> {
   if (!validName(name) || isReservedTrashPath([...path, name])) return 'blocked';
+  // A folder read before this one was made must not be saved after it, without it.
+  return takeChangeTurn(db, () => makeFolder(db, rootId, path, name));
+}
+
+async function makeFolder(db: SQLiteDatabase, rootId: string, path: readonly string[], name: string) {
   const destination = [...path, name].join('/');
   if ((await observeFile(rootId, destination)).state !== 'absent') return 'blocked';
-  await invalidateDirectoryListing(db, rootId, path);
   const operation = await id(db);
   const item = await id(db);
   const startedAt = Date.now();
@@ -70,23 +76,48 @@ export async function createIndexedFolder(
       item, operation, destination,
     );
   });
-  let verified = false;
+  let identity: string | null = null;
   try {
     await createFolder(rootId, destination);
     const evidence = await observeFile(rootId, destination);
-    verified = evidence.state === 'present' && evidence.fingerprint?.startsWith('folder:') === true;
+    if (evidence.state === 'present' && evidence.fingerprint?.startsWith('folder:')) identity = evidence.fingerprint;
   } catch (error) {
     reportException('createIndexedFolder', 'createOrInspect', error);
     // A provider may have created the directory before returning an error.
     // Existence alone cannot establish ownership, so leave the operation pending.
   }
+  const verified = identity !== null;
   const state = verified ? 'committed' : 'needs_recovery';
+  // The folder may be there all the same, so what was saved no longer counts.
+  if (!identity) await invalidateDirectoryListing(db, rootId, path);
   await db.withExclusiveTransactionAsync(async (tx) => {
     await tx.runAsync('UPDATE operation_items SET state = ?, verified = ?, error_code = ? WHERE id = ?;',
       state, Number(verified), verified ? null : 'unavailable', item);
     await tx.runAsync('UPDATE operations SET state = ?, updated_at = ? WHERE id = ?;', state, Date.now(), operation);
+    if (identity) await addFolderRow(tx, rootId, path, name, { id: item, identity });
   });
+  savedListsChanged(rootId, [path]);
   return verified ? 'committed' : 'pending';
+}
+
+/** Adds the folder to the saved list it belongs in. Without a saved list there is nothing to add it to:
+ * the next visit reads the folder. */
+async function addFolderRow(tx: Pick<SQLiteDatabase, 'getFirstAsync' | 'getAllAsync' | 'runAsync'>, rootId: string,
+  path: readonly string[], name: string, folder: { id: string; identity: string }) {
+  const parent = await tx.getFirstAsync<{ id: string | null }>(
+    `SELECT saved.parent_id AS id FROM directory_snapshots AS saved WHERE saved.root_id = ? AND saved.path = ?
+       AND NOT EXISTS (SELECT 1 FROM items WHERE root_id = saved.root_id AND relative_path = ? AND state = 'active');`,
+    rootId, path.join('/'), [...path, name].join('/'),
+  );
+  if (!parent) return;
+  const kept = await takeSnapshots(tx, rootId, [parent.id]);
+  await tx.runAsync(
+    `INSERT INTO items (id, root_id, parent_id, kind, name, relative_path, provider_id, added_at, state, scan_generation)
+     SELECT ?, ?, ?, 'folder', ?, ?, ?, ?, 'active', COALESCE(MAX(scan_generation), 0) FROM items
+     WHERE root_id = ? AND parent_id IS ?;`,
+    folder.id, rootId, parent.id, name, [...path, name].join('/'), folder.identity, Date.now(), rootId, parent.id,
+  );
+  await putSnapshotsBack(tx, rootId, kept);
 }
 
 export async function indexListing(
@@ -107,10 +138,10 @@ export async function addIndexedDates(
 ): Promise<CompleteListing> {
   const rows = await db.getAllAsync<{ name: string; added_at: number }>(
     `SELECT name, added_at FROM items WHERE root_id = ? AND state = 'active'
-       AND (CASE WHEN ? = '' THEN parent_id IS NULL ELSE parent_id = (
+       AND parent_id IS (
          SELECT id FROM items WHERE root_id = ? AND relative_path = ? AND kind = 'folder' AND state = 'active'
-       ) END);`,
-    listing.rootId, path.join('/'), listing.rootId, path.join('/'),
+       ) AND (? = '' OR parent_id IS NOT NULL);`,
+    listing.rootId, listing.rootId, path.join('/'), path.join('/'),
   );
   const dates = new Map(rows.map(({ name, added_at }) => [name, added_at]));
   return { ...listing, entries: listing.entries.map((entry) => ({ ...entry, addedAt: dates.get(entry.name) ?? null })) };
@@ -182,7 +213,8 @@ export async function moveIndexedFiles(
   let committed = 0;
   let pending = false;
   for (const [index, item] of items.entries()) {
-    const result = await runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive, trashUptimeMs });
+    const result = await takeChangeTurn(db, () =>
+      runFileMove(db, { operation, item: item.id }, { observeFile, moveExclusive, trashUptimeMs }));
     if (result === 'committed') committed++;
     if (result === 'blocked') { refused('blockedRun'); blocked++; }
     if (result === 'pending') {

@@ -5,6 +5,7 @@ import { readChangedListing } from './changedListing';
 import { measurePerformance, reportException } from './diagnostics';
 import { readDirectorySnapshot, readFreshDirectory, withFolderSizes } from './directorySnapshot';
 import { sameEntryIdentity } from './fileIdentity';
+import { changeRunning, fileChanges, takeTurn } from './fileTurns';
 import { reconcileImports } from './importFiles';
 import { clearPartialDirectories, readPartialDirectory, rememberPartialDirectory } from './partialDirectoryCache';
 import { readPartialDirectoryAccess } from './partialDirectoryAccess';
@@ -21,8 +22,12 @@ type RefreshOptions = {
   /** Ask the provider only about what is new since the saved listing. */
   changesOnly?: boolean;
   initialListing?: Extract<DirectoryListing, { status: 'complete' }>;
-  onListing?: (listing: Extract<Awaited<ReturnType<typeof readPublicDirectory>>, { status: 'complete' }>) => void;
+  /** `unsized` is the list the sizes were added to. */
+  onListing?: (listing: Extract<Awaited<ReturnType<typeof readPublicDirectory>>, { status: 'complete' }>,
+    unsized?: DirectoryListing) => void;
   scannedListing?: DirectoryListing;
+  /** `fileChanges` when that read began: a change made since makes it be read again. */
+  scannedAt?: number;
   background?: boolean;
   planned?: boolean;
   expectedDirectoryIdentity?: string;
@@ -31,20 +36,39 @@ type RefreshOptions = {
 
 // Serialize refreshes for this database, including calls from different screens.
 // A cancelled request may still be awaiting a provider, but cannot commit its scan.
-const refreshes = new WeakMap<SQLiteDatabase, Promise<void>>();
 export function readAndIndex(
   db: SQLiteDatabase, path: readonly string[], expectedRoot?: string, options: RefreshOptions = {},
 ) {
-  const previous = refreshes.get(db) ?? Promise.resolve();
-  const result = measurePerformance('refreshTotal', () => previous.then(async () => {
-    const read = await performReadAndIndex(db, path, expectedRoot, options);
+  return measurePerformance('refreshTotal', async () => await savedDuringChange(db, path, expectedRoot, options) ?? takeTurn(db, async () => {
+    // Adding up folder sizes walks every file below, so the sizes of the first frame are reused.
+    let first: { listing: DirectoryListing; sizedListing: Extract<DirectoryListing, { status: 'complete' }> } | undefined;
+    const onListing = options.onListing;
+    const read = await performReadAndIndex(db, path, expectedRoot, onListing ? { ...options,
+      onListing: (sizedListing, listing) => {
+        // A partial list shown from memory comes without sizes, so it is not reused.
+        if (listing) first = { listing, sizedListing };
+        onListing(sizedListing);
+      },
+    } : options);
+    // A saved list means nothing was written since, so the sizes cannot have changed.
+    if (first && read.cached && read.listing === first.listing) return { ...read, listing: first.sizedListing };
     // After indexing, so a first visit carries the sizes it has just recorded.
     return read.listing.status === 'complete' ? { ...read, listing: await sized(db, read.listing, path) } : read;
   }));
-  const settled = result.then(() => {}, () => {});
-  refreshes.set(db, settled);
-  void settled.then(() => { if (refreshes.get(db) === settled) refreshes.delete(db); });
-  return result;
+}
+
+/** Opening a folder does not wait for a file that is being moved: its saved list is shown as it is. The
+ * record of that move looks like one left behind by a stopped app, so it must not be asked about here. */
+async function savedDuringChange(db: SQLiteDatabase, path: readonly string[], expectedRoot: string | undefined, options: RefreshOptions) {
+  if (!options.useCache || options.background || options.expectedDirectoryIdentity || !changeRunning(db)) return null;
+  const root = await activeRootId();
+  if (!root || (expectedRoot && expectedRoot !== root)) return null;
+  const saved = await readDirectorySnapshot(db, root, path);
+  if (!saved) return null;
+  const listing = await sized(db, saved.listing, path);
+  requireActive(options.signal);
+  options.onListing?.(listing);
+  return { listing, indexed: true, recoveryPending: false, cached: true };
 }
 
 async function sized<T extends Extract<DirectoryListing, { status: 'complete' }>>(
@@ -60,12 +84,13 @@ function requireActive(signal?: AbortSignal) {
 /** Keep an uninterruptible provider read outside the foreground index queue. */
 export async function refreshCachedDirectory(db: SQLiteDatabase, path: readonly string[], root: string, signal: AbortSignal) {
   requireActive(signal);
+  const scannedAt = fileChanges(db);
   const listing = await readPublicDirectory(db, path);
   requireActive(signal);
   if ((listing.status === 'complete' && listing.rootId !== root) || await activeRootId() !== root) {
     return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: false, cached: false };
   }
-  return readAndIndex(db, path, root, { signal, scannedListing: listing, background: true });
+  return readAndIndex(db, path, root, { signal, scannedListing: listing, scannedAt, background: true });
 }
 
 async function performReadAndIndex(
@@ -99,7 +124,8 @@ async function performReadAndIndex(
   const root = await activeRootId();
   if (root) await adoptNetworkIdentitiesOnce(db, root, isNetworkRoot, observeFile)
     .catch((error) => { reportException('index', 'adoptNetworkIdentities', error); });
-  if (root) await restoreDetachedMarks(db, root)
+  // Organizing in the background runs this again after each folder it saves, below.
+  if (root && !options.background) await restoreDetachedMarks(db, root)
     .catch((error) => { reportException('index', 'restoreDetachedMarks', error); });
   requireActive(signal);
   if (options.background && (!root || root !== expectedRoot || await hasPendingRecovery(db, root, { background: true }))) {
@@ -107,7 +133,8 @@ async function performReadAndIndex(
   }
   const readAll = () => readPublicDirectory(db, path, options.progressId);
   const read = () => {
-    if (options.scannedListing) return Promise.resolve(options.scannedListing);
+    if (options.scannedListing) return options.scannedAt === undefined || options.scannedAt === fileChanges(db)
+      ? Promise.resolve(options.scannedListing) : readAll();
     if (!options.changesOnly || !root) return readAll();
     return readChangedListing({
       snapshot: async () => (await readDirectorySnapshot(db, root, path))?.listing ?? null,
@@ -151,7 +178,7 @@ async function performReadAndIndex(
   }
   // A partial provider response cannot establish that missing indexed items were deleted.
   // The first frame already needs the sizes, or a size order would jump once they arrive.
-  if (listing.status === 'complete' && options.onListing) options.onListing(await sized(db, listing, path));
+  if (listing.status === 'complete' && options.onListing) options.onListing(await sized(db, listing, path), listing);
   requireActive(signal);
   if (listing.status === 'complete' && listing.partial) {
     if (options.background) return { listing: { status: 'incomplete' as const }, indexed: false, recoveryPending: false, cached: false };

@@ -150,6 +150,7 @@ public final class TidyinFilesModule: Module {
                     self.archiveLock.lock()
                     self.archiveProgress?.cancel()
                     self.archiveLock.unlock()
+                    self.bookmark.share.archive.cancel()
                     self.sendEvent("onBackgroundExpired", ["id": id])
                 }
                 promise.resolve(work.begin(kind: kind, title: title, subtitle: subtitle))
@@ -227,9 +228,12 @@ public final class TidyinFilesModule: Module {
             if operation == "runtime" && stage == "fatal" { DiagnosticStore.shared.flushForFatal() }
         }
         Function("recordPerformance") { (stage: String, elapsedMs: Int, count: Int, cached: Bool) in
-            let allowed = ["bridgeRoundTrip", "bridgeAndQueue", "cacheLookup", "dbRecovery", "dbIndex",
-                           "refreshTotal", "selectionToDisplay"]
-            guard allowed.contains(stage), elapsedMs >= 0, count >= -1 else { return tidyinGaveUp(()) }
+            let allowed = ["bridgeRoundTrip", "bridgeAndQueue", "cacheLookup", "changesRoundTrip", "dbRecovery",
+                           "dbIndex", "descendantOptimization", "refreshTotal",
+                           "selectionToDisplay"]
+            // The queue names its stages after the kind of change, such as queueRunDelete.
+            let queued = stage.range(of: "^queue[A-Za-z]{1,30}$", options: .regularExpression) != nil
+            guard allowed.contains(stage) || queued, elapsedMs >= 0, count >= -1 else { return tidyinGaveUp(()) }
             let value = "count\(count < 0 ? 0 : count)" + (cached ? "Cached" : "Fresh")
             DiagnosticStore.shared.append("folderPerformance", stage, "success", nil,
                                           elapsedMs: elapsedMs, value: value)
@@ -303,7 +307,18 @@ public final class TidyinFilesModule: Module {
             self.archiveLock.lock()
             defer { self.archiveLock.unlock() }
             self.archiveProgress?.cancel()
+            self.bookmark.share.archive.cancel()
         }
+
+        AsyncFunction("retireShareSources") { (scope: String) -> String in
+            do {
+                guard let record = try self.bookmark.managedShare(scope) else { return tidyinGaveUp("blocked") }
+                return self.bookmark.share.retireFetched(record)
+            } catch {
+                tidyinDiagnostic("retireShareSources", "access", error)
+                return "blocked"
+            }
+        }.runOnQueue(importQueue)
 
         AsyncFunction("stageZip") { (scope: String, temporary: String, entries: [[String: String]]) -> [String: Any] in
             self.stageZip(scope: scope, temporary: temporary, entries: entries)
@@ -313,7 +328,11 @@ public final class TidyinFilesModule: Module {
             self.stageZipExtraction(scope: scope, source: source, fingerprint: fingerprint, temporary: temporary, retainCopy: retainCopy)
         }.runOnQueue(importQueue)
         AsyncFunction("rarHeaders") { (scope: String, candidates: [[String: String]]) -> [String: String] in
-            do { return try self.bookmark.withSelectedRoot(matching: scope) { root in
+            do {
+                if let record = try self.bookmark.managedShare(scope) {
+                    return try self.shareRarHeaders(record, candidates: candidates)
+                }
+                return try self.bookmark.withSelectedRoot(matching: scope) { root in
                 var headers: [String: String] = [:]
                 for candidate in candidates {
                     guard let path = candidate["path"], let expected = candidate["fingerprint"],
@@ -508,6 +527,12 @@ public final class TidyinFilesModule: Module {
         }.runOnQueue(importQueue)
         AsyncFunction("discardStagedImport") { (scope: String, staged: String, fingerprint: String) -> Bool in
             do {
+                if let record = try self.bookmark.managedShare(scope) {
+                    let found = try self.bookmark.share.entry(record, path: staged, link: self.bookmark.share.archive)
+                    guard found?.identity == fingerprint else { return tidyinGaveUp(false) }
+                    try self.bookmark.share.discard(record, staged: staged)
+                    return true
+                }
                 return try self.bookmark.withSelectedRoot(matching: scope) {
                     try VerifiedFileCopy.discard(root: $0, staged: RelativeFileAddress(staged), identity: fingerprint)
                 }
@@ -792,6 +817,10 @@ public final class TidyinFilesModule: Module {
             do {
             let from = try RelativeFileAddress(source)
             let to = try RelativeFileAddress(destination)
+            if let record = try self.bookmark.managedShare(scope) {
+                try self.bookmark.share.publish(record, staged: source, destination: destination, expected: expected)
+                return
+            }
             try self.bookmark.withSelectedRoot(matching: scope) {
                 do { try ExclusiveMove.move(root: $0, source: from, destination: to, expected: expected) }
                 catch {

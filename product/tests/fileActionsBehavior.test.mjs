@@ -22,7 +22,7 @@ const device = {
   './monetization': ['adTrigger'],
   './importFiles': ['createZipFile', 'extractRarFiles', 'extractZipFile', 'importPickedFile'],
   './libraryIndex': ['createIndexedFolder', 'moveIndexedFiles'],
-  './rootFiles': ['isNetworkRoot', 'keepsNoTrash', 'pickImportFiles', 'rarHeaders', 'releaseImportSources', 'removeImportedOriginal',
+  './rootFiles': ['isNetworkRoot', 'isSharedRoot', 'keepsNoTrash', 'retireShareSources', 'pickImportFiles', 'rarHeaders', 'releaseImportSources', 'removeImportedOriginal',
     'cancelArchive', 'cancelImport', 'watchArchiveProgress', 'watchImportProgress'],
   './trash': ['listTrash', 'purgeTrashEntry', 'restoreTrash', 'trashSelected'],
   './directoryBackgroundRefresh': [],
@@ -88,6 +88,7 @@ async function library(t, { native = {}, path = [], restoring = [], entries = []
     releaseImportSources: () => {}, watchArchiveProgress: () => ({ remove() {} }), watchImportProgress: () => ({ remove() {} }),
     cancelArchive: () => {}, cancelImport: () => {}, isNetworkRoot: async () => false,
     keepsNoTrash: (...args) => answers.isNetworkRoot(...args),
+    isSharedRoot: () => false,
     createIndexedFolder: async () => 'committed', moveIndexedFiles: async () => ({ committed: 1, blocked: 0 }),
     trashSelected: async () => 'committed', purgeTrashEntry: async () => true, listTrash: async () => [],
     restoreTrash: async () => 'committed', createZipFile: async () => 'committed', extractZipFile: async () => 'committed',
@@ -106,6 +107,7 @@ async function library(t, { native = {}, path = [], restoring = [], entries = []
     getFirstAsync: async (sql, ...args) => sql.includes('FROM trash')
       ? { id: 'held-' + args[1] } : { id: 'item-' + args[1], identity: 'id-' + args[1] },
   };
+  const screen = { path };
   const hook = renderHook(() => useLibraryFileActions({
     db, text, path, listing: listing(entries), indexed: true, restoringTrash: restoring,
     clearRestoringTrash: note('clearRestoringTrash'), inFlight, selected: null,
@@ -113,12 +115,15 @@ async function library(t, { native = {}, path = [], restoring = [], entries = []
     setIndexed: note('setIndexed'), setRecoveryPending: note('setRecoveryPending'), setLoading: note('setLoading'),
     setNotice: note('setNotice'), succeed: note('succeed'), onRefreshed: note('onRefreshed'), onCreated: note('onCreated'),
     setLeavingPaths: note('setLeavingPaths'),
+    setPendingChanges(changes) { log.push(['setLeavingPaths', changes.leaving], ['setPendingChanges', changes]); },
+    changedFolders: (folders) => { log.push(['changedFolders', folders]); return screen.path; },
+    isShown: (shown) => shown === screen.path,
   }));
   hook();
   await settle();
   const of = (name) => log.filter(([each]) => each === name).map(([, ...args]) => args);
   return {
-    log, of, inFlight,
+    log, of, inFlight, screen,
     get actions() { return hook(); },
     notices: () => of('setNotice').map(([value]) => value).filter(Boolean),
     order: (...names) => log.map(([name]) => name).filter((name) => names.includes(name)),
@@ -130,10 +135,11 @@ async function library(t, { native = {}, path = [], restoring = [], entries = []
   };
 }
 
-async function remove(view, items) {
+async function remove(view, items, finished = true) {
   view.actions.requestTrash(items);
   await settle();
-  await view.actions.confirmTrashConfirmation();
+  const removing = view.actions.confirmTrashConfirmation();
+  if (finished) await removing;
   await settle();
 }
 
@@ -184,7 +190,7 @@ test('delete: the screen is free while entries are still being removed for good'
   const view = await library(t, { native: { isNetworkRoot: async () => true, purgeTrashEntry: () => slow } });
   await remove(view, [file('a')]);
   assert.equal(view.inFlight.current, false);
-  assert.equal(view.of('setLoading').at(-1)[0], false);
+  assert.equal(view.of('setLoading').length, 0);
   assert.equal(view.of('setLeavingPaths').at(-1)[0], null);
   assert.equal(view.of('setListing').length, 1);
   // Another delete may start meanwhile.
@@ -216,7 +222,8 @@ test('move: partial, blocked and unfinished results are not successes', async (t
   const cases = [
     [{ committed: 1, blocked: 2 }, ['skippedMove 2'], 1],
     [{ committed: 0, blocked: 1 }, ['renameBlocked'], 0],
-    [{ pending: true }, ['renamePending'], 0],
+    // What became of it is settled by reading the folder.
+    [{ pending: true }, ['renamePending'], 1],
   ];
   for (const [result, notices, refreshes] of cases) {
     await t.test(JSON.stringify(result), async (each) => {
@@ -239,7 +246,7 @@ test('rename: asks for the name, keeps the entry on screen and says nothing', as
   assert.equal(view.of('succeed').length, 0);
 });
 
-test('new folder: reports success, and only one operation runs at a time', async (t) => {
+test('new folder: reports success, and a move asked for meanwhile waits for it', async (t) => {
   let finish;
   const view = await library(t, { native: { createIndexedFolder: () => new Promise((done) => { finish = done; }) } });
   view.actions.requestFolder();
@@ -249,7 +256,123 @@ test('new folder: reports success, and only one operation runs at a time', async
   assert.equal(view.of('moveIndexedFiles').length, 0);
   finish('committed');
   await settle();
-  assert.equal(view.of('succeed').length, 1);
+  assert.equal(view.of('moveIndexedFiles').length, 1);
+  assert.equal(view.of('succeed').length, 2);
+  assert.equal(view.inFlight.current, false);
+});
+
+test('while files are changed the screen stays free, and every one asked for is off the list at once', async (t) => {
+  const steps = [];
+  const view = await library(t, { native: { trashSelected: () => new Promise((done) => { steps.push(done); }) } });
+  await remove(view, [file('a')], false);
+  await remove(view, [file('b')], false);
+  assert.equal(view.inFlight.current, false);
+  assert.equal(view.of('setLoading').length, 0);
+  assert.equal(steps.length, 1);
+  const leaving = () => view.of('setLeavingPaths').at(-1)[0];
+  assert.deepEqual([...leaving()], ['a', 'b']);
+  steps[0]('committed');
+  await settle();
+  // The first is done and the second is still hidden: neither flashes back.
+  assert.deepEqual([...leaving()], ['b']);
+  assert.equal(steps.length, 2);
+  steps[1]('blocked');
+  await settle();
+  assert.equal(leaving(), null);
+  assert.deepEqual(view.notices(), ['trashBlocked']);
+});
+
+test('an operation that fails outright does not stop the ones behind it', async (t) => {
+  const view = await library(t, { native: { trashSelected: async () => { throw new Error('share stopped answering'); } } });
+  await remove(view, [file('a')]);
+  view.actions.runChange([file('b')], undefined, ['out']);
+  await settle();
+  assert.deepEqual(view.notices(), ['trashBlocked']);
+  assert.equal(view.of('moveIndexedFiles').length, 1);
+  assert.equal(view.of('setLeavingPaths').at(-1)[0], null);
+});
+
+test('the list is asked only for what is new, and not at all when another folder is on screen', async (t) => {
+  const view = await library(t);
+  await remove(view, [file('a')]);
+  assert.deepEqual(view.of('readAndIndex')[0].slice(1), [[], 'root', { changesOnly: true }]);
+  view.screen.path = null;
+  await remove(view, [file('b')]);
+  assert.equal(view.of('readAndIndex').length, 1);
+  assert.equal(view.of('succeed').length, 2);
+});
+
+test('a list read for a folder that was left meanwhile is not put on screen', async (t) => {
+  let answer;
+  const view = await library(t, { native: { readAndIndex: () => new Promise((done) => { answer = done; }) } });
+  await remove(view, [file('a')], false);
+  view.screen.path = ['elsewhere'];
+  answer({ listing: listing(), indexed: true, recoveryPending: false });
+  await settle();
+  assert.equal(view.of('setListing').length, 0);
+  assert.equal(view.of('setLeavingPaths').at(-1)[0], null);
+});
+
+test('a move tells both folders that they changed', async (t) => {
+  const view = await library(t);
+  view.actions.runChange([{ ...file('a'), path: ['in'] }], undefined, ['out']);
+  await settle();
+  assert.deepEqual(view.of('changedFolders'), [[[['in'], ['out']]]]);
+});
+
+test('rename: the new name shows at once and goes when it is done or refused', async (t) => {
+  for (const result of [{ committed: 1, blocked: 0 }, { committed: 0, blocked: 1 }]) {
+    let finish;
+    const view = await library(t, { native: { moveIndexedFiles: () => new Promise((done) => { finish = done; }) } });
+    view.actions.requestRename(file('a'));
+    await view.answer('rename', 'b');
+    assert.deepEqual([...view.of('setPendingChanges').at(-1)[0].renaming], [['a', 'b']]);
+    finish(result);
+    await settle();
+    assert.equal(view.of('setPendingChanges').at(-1)[0].renaming, null);
+    assert.deepEqual(view.notices(), result.committed ? [] : ['renameBlocked']);
+    t.mock.timers.reset();
+  }
+});
+
+test('compress: the sources cannot be used for anything else until it is done', async (t) => {
+  let finish;
+  const view = await library(t, { native: { createZipFile: () => new Promise((done) => { finish = done; }) } });
+  view.actions.requestZip([file('a')]);
+  await view.answer('compress', 'pack');
+  assert.deepEqual([...view.of('setPendingChanges').at(-1)[0].held], ['a']);
+  finish('committed');
+  await settle();
+  assert.equal(view.of('setPendingChanges').at(-1)[0].held, null);
+});
+
+test('a failed task still says so after the next one in the queue went well', async (t) => {
+  const steps = [];
+  const view = await library(t, { native: { createZipFile: () => new Promise((done) => { steps.push(done); }) } });
+  for (const name of ['one', 'two']) { view.actions.requestZip([file(name)]); await view.answer('compress', name); }
+  steps[0]('unavailable');
+  await settle();
+  steps[1]('committed');
+  await settle();
+  assert.equal(view.actions.task.failure.title, 'compressFailed');
+});
+
+test('import: going to another folder keeps the picked files, and others cannot be picked until it ends', async (t) => {
+  let finish, picks = 0;
+  const view = await library(t, { native: { importPickedFile: () => new Promise((done) => { finish = done; }) } });
+  const pick = async () => { picks++; return [{ id: '1' }]; };
+  const running = view.actions.importFiles(pick);
+  await settle();
+  const released = view.of('releaseImportSources').length;
+  view.actions.resetTask();
+  await view.actions.importFiles(pick);
+  assert.equal(view.of('releaseImportSources').length, released);
+  assert.equal(picks, 1);
+  assert.deepEqual(view.notices(), ['importBusy']);
+  finish('committed');
+  await running;
+  await view.actions.importFiles(async () => []);
+  assert.equal(view.of('importPickedFile').length, 1);
   assert.equal(view.inFlight.current, false);
 });
 

@@ -39,6 +39,8 @@ import { useDisplayMeasurement, useListMeasured } from '../src/useDisplayMeasure
 import { useLibraryGrid } from '../src/useLibraryGrid';
 import { useLibraryStatus } from '../src/useLibraryStatus';
 import { createReflow, useLeaving } from '../src/reflow';
+import { nothingPending } from '../src/fileActionContext';
+import { isInUse } from '../src/hideEntries';
 import { useLanguage } from '../src/language';
 import { selectionPath, type MoveSelection } from '../src/moveSelection';
 import { pickImportFiles, pickImportPhotos, isSharedRoot, smbLastFailure } from '../src/rootFiles';
@@ -90,7 +92,7 @@ export default function Library() {
   const {
     path, listing, loading, indexed, partialAccess, recoveryPending,
     optimization, optimizationCancellable, selectionFailed, load, cancelOptimization, retryDirectory,
-    setListing, setIndexed, setPartialAccess, setRecoveryPending, setLoading, rememberMedia, handleDirectorySwipe, goBack, opening, canReturn, returnsElsewhere, resetNavigationHistory,
+    setListing, setIndexed, setPartialAccess, setRecoveryPending, setLoading, rememberMedia, handleDirectorySwipe, goBack, changedFolders, isShown, rememberVisit, opening, canReturn, returnsElsewhere, resetNavigationHistory,
   } = useLibraryNavigation({
     db, router, params, focused, text, inFlightRef: inFlight, setNotice, beginDisplayMeasurement,
     clearScrollPositions, queueScrollPosition, isScrollLocked,
@@ -105,13 +107,13 @@ export default function Library() {
     if (!loading) return restoreScrollPosition();
   }, [loading, path, restoreScrollPosition, restoreVersion]);
 
-  const [leavingPaths, setLeavingPaths] = useState<ReadonlySet<string> | null>(null);
+  const [pendingChanges, setPendingChanges] = useState(nothingPending);
   const [reflow] = useState(createReflow);
-  const leave = useLeaving(leavingPaths, reduceMotion, reflow);
+  const leave = useLeaving(pendingChanges.leaving, reduceMotion, reflow);
   const { query, setQuery, searchOpen, setSearchOpen, 
     filter, setFilter, chooseFilter, order, chooseOrder, showDescendants, setShowDescendants, setExpanded,
     expand, currentTree, expanding, files, searchingBelow, searchPartial } = useLibraryResults({
-      db, path, listing, indexed, leavingPaths: leave.hidden,
+      db, path, listing, indexed, leavingPaths: leave.hidden, renaming: pendingChanges.renaming,
     });
   usePreviewPrefetch(listing.status === 'complete' ? listing.rootId : '', path, files, focused && !loading);
   const currentColumns = columns;
@@ -132,8 +134,8 @@ export default function Library() {
       db, text, path, listing, indexed, restoringTrash, clearRestoringTrash: () => router.setParams({ restoreTrash: undefined }),
       inFlight, selected, selection, setSelected, setMoving, setListing, setIndexed, setRecoveryPending, setLoading, setNotice,
       succeed: notices.succeed,
-      onRefreshed: (result) => setPartialAccess(partialAccessFor(result)),
-      setLeavingPaths,
+      onRefreshed: (result, shown) => { setPartialAccess(partialAccessFor(result)); rememberVisit(shown, result); },
+      setPendingChanges, changedFolders, isShown,
       onCreated: (folder, name) => setCreated({ folder: folder.join('/') || '/', name }),
     });
 
@@ -191,14 +193,14 @@ export default function Library() {
     if (listing.status !== 'complete' || expanding || !item.stableIdentity) return null;
     if (!indexed && !(listing.partial && partialAccess?.listing === listing && partialAccess.keys.has(partialEntryKey(item)))) return null;
     const parent = 'parentPath' in item ? item.parentPath : path;
-    if (isReservedTrashPath([...parent, item.name])) return null;
+    if (isReservedTrashPath([...parent, item.name]) || isInUse(pendingChanges, [...parent, item.name])) return null;
     if (expand && !currentTree?.editable.has(parent.join('/'))) return null;
     return { rootId: listing.rootId, path: parent, name: item.name, expectedIdentity: item.stableIdentity, kind: item.kind };
   }
 
   const renderEntry = (item: ScannedEntry | LibraryMatch, index: number) => <LibraryEntry item={item} ctx={{
               highlighted: item === highlighted,
-              entryActionServices, reflow, fading: leave.fading, path, expand, selected, selectedPaths, loading, listing, files, currentColumns, colors, dark, reduceMotion,
+              entryActionServices, reflow, fading: leave.fading, renaming: pendingChanges.renaming, path, expand, selected, selectedPaths, loading, listing, files, currentColumns, colors, dark, reduceMotion,
               width, windowHeight, listViewportRef, listGeometryRevision, pendingPresses, previewIndex: index, previewVisible: visibleIndices.has(index), setContextMenuOpen,
               text, selection, readOnly, setFilter, setMoving, setNotice,
               requestRename, requestExtract, requestTrash, requestZip, toggleSelection, inFlight, load, rememberMedia,
@@ -313,7 +315,8 @@ export default function Library() {
           ]} />
           </View>
           </GestureDetector>
-          {!!moving?.length && <LibraryMoveSheet db={db} moving={moving} path={path} text={text} setMoving={setMoving} runChange={runChange} />}
+          {!!moving?.length && <LibraryMoveSheet db={db} moving={moving} path={path} text={text} setMoving={setMoving}
+            inUse={(folder) => isInUse(pendingChanges, folder)} runChange={runChange} />}
         </>
       ) : (
         <Text style={{ color: colors.text }}>

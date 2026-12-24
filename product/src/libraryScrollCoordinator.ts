@@ -55,5 +55,12 @@ export function createLibraryScrollCoordinator() {
       pending = null;
       return true;
     },
+    /** The list was moved to the saved position. It may report no scroll event for it, so a menu
+     * opened next would otherwise hold where the list was before. */
+    restored(request: { generation: number; offset: number }) {
+      if (pending !== request) return;
+      pending = null;
+      if (lastOffset !== request.offset) { lastOffset = request.offset; ++geometryRevision.current; }
+    },
   };
 }

@@ -99,6 +99,8 @@ final class MediaPagerController: UIViewController, UIScrollViewDelegate, UIGest
         pager.delegate = self
         pager.allowsPaging = { [weak self] pan in
             guard let self else { return true }
+            // A zoomed video is dragged around itself; photos hand their edge to the pager on their own.
+            if self.items[self.index].video && self.pages[self.index]?.zoomed == true { return false }
             return !self.touchesControls(pan)
         }
         view.addSubview(pager)
@@ -339,6 +341,10 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
     private let zoom = UIScrollView()
     private let imageView = UIImageView()
     private var fittedSize = CGSize.zero
+    private weak var videoSurface: UIView?
+    private var videoPan: UIPanGestureRecognizer?
+    private var videoScale: CGFloat = 1
+    private var videoOffset = CGPoint.zero
 
     init(video: Bool, resumeMs: Double, rate: Float) {
         self.video = video
@@ -350,7 +356,7 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    var zoomed: Bool { !video && zoom.zoomScale > zoom.minimumZoomScale + 0.01 }
+    var zoomed: Bool { video ? videoScale > 1.01 : zoom.zoomScale > zoom.minimumZoomScale + 0.01 }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -377,7 +383,11 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if !video && view.bounds.size != fittedSize { fit() }
+        guard view.bounds.size != fittedSize else { return }
+        if video {
+            fittedSize = view.bounds.size
+            resetVideoZoom()
+        } else { fit() }
     }
 
     func load(lease: MediaLease?) async -> Bool {
@@ -509,6 +519,14 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
         seek.cancelsTouchesInView = false
         seek.delegate = self
         controller.view.addGestureRecognizer(seek)
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinchedVideo(_:)))
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(pannedVideo(_:)))
+        for gesture in [pinch, pan] {
+            gesture.cancelsTouchesInView = false
+            gesture.delegate = self
+            controller.view.addGestureRecognizer(gesture)
+        }
+        videoPan = pan
         didEnd = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
         ) { [weak self] _ in
@@ -589,6 +607,62 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
         lease = nil
     }
 
+    // The player has no zoom of its own. Only the picture is scaled, so the controls stay as they are.
+    @objc private func pinchedVideo(_ gesture: UIPinchGestureRecognizer) {
+        guard let view = gesture.view else { return }
+        if videoSurface == nil { videoSurface = Self.playerSurface(in: view) }
+        guard videoSurface != nil else {
+            if gesture.state == .began { DiagnosticStore.shared.append("playback", "videoZoom", "unavailable", nil) }
+            return
+        }
+        guard gesture.state == .began || gesture.state == .changed else { return }
+        let next = min(5, max(1, videoScale * gesture.scale))
+        let point = gesture.location(in: view)
+        let finger = CGPoint(x: point.x - view.bounds.midX, y: point.y - view.bounds.midY)
+        // Keeps what is under the fingers where it is.
+        let change = next / videoScale
+        videoOffset = CGPoint(x: finger.x - (finger.x - videoOffset.x) * change,
+                              y: finger.y - (finger.y - videoOffset.y) * change)
+        videoScale = next
+        gesture.scale = 1
+        applyVideoZoom()
+    }
+
+    @objc private func pannedVideo(_ gesture: UIPanGestureRecognizer) {
+        let moved = gesture.translation(in: gesture.view)
+        gesture.setTranslation(.zero, in: gesture.view)
+        videoOffset = CGPoint(x: videoOffset.x + moved.x, y: videoOffset.y + moved.y)
+        applyVideoZoom()
+    }
+
+    private func applyVideoZoom() {
+        guard let surface = videoSurface, let layer = surface.layer as? AVPlayerLayer else { return }
+        let picture = layer.videoRect.size
+        let horizontal = max(0, (picture.width * videoScale - surface.bounds.width) / 2)
+        let vertical = max(0, (picture.height * videoScale - surface.bounds.height) / 2)
+        videoOffset = CGPoint(x: min(horizontal, max(-horizontal, videoOffset.x)),
+                              y: min(vertical, max(-vertical, videoOffset.y)))
+        surface.transform = CGAffineTransform(translationX: videoOffset.x, y: videoOffset.y)
+            .scaledBy(x: videoScale, y: videoScale)
+        surface.superview?.clipsToBounds = true
+    }
+
+    private func resetVideoZoom() {
+        videoScale = 1
+        videoOffset = .zero
+        videoSurface?.transform = .identity
+    }
+
+    private static func playerSurface(in view: UIView) -> UIView? {
+        if view.layer is AVPlayerLayer { return view }
+        for child in view.subviews { if let found = playerSurface(in: child) { return found } }
+        return nil
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        gestureRecognizer !== videoPan || zoomed
+    }
+
     @objc private func skipByTenSeconds(_ gesture: UITapGestureRecognizer) {
         guard let view = gesture.view, let player, let item = player.currentItem else { return }
         let position = player.currentTime().seconds
@@ -603,6 +677,10 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
         while let current = candidate {
             if current is UIControl { return false }
             candidate = current.superview
+        }
+        // Dragging the seek bar at the bottom must not also drag the picture.
+        if gestureRecognizer === videoPan, let view = gestureRecognizer.view {
+            return touch.location(in: view).y <= view.bounds.height - view.safeAreaInsets.bottom - 110
         }
         return true
     }

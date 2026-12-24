@@ -118,7 +118,7 @@ export function useLibraryListScroll<Item>() {
       listRef.current?.scrollToOffset({ offset: request.offset, animated: false });
       traceLibraryEvent('listRestore', { offset: request.offset, targetY: request.offset, active: false,
         locked: scroll.lockedOffset !== null, revision: scroll.geometryRevision.current });
-      scroll.finishRestore(request);
+      scroll.restored(request);
     });
     return () => cancelAnimationFrame(frame);
   }, [scroll]);

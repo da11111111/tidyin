@@ -8,6 +8,8 @@ import { readTrashManifest } from './trashManifest';
 import { removeFinishedTrashRecord } from './trashRecords';
 import { removePurgedIndexItems } from './trashPurgeIndex';
 import { goneFromBoth } from './goneFromBoth';
+import { takeChangeTurn } from './fileTurns';
+import { putSnapshotsBack, savedListsChanged, takeSnapshots } from './keptSnapshots';
 import type { SavedRestore, TrashRow } from './trashTypes';
 
 const restoring = new Set<string>();
@@ -27,6 +29,11 @@ export async function restoreTrash(db: SQLiteDatabase, rootId: string, entry: Tr
   const ids = { operation: await newTrashOperationID(db), item: await newTrashOperationID(db) };
   const destination = [...parent, name].join('/');
   if (destination === entry.trash_locator || (await observeFile(rootId, destination)).state !== 'absent') return 'blocked';
+  return takeChangeTurn(db, () => runRestore(db, rootId, entry, parent, destination, ids));
+}
+
+async function runRestore(db: SQLiteDatabase, rootId: string, entry: TrashRow, parent: readonly string[], destination: string,
+  ids: { operation: string; item: string }) {
   restoring.add(ids.operation);
   try {
     let reserved = false;
@@ -117,6 +124,7 @@ async function settleRestore(db: SQLiteDatabase, rootId: string, task: SavedRest
           rootId, task.destination, source.item_id,
         );
         if (existing) return;
+        const kept = await takeSnapshots(tx, rootId, [parent?.id ?? null]);
         const updated = await tx.runAsync(
           `UPDATE items SET parent_id = ?, display_name = CASE WHEN name = ? THEN display_name ELSE NULL END,
              name = ?, relative_path = ?, state = 'active'
@@ -136,8 +144,10 @@ async function settleRestore(db: SQLiteDatabase, rootId: string, task: SavedRest
         await tx.runAsync("UPDATE operation_items SET state = 'committed' WHERE id = ?;", task.task);
         await tx.runAsync("UPDATE operations SET state = 'committed', updated_at = ? WHERE id = ?;", Date.now(), task.operation);
         await removeFinishedTrashRecord(tx, rootId, task.trashId, 'restoring');
+        await putSnapshotsBack(tx, rootId, kept);
         committed = true;
       });
+      if (committed) savedListsChanged(rootId, [task.destination.split('/').slice(0, -1)]);
       return committed;
     },
   };

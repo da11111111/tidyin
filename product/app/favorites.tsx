@@ -1,5 +1,5 @@
 import { reportException } from '../src/diagnostics.ts';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from 'expo-router/react-navigation';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -29,6 +29,8 @@ export default function Favorites() {
   const [root, setRoot] = useState<string | null>(null);
   const [rows, setRows] = useState<MediaRow[]>([]);
   const [more, setMore] = useState(false);
+  // How many were asked for, so coming back or removing one does not return to the first page.
+  const asked = useRef(pageSize);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const notices = useNotices(text);
@@ -45,11 +47,12 @@ export default function Favorites() {
       try {
         const scope = await activeRootId();
         if (scope) await restoreDetachedMarks(db, scope).catch((error) => { reportException('favorites', 'restore', error); });
-        const page = scope ? await getFavorites(db, scope, pageSize) : [];
+        const limit = asked.current;
+        const page = scope ? await getFavorites(db, scope, limit) : [];
         if (!active) return;
         setRoot(scope);
         setRows(page);
-        setMore(page.length === pageSize);
+        setMore(page.length === limit);
         setError(false);
       } catch (error) { reportException('favorites', 'load', error);
         if (active) {
@@ -69,9 +72,10 @@ export default function Favorites() {
     setLoading(true);
     try {
       await setFavorite(db, root, item.id, false);
-      const page = await getFavorites(db, root, pageSize);
+      const limit = asked.current;
+      const page = await getFavorites(db, root, limit);
       setRows(page);
-      setMore(page.length === pageSize);
+      setMore(page.length === limit);
       setError(false);
     } catch (error) { reportException('favorites', 'refresh', error);
       fail();
@@ -89,6 +93,7 @@ export default function Favorites() {
         const shown = new Set(current.map(({ id }) => id));
         return [...current, ...page.filter(({ id }) => !shown.has(id))];
       });
+      asked.current += pageSize;
       setMore(page.length === pageSize);
       setError(false);
     } catch (error) { reportException('favorites', 'update', error);

@@ -87,6 +87,8 @@ export function optimizeSelectedDirectory(db: SQLiteDatabase, rootId: string, op
         if (!plan.cached && plan.revision === undefined) throw new Error('Folder revision is unavailable');
         // Descendants run beside user operations, so they never start recovery work.
         const background = plan.path.length > 0;
+        // Already saved: nothing is written for it, so going past it asks the database nothing more.
+        if (background && plan.cached) return { listing: plan.listing, indexed: true, recoveryPending: false, cached: true };
         const indexed = await traceOptimizationStep(7, () => readAndIndex(db, plan.path, rootId, plan.cached
           ? { useCache: true, indexOnly: true, background, signal, expectedDirectoryIdentity: plan.identity ?? undefined }
           : { scannedListing: plan.listing, signal, planned: true, background,
