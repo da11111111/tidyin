@@ -101,7 +101,7 @@ async function saveStagedFile(
     batch?: ImportedCopy[]; onMissing?: (names: string[]) => void },
 ) {
   if (signal.aborted) return 'cancelled';
-  if (!archiveLeafName(name)) return 'failed';
+  if (!archiveLeafName(name)) { reportDiagnostic('importFiles', 'refusedName'); return 'failed'; }
   const stateOf = async (leaf: string) => (await observeFile(rootId, [...folder, leaf].join('/'))).state;
   try {
     // An import never loses a file: a taken name gets a number. Archive results keep their name.
@@ -111,13 +111,16 @@ async function saveStagedFile(
       name = free;
     } else {
       const found = await stateOf(name);
-      if (found !== 'absent') return found === 'present' ? 'skipped' : 'failed';
+      if (found !== 'absent') {
+        reportDiagnostic('importFiles', found === 'present' ? 'destinationTaken' : 'destinationUnknown');
+        return found === 'present' ? 'skipped' : 'failed';
+      }
     }
   } catch (error) { reportException('importFiles', 'inspect', error); return 'unavailable'; }
   let task: Awaited<ReturnType<typeof startFileImport>>;
   try { task = await startFileImport(db, rootId, folder, name, token, operation.kind); }
   catch (error) { reportException('importFiles', 'journalStart', error); return 'unavailable'; }
-  if (!task) return 'failed';
+  if (!task) { reportDiagnostic('importFiles', 'journalRefused'); return 'failed'; }
   const finish = (state: Parameters<typeof finishFileImport>[3], failure?: StageFailure | 'missing') =>
     finishFileImport(db, task.operation, task.item, state, failure);
   let stage = 'stage';
@@ -126,6 +129,7 @@ async function saveStagedFile(
     if (signal.aborted) { await finish('cancelled'); return 'cancelled'; }
     const staged = await operation.stage(task.staged);
     if (staged.status !== 'verified') {
+      reportDiagnostic('importFiles', 'stage' + staged.status.replace(/[^A-Za-z0-9]/g, ''));
       if (staged.status === 'missing') operation.onMissing?.(staged.names);
       const evidence = await observeFile(rootId, task.staged);
       const failure = staged.status === 'cancelled' ? undefined : staged.status;
