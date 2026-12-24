@@ -29,7 +29,8 @@ import { LibraryGridPopover } from '../src/LibraryGridPopover';
 import type { PopoverAnchor } from '../src/AnchoredPopover';
 import { libraryStyles as styles } from '../src/libraryStyles';
 import { useLabels } from '../src/labels';
-import { ActionButton, ui } from '../src/ui';
+import { ui } from '../src/ui';
+import { StartButton } from '../src/StartButton';
 import { DeleteConfirmationModal } from '../src/DeleteConfirmationModal';
 import { LibraryBreadcrumb } from '../src/LibraryBreadcrumb';
 import { LibraryHeader } from '../src/LibraryHeader';
@@ -321,7 +322,7 @@ export default function Library() {
       ) : listing.status === 'unselected' ? (
         // Nothing chosen yet: the folder screen offers both this device and a shared folder.
         <View style={styles.firstFolder}>
-          <ActionButton primary title="Let's tidyin" testID="library.start"
+          <StartButton reduceMotion={reduceMotion}
             onPress={traceLibraryButton('buttonChooseFolder', () => router.push('/folders'))} />
         </View>
       ) : (
