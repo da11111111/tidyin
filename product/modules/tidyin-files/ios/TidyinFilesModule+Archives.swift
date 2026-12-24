@@ -78,6 +78,32 @@ extension TidyinFilesModule {
         }
     }
 
+    func canWriteShare(_ scope: String) -> Bool {
+        do {
+            guard let record = try bookmark.managedShare(scope) else { return false }
+            return bookmark.share.writable(record)
+        } catch {
+            tidyinDiagnostic("smb", "isWritable", error)
+            return false
+        }
+    }
+
+    func shareRefusedWrite(_ scope: String) -> Bool {
+        do {
+            guard let record = try bookmark.managedShare(scope) else { return false }
+            return bookmark.share.writeDenied(record)
+        } catch {
+            tidyinDiagnostic("smb", "writeDenied", error)
+            return false
+        }
+    }
+
+    /// The upload to a share has to stop with the rest of the import.
+    func stopImport() {
+        importSources.cancel()
+        bookmark.share.archive.cancel()
+    }
+
     func stageZip(scope: String, temporary: String, entries: [[String: String]]) -> [String: Any] {
         if let record = diagnosticOptional("compress", "share", { try bookmark.managedShare(scope) }) ?? nil {
             return onShare(record, operation: "compress", temporary: temporary, inputs: entries) { scratch, check, progress in

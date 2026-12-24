@@ -507,10 +507,7 @@ public final class TidyinFilesModule: Module {
             }
         }
 
-        Function("cancelImport") {
-            self.importSources.cancel()
-            self.bookmark.share.archive.cancel()
-        }
+        Function("cancelImport") { () -> Void in self.stopImport() }
         Function("releaseImportSources") { self.importSources.release() }
         AsyncFunction("removeImportedOriginal") { (scope: String, token: String, path: String, identity: String, digest: String) -> Bool in
             do {
@@ -785,17 +782,9 @@ public final class TidyinFilesModule: Module {
             diagnosticOptional("smb", "isShared") { try self.bookmark.managedShare(scope) != nil } ?? false
         }
 
-        Function("isWritableShare") { (scope: String) -> Bool in
-            diagnosticOptional("smb", "isWritable") {
-                try self.bookmark.managedShare(scope).map { self.bookmark.share.writable($0) }
-            } ?? nil ?? false
-        }
+        Function("isWritableShare") { (scope: String) -> Bool in self.canWriteShare(scope) }
 
-        Function("smbWriteDenied") { (scope: String) -> Bool in
-            diagnosticOptional("smb", "writeDenied") {
-                try self.bookmark.managedShare(scope).map { self.bookmark.share.writeDenied($0) }
-            } ?? nil ?? false
-        }
+        Function("smbWriteDenied") { (scope: String) -> Bool in self.shareRefusedWrite(scope) }
 
         Function("smbLastFailure") { () -> [String: String]? in
             let active = diagnosticOptional("smb", "lastFailure") { try self.bookmark.managedShare() }
@@ -843,7 +832,7 @@ public final class TidyinFilesModule: Module {
             }
         }
 
-        AsyncFunction("moveExclusive") { (scope: String, source: String, destination: String, expected: String) in
+        AsyncFunction("moveExclusive") { (scope: String, source: String, destination: String, expected: String) throws -> Void in
             do {
             let from = try RelativeFileAddress(source)
             let to = try RelativeFileAddress(destination)
@@ -876,7 +865,7 @@ public final class TidyinFilesModule: Module {
             }
         }
 
-        AsyncFunction("createFolder") { (scope: String, path: String) in
+        AsyncFunction("createFolder") { (scope: String, path: String) throws -> Void in
             do {
             let address = try RelativeFileAddress(path)
             if let record = try self.bookmark.managedShare(scope) {
