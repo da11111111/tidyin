@@ -34,16 +34,15 @@ test('photos and videos page through one viewer without reopening it', () => {
   assert.match(open, /mediaItems: JSON\.stringify/);
 });
 
-test('mediation privacy settings are applied before SDK initialization', () => {
-  const privacy = readFileSync(new URL('../modules/tidyin-files/ios/AdMediationPrivacy.swift', import.meta.url), 'utf8');
-  const monetization = readFileSync(new URL('../modules/tidyin-files/ios/Monetization.swift', import.meta.url), 'utf8');
-  for (const call of ['ALPrivacySettings.setHasUserConsent(false)', 'ALPrivacySettings.setDoNotSell(true)',
-    'UnityAds.setUserConsent(false)', 'UnityAds.setUserOptOut(true)', 'UnityAds.setNonBehavioral(true)']) {
-    assert.ok(privacy.includes(call));
+// Ads are AdMob only (DEC-2026-12-24-ADMOB-ONLY): another ad library changes what the store disclosure has to say.
+test('no other ad network is built into the app', () => {
+  const active = (path, comment) => readFileSync(new URL(`../modules/tidyin-files/ios/${path}`, import.meta.url), 'utf8')
+    .split('\n').filter((line) => !line.trim().startsWith(comment)).join('\n');
+  assert.match(active('TidyinFiles.podspec', '#'), /dependency 'Google-Mobile-Ads-SDK'/);
+  assert.doesNotMatch(active('TidyinFiles.podspec', '#'), /AppLovin|Unity|Mediation/);
+  for (const file of ['AdMediationPrivacy.swift', 'Monetization.swift']) {
+    assert.doesNotMatch(active(file, '//'), /AppLovin|UnityAds|ALPrivacy|AdMediationPrivacy/);
   }
-  const configured = monetization.indexOf('AdMediationPrivacy.configure()');
-  const started = monetization.indexOf('MobileAds.shared.start()');
-  assert.ok(configured >= 0 && started > configured);
 });
 
 test('ad display days are recorded only on the SDK impression callback', () => {
