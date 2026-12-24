@@ -2926,6 +2926,28 @@
       "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-FIRST-SCREEN-BUTTON",
+      "decision_date": "2026-12-24",
+      "decision": "管理フォルダを選んでいない時の最初の画面は、「Let's」とアプリアイコンのボタン1つにする。押すと設定の管理フォルダの画面を開く。待機中はボタンを動かす。",
+      "grounds": "最初の画面にPCの共有へつなぐ入口がなかったため。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "設定の管理フォルダ選択に飛ばしてあげるべきでは。",
+          "Letsをアイコンの上に",
+          "何もしてない時、動かして。"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_device_preview_confirmed",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
     }
   ]
 }
