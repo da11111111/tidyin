@@ -28,6 +28,10 @@ Windowsで型チェック、lint、単体試験62件、Expo依存確認、finger
 3. 起動から初表示、検索と並び替え、スクロールのフレーム落ち、メモリピーク、サムネイル時間と容量、電池と発熱を測る。取込・移動・解凍も同条件で記録する。
 4. 中断・容量不足・権限失効・外部変更の後に原本ハッシュとDBを照合する。5万・10万件は初期リリース合格後に評価する。
 
+## ストアへ送るビルド
+
+GitHub Actions の iOS Build を `app_store=true` で起動すると、ReleaseビルドをApp Store Connectへ送る（DEC-2026-12-24-STORE-UPLOAD）。署名はApp Store ConnectのAPIキーによるAppleの自動署名を使い、証明書と秘密鍵をリポジトリや成果物に置かない。必要な設定はSecretsの `APP_STORE_CONNECT_KEY_ID`・`APP_STORE_CONNECT_ISSUER_ID`・`APP_STORE_CONNECT_PRIVATE_KEY` と、Variablesの `APPLE_TEAM_ID`・AdMobの2つのID。ビルド番号は実行番号。広告は承認するまで無効。審査へ出すビルドは[BRANCH_STRATEGY.md](BRANCH_STRATEGY.md)のリリースブランチから送る。`develop`などから送ったビルドはTestFlightでの確認にだけ使う。
+
 ## 公開証拠台帳
 
 `spec/release-evidence.json` に `TEST_SPEC.md` の T01〜T30 と以下の公開条件を登録した。実行済みの証拠が揃った項目のみ `passed` にし、`date` に YYYY-MM-DD、`evidence` にリポジトリ内の記録ファイルまたは認証付きの記録へのHTTPSリンクを記入する。秘密情報・原本名・パスは記録しない。
