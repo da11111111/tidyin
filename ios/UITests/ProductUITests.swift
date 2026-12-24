@@ -22,8 +22,12 @@ class ProductUITestCase: XCTestCase {
     func tapContextAction(_ action: String, for item: String, in app: XCUIApplication,
                           file: StaticString = #filePath, line: UInt = #line) {
         // A grid card opens its menu by long press.
-        let cards = ["library.item.", "library.folder.", "library.media."].map { element($0 + item, in: app) }
-        guard let card = cards.first(where: { $0.waitForExistence(timeout: 2) }) else {
+        // Waits for whichever of the three it is at once: just after a launch the list can take
+        // longer to appear than a short wait for each in turn.
+        let identifiers = ["library.item.", "library.folder.", "library.media."].map { $0 + item }
+        let card = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier IN %@", identifiers)).firstMatch
+        guard card.waitForExistence(timeout: 20) else {
             XCTFail("library card \(item)", file: file, line: line)
             return
         }

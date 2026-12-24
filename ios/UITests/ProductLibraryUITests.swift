@@ -148,7 +148,10 @@ final class ProductLibraryUITests: ProductUITestCase {
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 3))
         tap("viewer.close", in: app)
         tap("tab.history", in: app)
-        waitFor("history.position.tidyin-video.mp4", in: app)
+        waitFor("screen.history", in: app)
+        // The screen is written out on failure, to tell an empty history from a row the test cannot see.
+        XCTAssertTrue(element("history.position.tidyin-video.mp4", in: app).waitForExistence(timeout: 20),
+                      app.debugDescription)
         XCTAssertNotEqual(element("history.position.tidyin-video.mp4", in: app).label, "0:00")
     }
 

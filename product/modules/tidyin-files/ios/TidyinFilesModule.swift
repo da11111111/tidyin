@@ -228,9 +228,12 @@ public final class TidyinFilesModule: Module {
             if operation == "runtime" && stage == "fatal" { DiagnosticStore.shared.flushForFatal() }
         }
         Function("recordPerformance") { (stage: String, elapsedMs: Int, count: Int, cached: Bool) in
-            let allowed = ["bridgeRoundTrip", "bridgeAndQueue", "cacheLookup", "dbRecovery", "dbIndex",
-                           "refreshTotal", "selectionToDisplay"]
-            guard allowed.contains(stage), elapsedMs >= 0, count >= -1 else { return tidyinGaveUp(()) }
+            let allowed = ["bridgeRoundTrip", "bridgeAndQueue", "cacheLookup", "changesRoundTrip", "dbRecovery",
+                           "dbIndex", "descendantOptimization", "refreshTotal",
+                           "selectionToDisplay"]
+            // The queue names its stages after the kind of change, such as queueRunDelete.
+            let queued = stage.range(of: "^queue[A-Za-z]{1,30}$", options: .regularExpression) != nil
+            guard allowed.contains(stage) || queued, elapsedMs >= 0, count >= -1 else { return tidyinGaveUp(()) }
             let value = "count\(count < 0 ? 0 : count)" + (cached ? "Cached" : "Fresh")
             DiagnosticStore.shared.append("folderPerformance", stage, "success", nil,
                                           elapsedMs: elapsedMs, value: value)
