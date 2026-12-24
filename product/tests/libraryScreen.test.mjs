@@ -22,7 +22,7 @@ const stubs = {
   'react-native': `export const Alert = { alert() {}, prompt: (title, message, buttons) => { globalThis.asked = buttons; } };`,
 };
 const device = { './rootFiles': ['watchDirectoryProgress', 'selectRoot', 'validateDirectory', 'getThumbnail', 'readDirectoryChanges', 'isNetworkRoot', 'purgeTrash', 'verifyTrashContents', 'stageZipExtraction', 'stageZip', 'stageRarExtraction', 'stageImport', 'discardStagedImport', 'trashUptimeMs', 'readDirectory', 'observeFile', 'moveExclusive', 'keepsNoTrash', 'createFolder', 'appTrashAvailable', 'activeRootId',
-  'isSharedRoot', 'retireShareSources', 'pickImportFiles', 'rarHeaders', 'releaseImportSources', 'removeImportedOriginal', 'cancelArchive', 'cancelImport',
+  'isSharedRoot', 'retireShareSources', 'smbWriteDenied', 'pickImportFiles', 'rarHeaders', 'releaseImportSources', 'removeImportedOriginal', 'cancelArchive', 'cancelImport',
   'watchArchiveProgress', 'watchImportProgress'] };
 registerHooks({
   resolve(specifier, context, next) {
@@ -414,7 +414,7 @@ async function acting(t) {
   const p = await phone(t);
   const below = (path) => [...p.files.keys()].filter((key) => key === path || key.startsWith(path + '/'));
   Object.assign(globalThis.device, {
-    keepsNoTrash: async () => false, appTrashAvailable: () => false, trashUptimeMs: () => null, releaseImportSources: () => {},
+    keepsNoTrash: async () => false, appTrashAvailable: () => false, trashUptimeMs: () => null, releaseImportSources: () => {}, smbWriteDenied: () => false,
     createFolder: async (_root, path) => { p.add(path, 'folder'); },
     moveExclusive: async (_root, { source, destination }) => {
       const gate = p.disk.gates?.shift();

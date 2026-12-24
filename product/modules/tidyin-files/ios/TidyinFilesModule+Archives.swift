@@ -15,15 +15,66 @@ extension TidyinFilesModule {
                 reportedAt = now
                 self.sendEvent("onImportProgress", ["id": token, "copied": Double(copied), "total": Double(total)])
             }
-            let copy = try bookmark.withSelectedRoot(matching: scope) { root in
+            func take(_ root: URL, _ temporary: RelativeFileAddress,
+                      _ progress: (UInt64, UInt64) -> Void) throws -> VerifiedCopy {
                 if let photoURL {
-                    return try importSources.stageRepresentation(photoURL, root: root, temporary: address, progress: progress)
+                    return try importSources.stageRepresentation(photoURL, root: root, temporary: temporary, progress: progress)
                 }
-                return try importSources.stage(id: token, root: root, temporary: address, progress: progress)
+                return try importSources.stage(id: token, root: root, temporary: temporary, progress: progress)
             }
+            if let record = try bookmark.managedShare(scope) {
+                // Checked on the device first, then written to the share once under the app's own name.
+                return try withScratch("import") { scratch in
+                    let staged = try RelativeFileAddress(address.name)
+                    var size: UInt64 = 0
+                    let copy = try take(scratch, staged) { copied, total in
+                        size = total
+                        progress(copied / 2, total)
+                    }
+                    let identity = try bookmark.share.put(record, local: staged.url(in: scratch), staged: temporary,
+                                                          checkCancellation: { try self.importSources.checkCancellation() },
+                                                          sent: { _ in })
+                    progress(size, size)
+                    return ["status": "verified", "fingerprint": identity, "sha256": copy.sha256, "bytes": Double(copy.size)]
+                }
+            }
+            let copy = try bookmark.withSelectedRoot(matching: scope) { try take($0, address, progress) }
             return ["status": "verified", "fingerprint": copy.fingerprint, "sha256": copy.sha256, "bytes": Double(copy.size)]
         } catch {
             return tidyinFailure("import", "stage", error)
+        }
+    }
+
+    private func withScratch<T>(_ operation: String, _ body: (URL) throws -> T) throws -> T {
+        let files = FileManager.default
+        let scratch = files.temporaryDirectory.appendingPathComponent("tidyin-\(operation)-" + UUID().uuidString,
+                                                                      isDirectory: true)
+        try files.createDirectory(at: scratch, withIntermediateDirectories: false)
+        defer { tidyinCleanup(operation, "removeScratch") { try files.removeItem(at: scratch) } }
+        return try body(scratch)
+    }
+
+    /// The same check as on the device, on copies of both files taken from the share.
+    func sameShareBytes(_ record: FolderRecord, staged: String, fingerprint: String,
+                        candidate: String, candidateIdentity: String) throws -> Bool {
+        try withScratch("compare") { scratch in
+            let first = try bookmark.share.download(record, path: staged, expected: fingerprint, under: scratch)
+            let second = try bookmark.share.download(record, path: candidate, expected: candidateIdentity, under: scratch)
+            return FileManager.default.contentsEqual(atPath: first.path, andPath: second.path)
+        }
+    }
+
+    /// Removes the picked original only after what reached the share reads back as the same bytes.
+    func removeShareImportedOriginal(_ record: FolderRecord, token: String, path: String,
+                                     identity: String, digest: String) throws -> Bool {
+        try withScratch("original") { scratch in
+            try bookmark.share.download(record, path: path, expected: identity, under: scratch)
+            let address = try RelativeFileAddress(path)
+            guard case .present(let copied?) = ExclusiveMove.observe(root: scratch, address: address) else {
+                return tidyinGaveUp(false)
+            }
+            return try importSources.removeOriginal(id: token, root: scratch, destination: address,
+                                                    identity: copied, digest: digest)
         }
     }
 

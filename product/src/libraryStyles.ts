@@ -16,6 +16,7 @@ export const libraryStyles = StyleSheet.create({
   breadcrumbText: { fontSize: 15, fontWeight: '600' },
   // Only as wide as the name, so the "›" sits right after it.
   rootName: { flexShrink: 1 },
+  firstFolder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   folderBack: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   rootLabel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   searchBar: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, borderRadius: 11, paddingHorizontal: 10 },

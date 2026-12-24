@@ -30,6 +30,7 @@ import type { PopoverAnchor } from '../src/AnchoredPopover';
 import { libraryStyles as styles } from '../src/libraryStyles';
 import { useLabels } from '../src/labels';
 import { ui } from '../src/ui';
+import { StartButton } from '../src/StartButton';
 import { DeleteConfirmationModal } from '../src/DeleteConfirmationModal';
 import { LibraryBreadcrumb } from '../src/LibraryBreadcrumb';
 import { LibraryHeader } from '../src/LibraryHeader';
@@ -43,7 +44,7 @@ import { nothingPending } from '../src/fileActionContext';
 import { isInUse } from '../src/hideEntries';
 import { useLanguage } from '../src/language';
 import { selectionPath, type MoveSelection } from '../src/moveSelection';
-import { pickImportFiles, pickImportPhotos, isSharedRoot, smbLastFailure } from '../src/rootFiles';
+import { pickImportFiles, pickImportPhotos, isReadOnlyShare, smbLastFailure } from '../src/rootFiles';
 import type { ScannedEntry } from '../src/scanPlan';
 import type { ZipSelection } from '../src/zipSelection';
 import type { LibraryMatch } from '../src/searchLibrary';
@@ -223,8 +224,8 @@ export default function Library() {
   const status = useStatusCard(useLibraryStatus({ text, listing, recoveryPending, path, load, task, notices }), text, true);
   if (addOpen && (loading || !focused)) setAddOpen(false);
   const pickAdd = (run: () => void) => () => { setAddOpen(false); run(); };
-  // A share the app connects to itself can be looked at, not changed.
-  const readOnly = listing.status === 'complete' && isSharedRoot(listing.rootId);
+  // A share is changed only where the server says this account may write.
+  const readOnly = listing.status === 'complete' && isReadOnlyShare(listing.rootId);
   const sharedFailure = listing.status === 'complete' || listing.status === 'unselected' ? null : smbLastFailure();
   const addActions: AddAction[] = indexed && !expanding && !readOnly ? [
     { symbol: 'folder.badge.plus', label: text.createFolder, onPress: pickAdd(requestFolder) },
@@ -243,7 +244,7 @@ export default function Library() {
         cancelLabel={text.cancel} onCancel={optimizationCancellable ? cancelOptimization : undefined} />
       <LibraryHeader status={status} text={text} searchOpen={searchOpen} setSearchOpen={setSearchOpen} query={query}
         setQuery={setQuery} setNotice={setNotice} addOpen={addOpen} setAddOpen={setAddOpen} loading={loading} reduceMotion={reduceMotion} />
-      {listing.status !== 'complete' && !loading && <Button title={text.chooseFolder} onPress={traceLibraryButton('buttonChooseFolder', () => { void load([], true); })} />}
+      {listing.status !== 'complete' && listing.status !== 'unselected' && !loading && <Button title={text.chooseFolder} onPress={traceLibraryButton('buttonChooseFolder', () => { void load([], true); })} />}
       {!loading && listing.status !== 'complete' && listing.status !== 'unselected' &&
         <Button title={text.retry} testID="library.retry" onPress={traceLibraryButton('buttonRetry', () => {
           retryDirectory();
@@ -318,9 +319,15 @@ export default function Library() {
           {!!moving?.length && <LibraryMoveSheet db={db} moving={moving} path={path} text={text} setMoving={setMoving}
             inUse={(folder) => isInUse(pendingChanges, folder)} runChange={runChange} />}
         </>
+      ) : listing.status === 'unselected' ? (
+        // Nothing chosen yet: the folder screen offers both this device and a shared folder.
+        <View style={styles.firstFolder}>
+          <StartButton reduceMotion={reduceMotion}
+            onPress={traceLibraryButton('buttonChooseFolder', () => router.push('/folders'))} />
+        </View>
       ) : (
         <Text style={{ color: colors.text }}>
-          {sharedFailure ? smbFailureText(sharedFailure, text) : listing.status === 'unselected' ? text.chooseFolderHint
+          {sharedFailure ? smbFailureText(sharedFailure, text)
             : listing.status === 'needs_access' ? text.folderAccess
               : listing.status === 'missing' ? text.folderMissing : text.folderUnavailable}
         </Text>

@@ -59,7 +59,7 @@ final class SelectedImportFiles {
         cancelled = true
     }
 
-    private func checkCancellation() throws {
+    func checkCancellation() throws {
         lock.lock()
         defer { lock.unlock() }
         if cancelled { throw CancellationError() }

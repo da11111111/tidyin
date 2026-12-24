@@ -63,6 +63,8 @@ type RootFilesModule = {
   smbManage?: (server: string, user: string, password: string, share: string, path: string, remember: boolean) => Promise<SmbAnswer>;
   smbCancel?: () => void;
   isSharedRoot?: (rootId: string) => boolean;
+  isWritableShare?: (rootId: string) => boolean;
+  smbWriteDenied?: (rootId: string) => boolean;
   retireShareSources?: (rootId: string) => Promise<'committed' | 'partial' | 'blocked'>;
   smbLastFailure?: () => { reason: string; code: string; step?: string } | null;
   probeRoot?: (check: ProbeCheck, attempts: number, intervalMs: number) => Promise<ProbeRow[]>;
@@ -297,6 +299,12 @@ export function smbFolders(server: string, user: string, password: string, share
 }
 export function smbCancel() { rootFiles?.smbCancel?.(); }
 export function isSharedRoot(rootId: string) { return rootFiles?.isSharedRoot?.(rootId) ?? false; }
+/** A share this account may only read, as the server itself says. A build that cannot ask stays read only. */
+export function isReadOnlyShare(rootId: string) {
+  return isSharedRoot(rootId) && !(rootFiles?.isWritableShare?.(rootId) ?? false);
+}
+/** The server refused the last write to this share. */
+export function smbWriteDenied(rootId: string) { return rootFiles?.smbWriteDenied?.(rootId) ?? false; }
 export function retireShareSources(rootId: string) {
   return rootFiles?.retireShareSources?.(rootId) ?? Promise.resolve('blocked' as const);
 }

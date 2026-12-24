@@ -28,7 +28,8 @@
     "smbEdit": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Edit connection"}},"ja": {"stringUnit": {"state": "translated","value": "編集"}}}},
     "smbOpenSettings": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Open Settings"}},"ja": {"stringUnit": {"state": "translated","value": "設定を開く"}}}},
     "smbNeedsUpdate": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "Update the app to use this."}},"ja": {"stringUnit": {"state": "translated","value": "この機能はアプリの更新後に使えます。"}}}},
-    "smbReadOnly": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "SMB folders are read-only for now."}},"ja": {"stringUnit": {"state": "translated","value": "SMB接続のフォルダは、今は読み取り専用です。"}}}},
+    "smbReadOnly": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The server allows reading only."}},"ja": {"stringUnit": {"state": "translated","value": "サーバー側で読み取り専用です。"}}}},
+    "smbWriteDenied": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "You do not have permission to write here."}},"ja": {"stringUnit": {"state": "translated","value": "書き込みの権限がありません。"}}}},
     "smbErrorNotFound": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The server was not found. Check the address and that you are on the same Wi-Fi."}},"ja": {"stringUnit": {"state": "translated","value": "サーバーが見つかりません。アドレスと、同じWi-Fiにいるかを確認してください。"}}}},
     "smbErrorTimeout": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "No answer from the server. Check that the computer is awake and on the same Wi-Fi."}},"ja": {"stringUnit": {"state": "translated","value": "サーバーから応答がありません。PCがスリープしていないか、同じWi-Fiにいるかを確認してください。"}}}},
     "smbErrorRefused": {"localizations": {"en": {"stringUnit": {"state": "translated","value": "The server refused the connection. Check that file sharing is turned on."}},"ja": {"stringUnit": {"state": "translated","value": "接続を拒否されました。ファイル共有がオンか確認してください。"}}}},
@@ -395,22 +396,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "No items to display."
-          }
-        }
-      }
-    },
-    "chooseFolderHint": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPhoneの「ファイル」からフォルダを選択してください。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a folder from Files."
           }
         }
       }
