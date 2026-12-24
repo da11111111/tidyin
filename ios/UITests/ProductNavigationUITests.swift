@@ -9,7 +9,7 @@ final class ProductNavigationUITests: ProductUITestCase {
     }
 
     func testSettingsDetailsAlwaysReturnToTheirParent() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launch()
         tap("tab.settings", in: app)
         for (row, back) in [
@@ -36,7 +36,7 @@ final class ProductNavigationUITests: ProductUITestCase {
     }
 
     func testLanguagePersistsAcrossLaunchAndCanBeRestored() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launch()
         tap("tab.settings", in: app)
         let row = element("settings.language", in: app)
@@ -55,7 +55,7 @@ final class ProductNavigationUITests: ProductUITestCase {
     }
 
     func testFourTabsAndThemePersistsAcrossLaunches() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launch()
         waitFor("screen.library", in: app)
         tap("tab.favorites", in: app)

@@ -334,7 +334,7 @@ jobs:
         run: |
           set -euo pipefail
           app="$RUNNER_TEMP/tidyin-product-simulator/Build/Products/Release-iphonesimulator/tidyin.app"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = local.tidyin.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.tidyin.app
           executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
           test "$(xcrun lipo -archs "$app/$executable")" = "$(uname -m)"
           /usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes' "$app/Info.plist" | grep -q processing
@@ -379,7 +379,7 @@ jobs:
           set -euo pipefail
           xcrun simctl status_bar "$SIMULATOR_ID" override --time "9:41" --batteryState charged --batteryLevel 100
           bundle=local.tidyin.probe
-          if [[ "$BUILD_TARGET" == product ]]; then bundle=local.tidyin.app; fi
+          if [[ "$BUILD_TARGET" == product ]]; then bundle=com.tidyin.app; fi
           xcrun simctl launch --terminate-running-process "$SIMULATOR_ID" "$bundle"
           sleep 3
           xcrun simctl io "$SIMULATOR_ID" screenshot "$RUNNER_TEMP/tidyin-results/tidyin-iphone.png"

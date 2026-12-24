@@ -17,7 +17,7 @@ read_plist() { "$buddy" -c "Print :$1" "$plist"; }
 validate_app() {
   [[ -f "$plist" && ! -e "$output" ]] || fail 'Missing app or output already exists'
   [[ "$(read_plist CFBundleSupportedPlatforms:0)" == iPhoneOS ]] || fail 'Expected an iPhoneOS device build'
-  [[ "$(read_plist CFBundleIdentifier)" == local.tidyin.app ]] || fail 'Unexpected bundle identifier'
+  [[ "$(read_plist CFBundleIdentifier)" == com.tidyin.app ]] || fail 'Unexpected bundle identifier'
   executable=$(read_plist CFBundleExecutable)
   [[ -n "$executable" && "$executable" != */* && -f "$app/$executable" ]] || fail 'Missing app executable'
 

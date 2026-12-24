@@ -2,7 +2,7 @@ import XCTest
 
 final class ProductLibraryUITests: ProductUITestCase {
     func testFolderBackAppearsOnlyBelowRootAndReturnsToRoot() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         waitFor("library.folder.tidyin-gallery", in: app)
@@ -15,7 +15,7 @@ final class ProductLibraryUITests: ProductUITestCase {
     }
 
     func testPhotoUsesNativeQuickLookAndReturnsToLibrary() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         tap("library.folder.tidyin-gallery", in: app)
@@ -26,7 +26,7 @@ final class ProductLibraryUITests: ProductUITestCase {
     }
 
     func testHorizontalSwipeNavigatesDirectoryAndReturnsForward() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         tap("library.folder.tidyin-gallery", in: app)
@@ -48,7 +48,7 @@ final class ProductLibraryUITests: ProductUITestCase {
     }
 
     func testRenamesAndMovesAGeneratedFileInTheSimulator() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         waitFor("library.item.tidyin-fixture.txt", in: app)
@@ -76,7 +76,7 @@ final class ProductLibraryUITests: ProductUITestCase {
     }
 
     func testDescendantToggleKeepsSameNamedPhotosDistinct() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         waitFor("library.folder.tidyin-gallery", in: app)
@@ -98,7 +98,7 @@ final class ProductLibraryUITests: ProductUITestCase {
     }
 
     func testLibraryLayoutsAndMediaPresentation() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         tap("library.folder.tidyin-gallery", in: app)
@@ -123,7 +123,7 @@ final class ProductLibraryUITests: ProductUITestCase {
     }
 
     func testSortPopoverSelectsFieldAndDirection() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         waitFor("library.folder.tidyin-gallery", in: app)
@@ -139,7 +139,7 @@ final class ProductLibraryUITests: ProductUITestCase {
     }
 
     func testVideoRecordsPlaybackPosition() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         tap("library.folder.tidyin-gallery", in: app)

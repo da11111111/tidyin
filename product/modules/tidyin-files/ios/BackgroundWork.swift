@@ -28,7 +28,7 @@ final class BackgroundWork {
     #if compiler(>=6.2)
     @available(iOS 26.0, *)
     private func submit(id: String, title: String, subtitle: String) -> Bool {
-        let identifier = (Bundle.main.bundleIdentifier ?? "local.tidyin.app") + ".processing." + id
+        let identifier = (Bundle.main.bundleIdentifier ?? "com.tidyin.app") + ".processing." + id
         let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { [weak self] task in
             Task { @MainActor in
                 guard let self, let task = task as? BGContinuedProcessingTask else { return }
