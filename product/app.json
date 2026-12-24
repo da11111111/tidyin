@@ -22,7 +22,7 @@
       },
       "infoPlist": { "NSFaceIDUsageDescription": "Use Face ID to unlock tidyin.", "CFBundleAllowMixedLocalizations": true,
         "BGTaskSchedulerPermittedIdentifiers": ["com.tidyin.app.processing.*"], "UIBackgroundModes": ["processing"] },
-      "supportsTablet": true,
+      "supportsTablet": false,
       "icon": "./assets/icon.png"
     },
     "plugins": [
