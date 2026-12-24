@@ -26,7 +26,7 @@ case "${1:-}" in
     log="$work/export.log"
     options="$work/ExportOptions.plist"
     trap 'rm -f "$key"' EXIT
-    printf '%s\n' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$key"
+    python3 .github/scripts/ios-store-key.py > "$key"
     plutil -create xml1 "$options"
     plutil -insert method -string app-store-connect "$options"
     plutil -insert destination -string upload "$options"

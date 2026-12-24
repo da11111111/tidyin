@@ -72,6 +72,7 @@ workflows:
           for name in APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_PRIVATE_KEY APPLE_TEAM_ID; do
             if [[ -z "${!name:-}" ]]; then echo "Missing setting: $name" >&2; exit 1; fi
           done
+          python3 "$CM_BUILD_DIR/.github/scripts/ios-store-key.py" --check
       - name: Archive and upload
         script: |
           set -euo pipefail
