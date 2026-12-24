@@ -43,6 +43,9 @@ test('no other ad network is built into the app', () => {
   for (const file of ['AdMediationPrivacy.swift', 'Monetization.swift']) {
     assert.doesNotMatch(active(file, '//'), /AppLovin|UnityAds|ALPrivacy|AdMediationPrivacy/);
   }
+  // CI requires every listed pod to be installed, so one that is no longer used must leave the list.
+  const { cocoapods } = JSON.parse(readFileSync(new URL('../native-podspecs/sources.json', import.meta.url), 'utf8'));
+  assert.deepEqual(cocoapods.map(({ name }) => name).filter((name) => /AppLovin|Unity|Mediation/.test(name)), []);
 });
 
 test('ad display days are recorded only on the SDK impression callback', () => {
