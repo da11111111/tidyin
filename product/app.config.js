@@ -21,8 +21,6 @@ module.exports = ({ config }) => {
         TidyinAdUnitID: unitId,
         TidyinAdsApproved: adsApproved,
         TidyinAdsTest: adsTest,
-        // Read only by simulator code: the browser preview starts with sample files.
-        ...(process.env.TIDYIN_PREVIEW_BUILD === '1' ? { TidyinPreviewFixture: true } : {}),
         NSLocalNetworkUsageDescription: 'Connect to shared folders on your network.',
         ...(deviceDevelopment ? {
           ...(/^\d{1,20}$/.test(process.env.GITHUB_RUN_ID ?? '') ? { TidyinBuildID: process.env.GITHUB_RUN_ID } : {}),

@@ -106,10 +106,7 @@ final class FolderBookmark {
         if let sessionSelection { return sessionSelection }
         if let restoredSelection { return restoredSelection }
 #if targetEnvironment(simulator)
-        // A preview in the browser cannot pass a launch environment, so its build says so in Info.plist.
-        let preview = Bundle.main.object(forInfoDictionaryKey: "TidyinPreviewFixture") as? Bool == true
-        if let value = ProcessInfo.processInfo.environment["TIDYIN_SIMULATOR_FIXTURE"]
-            ?? (preview ? "00000000-0000-4000-8000-000000000001" : nil),
+        if let value = ProcessInfo.processInfo.environment["TIDYIN_SIMULATOR_FIXTURE"],
            let fixture = UUID(uuidString: value) {
             let root = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                        appropriateFor: nil, create: true)
@@ -181,7 +178,10 @@ final class FolderBookmark {
                     to: archives.appendingPathComponent("tidyin-invalid.zip"), options: .withoutOverwriting)
                 try Data("Unsupported video fixture".utf8).write(
                     to: gallery.appendingPathComponent("unsupported.mp4"), options: .withoutOverwriting)
-                if preview { try writePreviewPhotos(into: root) }
+                // Only the screenshot run asks for these; the other tests keep their small folder.
+                if ProcessInfo.processInfo.environment["TIDYIN_SIMULATOR_SAMPLE_PHOTOS"] == "1" {
+                    try writeSamplePhotos(into: root)
+                }
             }
             return Selection(root: root, id: "simulator-" + fixture.uuidString, securityScoped: false)
         }
@@ -202,21 +202,16 @@ final class FolderBookmark {
 
 #if targetEnvironment(simulator)
     /// Enough pictures of different shapes to judge a layout by.
-    private func writePreviewPhotos(into root: URL) throws {
-        let photos = root.appendingPathComponent("sample-photos", isDirectory: true)
-        try manager.createDirectory(at: photos, withIntermediateDirectories: false)
-        for index in 0..<24 {
+    private func writeSamplePhotos(into root: URL) throws {
+        for index in 0..<8 {
             let size = index % 3 == 0 ? CGSize(width: 600, height: 800) : CGSize(width: 800, height: 600)
             let data = UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.8) { context in
-                UIColor(hue: CGFloat(index) / 24, saturation: 0.55, brightness: 0.85, alpha: 1).setFill()
+                UIColor(hue: CGFloat(index) / 8, saturation: 0.55, brightness: 0.85, alpha: 1).setFill()
                 context.fill(CGRect(origin: .zero, size: size))
                 ("\(index + 1)" as NSString).draw(at: CGPoint(x: 40, y: 40), withAttributes: [
                     .font: UIFont.boldSystemFont(ofSize: 160), .foregroundColor: UIColor.white])
             }
-            // The first few also sit at the top, where the app opens.
-            let folder = index < 8 ? root : photos
-            try data.write(to: folder.appendingPathComponent(String(format: "sample-%02d.jpg", index + 1)),
-                           options: .withoutOverwriting)
+            try data.write(to: root.appendingPathComponent("sample-\(index + 1).jpg"), options: .withoutOverwriting)
         }
     }
 #endif
