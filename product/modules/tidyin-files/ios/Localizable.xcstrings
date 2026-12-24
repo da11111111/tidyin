@@ -399,22 +399,6 @@
         }
       }
     },
-    "chooseFolderHint": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iPhoneの「ファイル」からフォルダを選択してください。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a folder from Files."
-          }
-        }
-      }
-    },
     "folderAccess": {
       "localizations": {
         "ja": {

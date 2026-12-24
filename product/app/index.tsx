@@ -29,7 +29,7 @@ import { LibraryGridPopover } from '../src/LibraryGridPopover';
 import type { PopoverAnchor } from '../src/AnchoredPopover';
 import { libraryStyles as styles } from '../src/libraryStyles';
 import { useLabels } from '../src/labels';
-import { ui } from '../src/ui';
+import { ActionButton, ui } from '../src/ui';
 import { DeleteConfirmationModal } from '../src/DeleteConfirmationModal';
 import { LibraryBreadcrumb } from '../src/LibraryBreadcrumb';
 import { LibraryHeader } from '../src/LibraryHeader';
@@ -243,7 +243,7 @@ export default function Library() {
         cancelLabel={text.cancel} onCancel={optimizationCancellable ? cancelOptimization : undefined} />
       <LibraryHeader status={status} text={text} searchOpen={searchOpen} setSearchOpen={setSearchOpen} query={query}
         setQuery={setQuery} setNotice={setNotice} addOpen={addOpen} setAddOpen={setAddOpen} loading={loading} reduceMotion={reduceMotion} />
-      {listing.status !== 'complete' && !loading && <Button title={text.chooseFolder} onPress={traceLibraryButton('buttonChooseFolder', () => { void load([], true); })} />}
+      {listing.status !== 'complete' && listing.status !== 'unselected' && !loading && <Button title={text.chooseFolder} onPress={traceLibraryButton('buttonChooseFolder', () => { void load([], true); })} />}
       {!loading && listing.status !== 'complete' && listing.status !== 'unselected' &&
         <Button title={text.retry} testID="library.retry" onPress={traceLibraryButton('buttonRetry', () => {
           retryDirectory();
@@ -318,9 +318,15 @@ export default function Library() {
           {!!moving?.length && <LibraryMoveSheet db={db} moving={moving} path={path} text={text} setMoving={setMoving}
             inUse={(folder) => isInUse(pendingChanges, folder)} runChange={runChange} />}
         </>
+      ) : listing.status === 'unselected' ? (
+        // Nothing chosen yet: the folder screen offers both this device and a shared folder.
+        <View style={styles.firstFolder}>
+          <ActionButton primary title="Let's tidyin" testID="library.start"
+            onPress={traceLibraryButton('buttonChooseFolder', () => router.push('/folders'))} />
+        </View>
       ) : (
         <Text style={{ color: colors.text }}>
-          {sharedFailure ? smbFailureText(sharedFailure, text) : listing.status === 'unselected' ? text.chooseFolderHint
+          {sharedFailure ? smbFailureText(sharedFailure, text)
             : listing.status === 'needs_access' ? text.folderAccess
               : listing.status === 'missing' ? text.folderMissing : text.folderUnavailable}
         </Text>
