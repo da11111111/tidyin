@@ -34,7 +34,7 @@ GitHub Actions の iOS Build を `app_store=true` で起動すると、Release�
 
 ## 手元にない端末の画面確認
 
-Codemagicの `tidyin-preview` は、見本ファイル入りのシミュレータ用ビルドを作る。App Previewでブラウザから開き、iPadなどの表示を確かめる（DEC-2026-12-24-IPAD-PREVIEW）。広告は無効。見本を入れる合図はシミュレータ用のコードだけが読む。実機の確認の代わりにはしない。有料の利用はしない範囲で使う。
+`iOS Build` を `simulator_tests=true`・`ipad_screenshots=true` で起動すると、通常のUIテストの代わりに、iPadのシミュレータで主な画面の画像を撮る（DEC-2026-12-24-IPAD-PREVIEW）。画像は `tidyin-ios-simulator` の `screenshots` に入る。実機の確認の代わりにはしない。Codemagic App Previewはチーム用の有料機能のため使わない。
 
 ## 公開証拠台帳
 
