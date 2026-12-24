@@ -2643,6 +2643,159 @@
       "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-23"
+    },
+    {
+      "id": "DEC-2026-12-24-VIDEO-ZOOM",
+      "decision_date": "2026-12-24",
+      "decision": "動画ページでもピンチで映像を拡大できるようにする（最大5倍、拡大中はドラッグで移動し、ページ送りと上下スワイプは止める）。ダブルタップの10秒送りは変えない。",
+      "grounds": "ユーザーの指示。倍率と操作の割り当ては写真の拡大に合わせた。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "動画再生中の拡大を許可も追加"
+        ]
+      },
+      "formal_targets": [
+        "spec/UI_DESIGN.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-SMB-ARCHIVE",
+      "decision_date": "2026-12-24",
+      "decision": "SMB接続の共有フォルダでもZIP・RAR・連番分割RARの解凍とZIP作成を行う。端末内で処理して結果だけを共有へ1回書き、公開を確かめた後に元のファイルを完全削除する（F08の共有フォルダの扱い）。削除するのは処理で読んだファイルのうち変わっていないものだけで、後から増えたファイルは残す。共有での選択・名前変更・移動・削除の操作は今回は変えない。",
+      "grounds": "ユーザーの指示。このアプリは整理が目的で、解凍は必須。書き込みはSSDへの負担が少ない形にする。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "zip rar 連番rar 解凍　これはマスト",
+          "いや消すべきでは",
+          "ssdのアクセスもほどほどにね。"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-FILE-QUEUE",
+      "decision_date": "2026-12-24",
+      "decision": "ファイルの変更は受け付けた順に1件ずつ裏で行い、画面を待たせない。削除と移動の対象は確定した時点で一覧から外し、できなかった項目は理由とともに戻す。アプリの終了時に始めていない処理は行わない。操作の後にフォルダ全体を読み直さない。",
+      "grounds": "ユーザーの指示と、提示した計画への承認。削除後に全体を読み直す間、ほかの項目を開けなかった。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "ファイル整理で待ちを発生させるのは良くない。キューを使うべきでは？画面上からは消す",
+          "問題なし、プラン出して。",
+          "よろしく"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/UI_DESIGN.md",
+        "spec/TEST_SPEC.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "pending_implementation_and_device_validation",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-RELEASE-CHECKS",
+      "decision_date": "2026-12-24",
+      "decision": "初期リリースの性能は、ユーザーが約200GBのデータで行う動作テストで確認し、1万件の実機測定と数値の合格閾値は求めない。商標の調査はリリースの条件にしない。",
+      "grounds": "ユーザーの指示。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "俺が２００GB程度で動作テストしてる",
+          "商標いらなくね？",
+          "1万件のメディアを入れた実機での性能測定 これ何回も言ってるよな",
+          "書き直して"
+        ]
+      },
+      "formal_targets": [
+        "spec/ROADMAP.md",
+        "spec/TBD.md",
+        "spec/TEST_SPEC.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "not_applicable",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-DEFAULT-LANGUAGE",
+      "decision_date": "2026-12-24",
+      "decision": "端末の言語が日本語なら日本語、それ以外と判定できない場合は英語で表示する。設定で選んだ言語はこれより優先する。",
+      "grounds": "ユーザーの指示。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "書いてpushして"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/TBD.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "not_applicable",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-AD-SETTING-DROPPED",
+      "decision_date": "2026-12-24",
+      "decision": "「あと広告を非表示～」で途切れた追加の広告設定は取り下げる。既存の広告の表示条件と購入・復元は変えない。",
+      "grounds": "ユーザーの指示。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "もういい",
+          "書いてpushして"
+        ]
+      },
+      "formal_targets": [
+        "spec/TBD.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "not_applicable",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-BUNDLE-ID",
+      "decision_date": "2026-12-24",
+      "decision": "アプリの識別子（Bundle ID）は com.tidyin.app、買い切り課金の商品IDは com.tidyin.app.removeads とする。仮の local.tidyin.app の開発版のデータは引き継がない。",
+      "grounds": "App Store への登録を始めるため、ユーザーが提案を承認した。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "それで進めて"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE9_VALIDATION.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "not_verified",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
     }
   ]
 }
