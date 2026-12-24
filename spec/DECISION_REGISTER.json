@@ -2709,6 +2709,31 @@
       "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-RELEASE-CHECKS",
+      "decision_date": "2026-12-24",
+      "decision": "初期リリースの性能は、ユーザーが約200GBのデータで行う動作テストで確認し、1万件の実機測定と数値の合格閾値は求めない。商標の調査はリリースの条件にしない。",
+      "grounds": "ユーザーの指示。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "俺が２００GB程度で動作テストしてる",
+          "商標いらなくね？",
+          "1万件のメディアを入れた実機での性能測定 これ何回も言ってるよな",
+          "書き直して"
+        ]
+      },
+      "formal_targets": [
+        "spec/ROADMAP.md",
+        "spec/TBD.md",
+        "spec/TEST_SPEC.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "not_applicable",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
     }
   ]
 }
