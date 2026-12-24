@@ -9,7 +9,7 @@
     ],
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "local.tidyin.app",
+      "bundleIdentifier": "com.tidyin.app",
       "privacyManifests": {
         "NSPrivacyTracking": false,
         "NSPrivacyAccessedAPITypes": [
@@ -20,7 +20,7 @@
         ]
       },
       "infoPlist": { "NSFaceIDUsageDescription": "Use Face ID to unlock tidyin.", "CFBundleAllowMixedLocalizations": true,
-        "BGTaskSchedulerPermittedIdentifiers": ["local.tidyin.app.processing.*"], "UIBackgroundModes": ["processing"] },
+        "BGTaskSchedulerPermittedIdentifiers": ["com.tidyin.app.processing.*"], "UIBackgroundModes": ["processing"] },
       "supportsTablet": true,
       "icon": "./assets/icon.png"
     },

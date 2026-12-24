@@ -14,7 +14,7 @@ cat > "$tmp/mock-tools.sh" <<'EOF'
 function /usr/libexec/PlistBuddy {
   case "$2" in
     'Print :CFBundleSupportedPlatforms:0') echo "${MOCK_PLATFORM:-iPhoneOS}" ;;
-    'Print :CFBundleIdentifier') echo "${MOCK_ID:-local.tidyin.app}" ;;
+    'Print :CFBundleIdentifier') echo "${MOCK_ID:-com.tidyin.app}" ;;
     'Print :CFBundleExecutable') echo tidyin ;;
     'Print :CFBundleURLTypes') echo "${MOCK_SCHEME:-exp+tidyin}" ;;
     *) return 1 ;;
@@ -92,7 +92,7 @@ if [[ "$(uname -s)" == Darwin ]]; then
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
-<key>CFBundleIdentifier</key><string>local.tidyin.app</string>
+<key>CFBundleIdentifier</key><string>com.tidyin.app</string>
 <key>CFBundleExecutable</key><string>tidyin</string>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>exp+tidyin</string></array></dict></array>
 </dict></plist>

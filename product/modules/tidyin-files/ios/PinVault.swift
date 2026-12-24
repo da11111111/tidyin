@@ -6,7 +6,7 @@ import Security
 final class PinVault {
     static let shared = PinVault()
     private let queue = DispatchQueue(label: "tidyin.pin-vault", qos: .userInitiated)
-    private let service = "local.tidyin.app.lock"
+    private let service = "com.tidyin.app.lock"
     private let account = "pin-verifier"
     private let attempts = 5
     private let delay = 30.0

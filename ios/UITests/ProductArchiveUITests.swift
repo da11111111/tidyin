@@ -2,7 +2,7 @@ import XCTest
 
 final class ProductArchiveUITests: ProductUITestCase {
     func testExtractsGeneratedZipAndRarIntoSeparateFolders() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         tap("library.folder.tidyin-archives", in: app)
@@ -31,7 +31,7 @@ final class ProductArchiveUITests: ProductUITestCase {
     }
 
     func testCompressesGeneratedFolderAndKeepsIt() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         tapContextAction("compress", for: "tidyin-archives", in: app)
@@ -46,7 +46,7 @@ final class ProductArchiveUITests: ProductUITestCase {
     }
 
     func testInvalidArchiveShowsSpecificFailureAndKeepsSource() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         tap("library.folder.tidyin-archives", in: app)

@@ -3,7 +3,7 @@ import StoreKit
 
 @MainActor
 final class StorePurchases {
-    private let productID = "local.tidyin.app.removeads"
+    private let productID = "com.tidyin.app.removeads"
     private let paidKey = "tidyin.verifiedRemoveAds"
     private(set) var paid = false
     private(set) var price = ""

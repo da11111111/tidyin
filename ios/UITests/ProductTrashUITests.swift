@@ -2,7 +2,7 @@ import XCTest
 
 final class ProductTrashUITests: ProductUITestCase {
     func testTrashRestoresAndPermanentlyDeletesGeneratedFile() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         waitFor("library.item.tidyin-fixture.txt", in: app)
@@ -39,7 +39,7 @@ final class ProductTrashUITests: ProductUITestCase {
     }
 
     func testTrashAndRestoreGeneratedFile() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = UUID().uuidString
         app.launch()
         tapContextAction("delete", for: "tidyin-fixture.txt", in: app)
@@ -66,7 +66,7 @@ final class ProductTrashUITests: ProductUITestCase {
     }
 
     func testPermanentDeleteSwitchDefaultsOffAndPersists() {
-        let app = XCUIApplication(bundleIdentifier: "local.tidyin.app")
+        let app = XCUIApplication(bundleIdentifier: "com.tidyin.app")
         let fixture = UUID().uuidString
         app.launchEnvironment["TIDYIN_SIMULATOR_FIXTURE"] = fixture
         app.launch()
