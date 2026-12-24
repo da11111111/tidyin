@@ -55,3 +55,8 @@ test('Codemagic sends through the same script, only by hand and without keys in 
   assert.match(workflow, /TIDYIN_ADS_APPROVED: "0"\n\s+TIDYIN_ADS_TEST: "0"/);
   assert.doesNotMatch(yaml, /triggering:|BEGIN PRIVATE KEY|APP_STORE_CONNECT_\w+: "/);
 });
+
+// A build can be picked for review only when its version matches the one on the store page.
+test('the app carries the version of the first release', () => {
+  assert.equal(require('../app.json').expo.version, '1.0.0');
+});
