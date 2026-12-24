@@ -5,7 +5,9 @@ import test from 'node:test';
 
 const require = createRequire(import.meta.url);
 const configure = require('../app.config.js');
-const workflow = readFileSync(new URL('../../.github/workflows/ios-build.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+const workflow = read('../../.github/workflows/ios-build.yml');
+const script = read('../../.github/scripts/ios-app-store.sh');
 
 function config(buildNumber) {
   const before = process.env.TIDYIN_BUILD_NUMBER;
@@ -38,7 +40,18 @@ test('the upload job keeps the key and the signing output out of the log and the
   for (const secret of ['APP_STORE_CONNECT_KEY_ID', 'APP_STORE_CONNECT_ISSUER_ID', 'APP_STORE_CONNECT_PRIVATE_KEY', 'APPLE_TEAM_ID']) {
     assert.match(job, new RegExp(`${secret}: \\$\\{\\{ secrets\\.${secret} \\}\\}`));
   }
-  assert.match(job, /-exportArchive[\s\S]*?> "\$log" 2>&1/);
-  assert.doesNotMatch(job, /upload-artifact|tee |cat "\$key"|set -x/);
-  assert.match(job, /trap 'rm -f "\$key"' EXIT/);
+  assert.doesNotMatch(job, /upload-artifact|set -x/);
+  assert.match(job, /run: bash \.github\/scripts\/ios-app-store\.sh upload\n/);
+  assert.match(script, /-exportArchive[\s\S]*?> "\$log" 2>&1/);
+  assert.doesNotMatch(script, /tee |cat "\$key"|set -x/);
+  assert.match(script, /trap 'rm -f "\$key"' EXIT/);
+});
+
+test('Codemagic sends through the same script, only by hand and without keys in the file', () => {
+  const yaml = read('../../codemagic.yaml');
+  const workflow = yaml.slice(yaml.indexOf('\n  tidyin-app-store:\n'));
+  assert.match(workflow, /groups:\n\s+- tidyin_app_store\n/);
+  assert.match(workflow, /ios-app-store\.sh archive\n\s+bash \.github\/scripts\/ios-app-store\.sh upload\n/);
+  assert.match(workflow, /TIDYIN_ADS_APPROVED: "0"\n\s+TIDYIN_ADS_TEST: "0"/);
+  assert.doesNotMatch(yaml, /triggering:|BEGIN PRIVATE KEY|APP_STORE_CONNECT_\w+: "/);
 });

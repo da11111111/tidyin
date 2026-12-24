@@ -46,3 +46,36 @@ workflows:
             "$CM_BUILD_DIR/build/tidyin-device/tidyin-development.ipa"
     artifacts:
       - build/tidyin-device/*.ipa
+
+  # Sends a signed build to App Store Connect. Started by hand only.
+  # The key and the team ID come from the Codemagic variable group "tidyin_app_store".
+  tidyin-app-store:
+    name: TidyIn App Store Upload
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      groups:
+        - tidyin_app_store
+      node: "22.24.0"
+      xcode: "26.6"
+      cocoapods: default
+      vars:
+        EXPO_NO_TELEMETRY: "1"
+        TIDYIN_ADS_APPROVED: "0"
+        TIDYIN_ADS_TEST: "0"
+        TIDYIN_ADMOB_APP_ID: "ca-app-pub-5499348927188955~8781458126"
+        TIDYIN_ADMOB_INTERSTITIAL_ID: "ca-app-pub-5499348927188955/6284800069"
+    scripts:
+      - name: Check the upload settings
+        script: |
+          set -euo pipefail
+          for name in APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_PRIVATE_KEY APPLE_TEAM_ID; do
+            if [[ -z "${!name:-}" ]]; then echo "Missing setting: $name" >&2; exit 1; fi
+          done
+      - name: Archive and upload
+        script: |
+          set -euo pipefail
+          export RUNNER_TEMP="$(mktemp -d)"
+          cd "$CM_BUILD_DIR"
+          bash .github/scripts/ios-app-store.sh archive
+          bash .github/scripts/ios-app-store.sh upload

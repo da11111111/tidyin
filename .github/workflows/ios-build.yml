@@ -456,7 +456,6 @@ jobs:
     runs-on: macos-latest
     env:
       EXPO_NO_TELEMETRY: "1"
-      TIDYIN_BUILD_NUMBER: ${{ github.run_number }}
       # The store build always carries the app's own ad IDs; ads stay off until they are approved.
       TIDYIN_ADMOB_APP_ID: ${{ vars.TIDYIN_ADMOB_APP_ID }}
       TIDYIN_ADMOB_INTERSTITIAL_ID: ${{ vars.TIDYIN_ADMOB_INTERSTITIAL_ID }}
@@ -471,14 +470,14 @@ jobs:
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          for name in APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_PRIVATE_KEY \
-                      APPLE_TEAM_ID TIDYIN_ADMOB_APP_ID TIDYIN_ADMOB_INTERSTITIAL_ID; do
-            if [[ -z "${!name}" ]]; then echo "Missing setting: $name" >&2; exit 1; fi
-          done
           if [[ "${{ inputs.ads_mode }}" == test ]]; then echo 'Test ads cannot go to the store' >&2; exit 1; fi
           if [[ "${{ inputs.ads_mode }}" == approved && "$TIDYIN_ADS_APPROVED" != 1 ]]; then
             echo 'Approved ads require explicit approval' >&2; exit 1
           fi
+          for name in APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_PRIVATE_KEY \
+                      APPLE_TEAM_ID TIDYIN_ADMOB_APP_ID TIDYIN_ADMOB_INTERSTITIAL_ID; do
+            if [[ -z "${!name}" ]]; then echo "Missing setting: $name" >&2; exit 1; fi
+          done
 
       - name: Check out the selected revision
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -491,51 +490,12 @@ jobs:
           node-version: 22.24.0
           package-manager-cache: false
 
-      - name: Install, check and generate the Xcode project
-        working-directory: product
-        run: |
-          set -euo pipefail
-          npm ci --no-audit --no-fund
-          npm run check:build
-          npm exec --offline -- expo prebuild --platform ios --no-install
-          (cd ios && pod install)
-          cd "$GITHUB_WORKSPACE"
-          python3 .github/scripts/ios-native-preflight.py
-
-      - name: Archive the release build
-        working-directory: product
-        run: |
-          set -euo pipefail
-          # Signed at export, so a runner never asks Apple for a certificate of its own.
-          xcodebuild -workspace ios/tidyin.xcworkspace -scheme tidyin -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/tidyin-release" \
-            -archivePath "$RUNNER_TEMP/tidyin.xcarchive" -quiet archive CODE_SIGNING_ALLOWED=NO
+      - name: Install, check, generate and archive
+        run: bash .github/scripts/ios-app-store.sh archive
 
       - name: Sign and upload to App Store Connect
         env:
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
-        run: |
-          set -euo pipefail
-          umask 077
-          key="$RUNNER_TEMP/AuthKey.p8"
-          log="$RUNNER_TEMP/export.log"
-          options="$RUNNER_TEMP/ExportOptions.plist"
-          trap 'rm -f "$key"' EXIT
-          printf '%s\n' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$key"
-          plutil -create xml1 "$options"
-          plutil -insert method -string app-store-connect "$options"
-          plutil -insert destination -string upload "$options"
-          plutil -insert signingStyle -string automatic "$options"
-          plutil -insert teamID -string "$APPLE_TEAM_ID" "$options"
-          plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
-          if ! xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/tidyin.xcarchive" \
-              -exportOptionsPlist "$options" -exportPath "$RUNNER_TEMP/tidyin-export" -allowProvisioningUpdates \
-              -authenticationKeyPath "$key" -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" \
-              -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID" > "$log" 2>&1; then
-            # Only the errors, with certificate holders' names removed.
-            grep -E '(^|[[:space:]])error:' "$log" | sed -E 's/(Apple (Distribution|Development)|iPhone Distribution): [^"(]*/\1: [name] /g' | head -20
-            exit 1
-          fi
-          echo 'Uploaded to App Store Connect'
+        run: bash .github/scripts/ios-app-store.sh upload
