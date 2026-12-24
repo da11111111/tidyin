@@ -461,7 +461,7 @@ jobs:
       TIDYIN_ADMOB_APP_ID: ${{ vars.TIDYIN_ADMOB_APP_ID }}
       TIDYIN_ADMOB_INTERSTITIAL_ID: ${{ vars.TIDYIN_ADMOB_INTERSTITIAL_ID }}
       TIDYIN_ADS_APPROVED: ${{ inputs.ads_mode == 'approved' && vars.TIDYIN_ADS_APPROVED == '1' && '1' || '0' }}
-      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
     steps:
       - name: Check the upload settings before building

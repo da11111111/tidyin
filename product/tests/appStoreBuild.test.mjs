@@ -35,7 +35,7 @@ test('the store upload runs only when asked, and the other build stays out of it
 // The repository is public while CI runs, and signing output names the account holder.
 test('the upload job keeps the key and the signing output out of the log and the artifacts', () => {
   const job = workflow.slice(workflow.indexOf('\n  app_store:\n'));
-  for (const secret of ['APP_STORE_CONNECT_KEY_ID', 'APP_STORE_CONNECT_ISSUER_ID', 'APP_STORE_CONNECT_PRIVATE_KEY']) {
+  for (const secret of ['APP_STORE_CONNECT_KEY_ID', 'APP_STORE_CONNECT_ISSUER_ID', 'APP_STORE_CONNECT_PRIVATE_KEY', 'APPLE_TEAM_ID']) {
     assert.match(job, new RegExp(`${secret}: \\$\\{\\{ secrets\\.${secret} \\}\\}`));
   }
   assert.match(job, /-exportArchive[\s\S]*?> "\$log" 2>&1/);
