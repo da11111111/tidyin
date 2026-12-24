@@ -2840,6 +2840,29 @@
       "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-ADMOB-ONLY",
+      "decision_date": "2026-12-24",
+      "decision": "広告はAdMobだけで公開する。AppLovinとUnityの部品は削除せずコメントアウトして組み込まない。",
+      "grounds": "ストアの申告と通信監査を簡単にする提案を、ユーザーが承認した。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "外して",
+          "コメントアウトでよくね"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE9_VALIDATION.md",
+        "spec/TBD.md",
+        "spec/addenda/tidyin_ads_background_spec.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_build_and_device_check_pending",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
     }
   ]
 }
