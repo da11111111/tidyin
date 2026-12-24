@@ -2948,6 +2948,25 @@
       "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-SMB-WRITE",
+      "decision_date": "2026-12-24",
+      "decision": "SMB接続の共有は、サーバーがこのアカウントに書き込みと削除を許す場合、名前の変更、移動、フォルダの作成、取り込み、削除ができる。許さない場合だけ読み取り専用にする。削除は完全削除とし、一覧の時点から変わったものは消さない。",
+      "grounds": "サーバー側が読み取り専用でないのにアプリが読み取り専用にするのは不具合というユーザーの指摘。",
+      "source": {
+        "system": "Claude Code","excerpts": [
+          "ダメ。そんなの許してない","サーバー側で本当に読み取り専用になってたらそれでいいけどなってないならバグ","開始ボタンと同じブランチでいい"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_build_and_device_pending",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
     }
   ]
 }
