@@ -2776,6 +2776,26 @@
       "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-24-BUNDLE-ID",
+      "decision_date": "2026-12-24",
+      "decision": "アプリの識別子（Bundle ID）は com.tidyin.app、買い切り課金の商品IDは com.tidyin.app.removeads とする。仮の local.tidyin.app の開発版のデータは引き継がない。",
+      "grounds": "App Store への登録を始めるため、ユーザーが提案を承認した。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "それで進めて"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE9_VALIDATION.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "not_verified",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-24"
     }
   ]
 }
