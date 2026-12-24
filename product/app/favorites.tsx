@@ -12,7 +12,8 @@ import { getFavorites, setFavorite, type MediaRow } from '../src/mediaIndex';
 import { openLibraryMedia } from '../src/openLibraryMedia';
 import { listPlaylist } from '../src/listPlaylist';
 import { failureText, type OpenFailure } from '../src/openFailure';
-import { activeRootId } from '../src/rootFiles';
+import { activeRootId, canSaveToPhotos } from '../src/rootFiles';
+import { viewerSaveOptions } from '../src/photoSaving';
 import { useStatusCard } from '../src/StatusCard';
 import { combineStatus } from '../src/statusSummary';
 import { ui, HeaderLine } from '../src/ui';
@@ -116,6 +117,7 @@ export default function Favorites() {
       dismissTitle: text.closeViewer, speedTitle: text.speed, cancelTitle: text.cancel,
       coverTitle: text.setCover, favoriteTitle: text.addFavorite,
       unsupportedMessage: text.mediaUnsupported, unreadableMessage: text.mediaUnreadable,
+      saveOptions: canSaveToPhotos() ? viewerSaveOptions(text) : undefined,
       onFailure: (why) => { failure = why; },
     }, listPlaylist(rows)).then((opened) => { if (!opened) setNotice(failureText(text, failure)); })
       .catch((error) => { reportException('favorites', 'open', error); fail(); })

@@ -44,7 +44,9 @@ import { nothingPending } from '../src/fileActionContext';
 import { isInUse } from '../src/hideEntries';
 import { useLanguage } from '../src/language';
 import { selectionPath, type MoveSelection } from '../src/moveSelection';
-import { pickImportFiles, pickImportPhotos, isReadOnlyShare, smbLastFailure } from '../src/rootFiles';
+import { pickImportFiles, pickImportPhotos, isReadOnlyShare, smbLastFailure, canSaveToPhotos, saveToPhotos } from '../src/rootFiles';
+import { saveItemsToPhotos } from '../src/photoSaving';
+import { reportException } from '../src/diagnostics.ts';
 import type { ScannedEntry } from '../src/scanPlan';
 import type { ZipSelection } from '../src/zipSelection';
 import type { LibraryMatch } from '../src/searchLibrary';
@@ -190,6 +192,21 @@ export default function Library() {
     sortButton.current?.measureInWindow((x, y, width, height) => setSortAnchor({ x, y, width, height }));
   }
 
+  /** Offered while everything selected is a photo or a video. */
+  const selectedMedia = (selected ?? []).flatMap((entry) => entry.kind === 'photo' || entry.kind === 'video'
+    ? [{ path: selectionPath(entry), identity: null, kind: entry.kind, rootId: entry.rootId }] : []);
+  const canSaveSelected = canSaveToPhotos() && selectedMedia.length === (selected?.length ?? 0);
+
+  function saveSelected() {
+    const rootId = selectedMedia[0]?.rootId;
+    if (!rootId) return;
+    setSelected(null);
+    setNotice(text.photoSaving);
+    void saveItemsToPhotos(selectedMedia, (item) => saveToPhotos(rootId, item), text)
+      .then((message) => { if (message) setNotice(message); })
+      .catch((error) => { reportException('photoSave', 'selection', error); setNotice(text.photoSaveFailed); });
+  }
+
   function selection(item: ScannedEntry | LibraryMatch): ZipSelection | null {
     if (listing.status !== 'complete' || expanding || !item.stableIdentity) return null;
     if (!indexed && !(listing.partial && partialAccess?.listing === listing && partialAccess.keys.has(partialEntryKey(item)))) return null;
@@ -311,6 +328,7 @@ export default function Library() {
           </View>
           <SelectionBar open={!!selected} count={selected?.length ?? 0} countLabel={text.itemCount} reduceMotion={reduceMotion} actions={[
             { symbol: 'folder', label: text.move, onPress: traceLibraryButton('buttonMove', () => setMoving(selected)) },
+            ...(canSaveSelected ? [{ symbol: 'square.and.arrow.down' as const, label: text.saveToPhotos, onPress: saveSelected }] : []),
             { symbol: 'doc.zipper', label: text.compress, testID: 'library.compress', onPress: traceLibraryButton('buttonCompress', () => requestZip()) },
             { symbol: 'trash', label: text.moveToTrash, destructive: true, onPress: traceLibraryButton('buttonTrash', () => requestTrash(selected ?? [])) },
           ]} />

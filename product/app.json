@@ -20,7 +20,8 @@
           { "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime", "NSPrivacyAccessedAPITypeReasons": ["35F9.1"] }
         ]
       },
-      "infoPlist": { "NSFaceIDUsageDescription": "Use Face ID to unlock tidyin.", "CFBundleAllowMixedLocalizations": true,
+      "infoPlist": { "NSFaceIDUsageDescription": "Use Face ID to unlock tidyin.",
+        "NSPhotoLibraryAddUsageDescription": "Save the photos and videos you choose to Photos.", "CFBundleAllowMixedLocalizations": true,
         "BGTaskSchedulerPermittedIdentifiers": ["com.tidyin.app.processing.*"], "UIBackgroundModes": ["processing"] },
       "supportsTablet": false,
       "icon": "./assets/icon.png"

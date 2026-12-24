@@ -45,7 +45,7 @@ extension TidyinFilesModule {
         }
     }
 
-    private func withScratch<T>(_ operation: String, _ body: (URL) throws -> T) throws -> T {
+    func withScratch<T>(_ operation: String, _ body: (URL) throws -> T) throws -> T {
         let files = FileManager.default
         let scratch = files.temporaryDirectory.appendingPathComponent("tidyin-\(operation)-" + UUID().uuidString,
                                                                       isDirectory: true)

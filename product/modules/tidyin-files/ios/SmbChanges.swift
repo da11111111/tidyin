@@ -129,11 +129,11 @@ extension SmbShare {
     /// Copies one file of the share onto the device, only if it is still the expected one.
     /// Returns where it is under `scratch`, which mirrors its path on the share.
     @discardableResult
-    func download(_ record: FolderRecord, path: String, expected: String, under scratch: URL) throws -> URL {
+    func download(_ record: FolderRecord, path: String, expected: String?, under scratch: URL) throws -> URL {
         let local = scratch.appendingPathComponent(path)
         try FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard let found = try entry(record, path: path, link: archive), !found.isDirectory,
-              found.identity == expected else {
+              expected == nil || found.identity == expected else {
             throw tidyinGaveUp(ExclusiveMoveError.sourceChanged)
         }
         let remote = try remotePath(record, path)

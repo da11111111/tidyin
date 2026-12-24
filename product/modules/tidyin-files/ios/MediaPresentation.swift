@@ -28,6 +28,8 @@ final class MediaPresentation: NSObject {
     private let lease: MediaLease
     private let onClose: ([String: Any]) -> Void
     private let leaseFor: (String, String?) -> MediaLease?
+    private let save: PhotoSaver
+    private var saving = false
     private var navigation: ViewerNavigationController?
     private var pager: MediaPagerController?
     private var fullscreen = false
@@ -36,9 +38,11 @@ final class MediaPresentation: NSObject {
     private(set) var failure: [String: String] = [:]
 
     init(lease: MediaLease, photoLeaseFor: @escaping (String, String?) -> MediaLease?,
+         save: @escaping PhotoSaver,
          onClose: @escaping ([String: Any]) -> Void) {
         self.lease = lease
         self.leaseFor = photoLeaseFor
+        self.save = save
         self.onClose = onClose
     }
 
@@ -68,6 +72,7 @@ final class MediaPresentation: NSObject {
             self.setFullscreen(!self.fullscreen)
         }
         pager.onAction = { [weak self] action in self?.finish(action: action) }
+        pager.onSave = { [weak self] item in self?.saveToPhotos(item, options: options) }
         pager.loadViewIfNeeded()
         guard await pager.prepareInitialPage() else {
             tidyinRefusal("openMedia", video ? "videoNotPlayable" : "photoNotReadable")
@@ -99,6 +104,25 @@ final class MediaPresentation: NSObject {
         ViewerOrientation.allowsRotation = true
         host.present(navigation, animated: true) { [weak pager] in pager?.start() }
         return true
+    }
+
+    /// Stays in the viewer: the title area says it is working, an alert says how it ended.
+    private func saveToPhotos(_ item: MediaPageDescriptor, options: [String: String]) {
+        guard !saving, !closing else { return }
+        saving = true
+        pager?.navigationItem.prompt = options["savingMessage"]
+        save(item.path, item.identity, item.video) { [weak self] result in
+            Task { @MainActor in
+                guard let self else { return }
+                self.saving = false
+                self.pager?.navigationItem.prompt = nil
+                guard !self.closing, let navigation = self.navigation, navigation.presentedViewController == nil,
+                      let message = options["saveResult." + result] else { return }
+                let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: options["dismissTitle"], style: .default))
+                navigation.present(alert, animated: true)
+            }
+        }
     }
 
     @objc private func close() {

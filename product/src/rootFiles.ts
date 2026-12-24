@@ -1,3 +1,4 @@
+import type { PhotoSaveItem, PhotoSaveResult } from './photoSaving.ts';
 import { requireOptionalNativeModule } from 'expo';
 import { clearDevelopmentDiagnostics, performanceNow, reportDiagnostic, reportException, reportPerformance, setDiagnosticSink, setPerformanceSink } from './diagnostics.ts';
 import { createRootProbe, type ProbeCheck, type ProbeRow } from './rootProbe.ts';
@@ -81,6 +82,7 @@ type RootFilesModule = {
   observeFile: (rootId: string, path: string) => Promise<FileObservation>;
   moveExclusive: (rootId: string, source: string, destination: string, fingerprint: string) => Promise<void>;
   createFolder: (rootId: string, path: string) => Promise<void>;
+  saveToPhotos?: (rootId: string, path: string, identity: string | null, video: boolean) => Promise<PhotoSaveResult>;
   openMedia: (
     rootId: string, path: string, identity: string | null, video: boolean, resumeMs: number, options: Record<string, string>,
   ) => Promise<MediaResult>;
@@ -397,6 +399,15 @@ export async function moveExclusive(rootId: string, address: { source: string; d
 export async function createFolder(rootId: string, path: string): Promise<void> {
   if (!rootFiles) throw new Error('The native file module is unavailable');
   await rootFiles.createFolder(rootId, path);
+}
+
+/** False on a build installed before saving existed; its menus leave the command out. */
+export function canSaveToPhotos(): boolean {
+  return !!rootFiles?.saveToPhotos;
+}
+
+export function saveToPhotos(rootId: string, item: PhotoSaveItem): Promise<PhotoSaveResult> {
+  return rootFiles?.saveToPhotos?.(rootId, item.path, item.identity, item.kind === 'video') ?? Promise.resolve('failed');
 }
 
 export function openScopedMedia(
