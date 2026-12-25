@@ -3008,6 +3008,50 @@
       "git_status": "committed",
       "integration_status": "not_integrated_to_develop",
       "last_updated": "2026-12-24"
+    },
+    {
+      "id": "DEC-2026-12-25-CHECK-ON-SELECTION",
+      "decision_date": "2026-12-25",
+      "decision": "F16・F01。管理フォルダを選んだときは、保存済みの一覧があっても「最適化中」の後に「整理中…」を表示し、名前だけを比べて、保存していないものだけを取得し、足りない表紙を作る。DEC-2026-12-21-FOLDER-PERFORMANCE-REUSEのうち、選び直しで何も確認しない点を改める。",
+      "grounds": "選び直しで整理中が表示されないという指摘と、保存していないものだけを取得するというユーザーの指定。名前だけの比較、起動時は確認しない点、応答しないフォルダの扱いは実装上の設計判断。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "キャッシュクリアして管理選択して、180gbあるのに整理中が表示されないの懐疑でしかないが？",
+          "セレクトでないものだけ取ればいいのでは？"
+        ]
+      },
+      "formal_targets": [
+        "spec/REQUIREMENTS.md",
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/TEST_SPEC.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_development_build_user_confirmed",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-25"
+    },
+    {
+      "id": "DEC-2026-12-25-THUMBNAIL-CONCURRENCY",
+      "decision_date": "2026-12-25",
+      "decision": "作成済みのサムネイルは作成中のものを待たずに表示する。新しいサムネイルは最大2件を同時に作り、動画の画像と長さはファイルを1回開いて取得する。",
+      "grounds": "動画のサムネイルの読み込みが遅いという指摘と、改善案の承認。SMBで2件同時が遅い場合は1件に戻す。",
+      "source": {
+        "system": "Claude Code",
+        "excerpts": [
+          "動画のサムネの読み込みが遅い、なんで？"
+        ]
+      },
+      "formal_targets": [
+        "spec/PHASE19_PERFORMANCE.md",
+        "spec/TEST_SPEC.md"
+      ],
+      "reflection_status": "reflected_in_work_branch",
+      "verification_status": "local_checks_passed_native_build_and_device_pending",
+      "git_status": "committed",
+      "integration_status": "not_integrated_to_develop",
+      "last_updated": "2026-12-25"
     }
   ]
 }
