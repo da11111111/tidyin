@@ -5,7 +5,7 @@ import UIKit
 
 final class ThumbnailStore {
     private let manager = FileManager.default
-    private var quality: CGFloat = 0.82
+    private(set) var quality: CGFloat = 0.82
     private var directoryURL: URL?
     private var reportedDiskFull = false
     private func hash(_ value: String) -> String {
@@ -55,22 +55,17 @@ final class ThumbnailStore {
         return Double(try String(contentsOf: file, encoding: .utf8))
     }
 
-    func duration(lease: MediaLease, scope: String, path: String, key: String) throws -> Double? {
-        let seconds = CMTimeGetSeconds(lease.asset().duration)
-        guard seconds.isFinite, seconds > 0 else { return tidyinGaveUp(nil) }
-        let milliseconds = (seconds * 1000).rounded()
+    func saveDuration(_ milliseconds: Double, scope: String, path: String, key: String) throws {
         try manager.createDirectory(at: try sourceDirectory(scope: scope, path: path), withIntermediateDirectories: true)
         try String(milliseconds).write(to: try durationFile(scope: scope, path: path, key: key), atomically: true, encoding: .utf8)
-        return milliseconds
     }
 
-    func thumbnail(lease: MediaLease, scope: String, path: String, key: String, video: Bool, timeMs: Double) throws -> URL? {
-        if let result = try cachedThumbnail(scope: scope, path: path, key: key) { return result }
+    /// `quality` is the one the picture was made with; the setting may have changed since.
+    func save(_ bytes: Data, scope: String, path: String, key: String, quality: CGFloat) throws -> URL? {
         let cache = try cacheDirectory()
         let directory = try sourceDirectory(scope: scope, path: path)
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
         let result = directory.appendingPathComponent(hash("\(quality)|\(key)") + ".jpg")
-        guard let bytes = imageData(lease: lease, video: video, timeMs: timeMs, quality: quality) else { return nil }
         guard let free = try cache.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity else {
             throw tidyinGaveUp(CocoaError(.fileReadUnknown))
         }
@@ -86,10 +81,19 @@ final class ThumbnailStore {
         return result
     }
 
-    func imageData(lease: MediaLease, video: Bool, timeMs: Double, quality: CGFloat = 0.82) -> Data? {
+    static func duration(of asset: AVURLAsset) -> Double? {
+        let seconds = CMTimeGetSeconds(asset.duration)
+        guard seconds.isFinite, seconds > 0 else { return tidyinGaveUp(nil) }
+        return (seconds * 1000).rounded()
+    }
+
+    /// Reads the source file and keeps nothing, so it may run on any thread.
+    static func render(lease: MediaLease, video: Bool, timeMs: Double, quality: CGFloat = 0.82) -> (data: Data, durationMs: Double?)? {
         let image: CGImage?
+        var durationMs: Double?
         if video {
-            let extractor = AVAssetImageGenerator(asset: lease.asset())
+            let asset = lease.asset()
+            let extractor = AVAssetImageGenerator(asset: asset)
             extractor.appliesPreferredTrackTransform = true
             extractor.maximumSize = CGSize(width: 512, height: 512)
             let seconds = timeMs.isFinite ? min(max(0, timeMs), 315_360_000_000) / 1000 : 0
@@ -103,6 +107,7 @@ final class ThumbnailStore {
                 MediaProbe.reportSome("thumbnail", lease: lease)
                 return nil
             }
+            durationMs = duration(of: asset)
         } else {
             var photo: CGImage?
             var error: NSError?
@@ -122,9 +127,11 @@ final class ThumbnailStore {
             DiagnosticStore.shared.append("thumbnail", "decodeImage", "unavailable", nil)
             return nil
         }
-        let data = UIImage(cgImage: image).jpegData(compressionQuality: quality)
-        if data == nil { DiagnosticStore.shared.append("thumbnail", "encodeImage", "unavailable", nil) }
-        return data
+        guard let data = UIImage(cgImage: image).jpegData(compressionQuality: quality) else {
+            DiagnosticStore.shared.append("thumbnail", "encodeImage", "unavailable", nil)
+            return nil
+        }
+        return (data, durationMs)
     }
 
     private func cacheDirectory() throws -> URL {

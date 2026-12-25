@@ -13,7 +13,7 @@ import { readPreviewDirectory } from './previewDirectory';
 import { forgetPreview, getPreviewCache, lastPreview, peekPreviewCache, previewCacheGeneration, putPreviewCache, subscribePreviewCache, type PreviewData } from './previewCache';
 import { readAlbumCover } from './mediaIndex';
 import { playbackTime } from './historyText';
-import { getThumbnail, getVideoDuration } from './rootFiles';
+import { getSavedThumbnail, getThumbnail, getVideoDuration } from './rootFiles';
 import { createThumbnailRequests } from './thumbnailRequests';
 import type { FileKind, ScannedEntry } from './scanPlan';
 import { gridPreviewRadius } from './contextMenuLayout';
@@ -21,7 +21,7 @@ import { gridPreviewRadius } from './contextMenuLayout';
 const symbols: Record<FileKind, SFSymbol> = {
   folder: 'folder', photo: 'photo', video: 'play.rectangle', archive: 'archivebox', other: 'doc',
 };
-const requestThumbnail = createThumbnailRequests(getThumbnail);
+const requestThumbnail = createThumbnailRequests(getThumbnail, getSavedThumbnail);
 
 type PreviewSource = {
   rootId: string;

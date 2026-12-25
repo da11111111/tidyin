@@ -2,11 +2,13 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { measurePerformance, reportDiagnostic, reportException } from './diagnostics';
 import { createBackgroundScan } from './backgroundScan';
-import { readPublicDirectory } from './archiveDisposal';
+import { publicListing, readPublicDirectory } from './archiveDisposal';
+import { readChangedListing } from './changedListing';
 import { readAndIndex, refreshCachedDirectory } from './libraryRefresh';
 import { optimizeSelection } from './optimizeDirectories';
 import { hasCompleteDirectorySnapshots, readDirectorySnapshot } from './directorySnapshot';
-import { activeRootId, getThumbnail, observeFile, validateDirectory } from './rootFiles';
+import { activeRootId, getThumbnail, observeFile, readDirectoryChanges, validateDirectory } from './rootFiles';
+import type { DirectoryListing } from './rootFiles';
 import { prepareFolderCover } from './albumCover';
 import { findReusableDirectory } from './selectedDirectoryReuse';
 import { createSelectedDirectoryDiscovery } from './selectedDirectoryDiscovery';
@@ -30,7 +32,8 @@ export async function resumeFolderScan(db: SQLiteDatabase, rootId: string) {
   await optimizeSelectedDirectory(db, rootId, {});
 }
 
-/** Reuse a folder organized before, while it is the selected one and can still be read. */
+/** Reuse a folder organized before, while it is the selected one and can still be read.
+ * What changed since then is looked for behind it. */
 export async function reuseSelectedDirectory(db: SQLiteDatabase, root: string, signal: AbortSignal) {
   const saved = await findReusableDirectory(root, signal, {
     activeRoot: activeRootId,
@@ -38,9 +41,28 @@ export async function reuseSelectedDirectory(db: SQLiteDatabase, root: string, s
     readRoot: () => readAndIndex(db, [], root, { useCache: true, indexOnly: true, signal }),
     completeSnapshots: () => hasCompleteDirectorySnapshots(db, root),
   });
-  // Nothing is left to organize, and a scan of the folder just left must not stay behind.
-  if (saved) folderScan.cancel();
+  if (!saved) return null;
+  try {
+    const checked = (await optimizeSelectedDirectory(db, root, { signal, check: true })).root;
+    if (checked.listing.status === 'complete' && checked.indexed) return checked;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    reportException('folderOptimization', 'checkSaved', error);
+  }
   return saved;
+}
+
+/** Compares names only, so a folder of any size costs one listing of its names. */
+async function sameNames(db: SQLiteDatabase, path: readonly string[], saved: Extract<DirectoryListing, { status: 'complete' }>) {
+  const now = await readDirectoryChanges(path, saved.entries.map(({ name }) => name));
+  // An installed app from before this could be asked: what was saved is used, as it always was.
+  if (!now) return true;
+  if (now.status !== 'complete' || now.partial || now.rootId !== saved.rootId || !now.kept) {
+    // The top folder was just confirmed to open, so its saved list may still be shown.
+    if (!path.length) return true;
+    throw new Error('Folder names unavailable');
+  }
+  return now.kept.length === saved.entries.length && !(await publicListing(db, now, path)).entries.length;
 }
 
 /** A missing cover never makes the folder traversal fail. */
@@ -59,6 +81,8 @@ async function prepareCover(db: SQLiteDatabase, rootId: string, path: readonly s
 export function optimizeSelectedDirectory(db: SQLiteDatabase, rootId: string, options: {
   signal?: AbortSignal;
   progressId?: string;
+  /** The person chose this folder: look for what changed in saved folders and for missing covers. */
+  check?: boolean;
 }) {
   return folderScan.start((signal, ready: (root: Awaited<ReturnType<typeof readAndIndex>>) => void, progress) => measurePerformance('descendantOptimization', async () => {
     const active = async () => !signal.aborted && await traceOptimizationStep(1, activeRootId) === rootId;
@@ -72,7 +96,15 @@ export function optimizeSelectedDirectory(db: SQLiteDatabase, rootId: string, op
       validateIdentity,
       snapshot: (path) => traceOptimizationStep(4, () => readDirectorySnapshot(db, rootId, path)),
       revision: (path, identity) => traceOptimizationStep(5, () => captureDirectoryIndexRevision(db, rootId, path, identity)),
-      read: (path) => traceOptimizationStep(6, () => readPublicDirectory(db, path, path.length ? undefined : options.progressId)),
+      read: (path) => traceOptimizationStep(6, () => {
+        const readAll = () => readPublicDirectory(db, path, path.length ? undefined : options.progressId);
+        return !options.check ? readAll() : readChangedListing({
+          snapshot: async () => (await readDirectorySnapshot(db, rootId, path))?.listing ?? null,
+          readChanges: (known) => readDirectoryChanges(path, known),
+          readAll, visible: (listing) => publicListing(db, listing, path),
+        });
+      }),
+      unchanged: options.check ? (path, saved) => sameNames(db, path, saved) : undefined,
     });
     return optimizeSelection(rootId, {
       active,
@@ -88,10 +120,15 @@ export function optimizeSelectedDirectory(db: SQLiteDatabase, rootId: string, op
         // Descendants run beside user operations, so they never start recovery work.
         const background = plan.path.length > 0;
         // Already saved: nothing is written for it, so going past it asks the database nothing more.
-        if (background && plan.cached) return { listing: plan.listing, indexed: true, recoveryPending: false, cached: true };
+        if (background && plan.cached) {
+          if (options.check && !signal.aborted) await prepareCover(db, rootId, plan.path);
+          return { listing: plan.listing, indexed: true, recoveryPending: false, cached: true };
+        }
         const indexed = await traceOptimizationStep(7, () => readAndIndex(db, plan.path, rootId, plan.cached
           ? { useCache: true, indexOnly: true, background, signal, expectedDirectoryIdentity: plan.identity ?? undefined }
-          : { scannedListing: plan.listing, signal, planned: true, background,
+          : { scannedListing: plan.listing, signal, background,
+            // A changed folder replaces its saved list; the revision still refuses one that changed meanwhile.
+            planned: !options.check,
             expectedDirectoryIdentity: plan.identity ?? undefined, expectedIndexRevision: plan.revision }));
         // One at a time, so a thumbnail for the screen waits for one image at most.
         if (background && indexed.indexed && !signal.aborted) await prepareCover(db, rootId, plan.path);
