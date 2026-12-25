@@ -46,7 +46,7 @@ test('preview cache invalidation rejects late results and bounds retained entrie
 test('native thumbnail revision API remains optional for older installed builds', () => {
   const native = readFileSync(new URL('../modules/tidyin-files/ios/TidyinFilesModule.swift', import.meta.url), 'utf8');
   const bridge = readFileSync(new URL('../src/rootFiles.ts', import.meta.url), 'utf8');
-  assert.match(native, /AsyncFunction\("thumbnail"\) \{ \(scope: String, path: String, identity: String, video: Bool, timeMs: Double\)/);
+  assert.match(native, /AsyncFunction\("thumbnail"\) \{ \(scope: String, path: String, identity: String, video: Bool, timeMs: Double, promise: Promise\)/);
   assert.match(native, /AsyncFunction\("thumbnailWithRevision"\)/);
   assert.match(bridge, /if \(rootFiles\?\.thumbnailWithRevision/);
   assert.match(bridge, /rootFiles\?\.thumbnail\?\.\(rootId, path, identity, video, timeMs\)/);

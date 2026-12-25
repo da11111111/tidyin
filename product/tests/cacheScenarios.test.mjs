@@ -217,7 +217,7 @@ const scanned = async () => { for (let i = 0; i < 500 && folderScan.running(); i
 async function choose(p) {
   const signal = new AbortController().signal;
   const root = await reuseSelectedDirectory(p.db, p.disk.root, signal)
-    ?? (await optimizeSelectedDirectory(p.db, p.disk.root, { signal })).root;
+    ?? (await optimizeSelectedDirectory(p.db, p.disk.root, { signal, check: true })).root;
   await scanned();
   return root;
 }
@@ -251,14 +251,16 @@ test('11 choosing a managed folder for the first time saves every folder and ask
   assert.equal(p.disk.reads, 0);
 });
 
-test('12 choosing the same folder again reads nothing and makes nothing', async (t) => {
+test('12 choosing the same folder again compares names only, and asks for each cover again', async (t) => {
   const p = await phone(t);
   tree(p);
   await choose(p);
-  p.disk.read = []; p.disk.thumbnails = [];
+  p.disk.read = []; p.disk.thumbnails = []; p.disk.asked = [];
   await choose(p);
+  // No folder is read in full. A cover that is still kept is answered from the cache.
   assert.deepEqual(p.disk.read, []);
-  assert.deepEqual(p.disk.thumbnails, []);
+  assert.deepEqual(p.disk.asked, [['a', 'b', 'top'], ['a1', 'a2'], ['b1', 'c'], ['c1']]);
+  assert.deepEqual(p.disk.thumbnails.sort(), ['a/a1', 'b/b1', 'b/c/c1']);
 });
 
 test('13 organizing that was cut off reads only the folders not saved yet', async (t) => {
@@ -497,4 +499,125 @@ test('30 clearing the cache drops the kept pictures; a file change only looks th
   assert.equal(cache.peekPreviewCache('one'), undefined);
   cache.clearPreviewCache();
   assert.equal(cache.lastPreview('one'), undefined);
+});
+
+test('choosing the same folder again shows that it is being organized', async (t) => {
+  const p = await phone(t);
+  tree(p);
+  await choose(p);
+  const states = [];
+  t.after(folderScan.subscribe(() => states.push(folderScan.state())));
+  await choose(p);
+  assert.ok(states.includes('running'), states.join());
+  assert.equal(folderScan.state(), 'done');
+});
+
+test('choosing the same folder again finds a new folder far below and reads only that one', async (t) => {
+  const p = await phone(t);
+  tree(p);
+  await choose(p);
+  p.put(['b', 'c'], [...p.disk.folders.get('root/b/c'), folder('new')]);
+  p.put(['b', 'c', 'new'], [photo('n1')]);
+  p.disk.read = []; p.disk.thumbnails = [];
+  await choose(p);
+  assert.deepEqual(p.disk.read, ['b/c/new']);
+  assert.ok(p.disk.thumbnails.includes('b/c/new/n1'));
+  p.disk.reads = 0;
+  assert.deepEqual(names(await p.open(['b', 'c'])), ['c1', 'new']);
+  assert.deepEqual(names(await p.open(['b', 'c', 'new'])), ['n1']);
+  assert.equal(p.disk.reads, 0);
+});
+
+test('choosing the same folder again drops what was removed elsewhere', async (t) => {
+  const p = await phone(t);
+  tree(p);
+  await choose(p);
+  p.put(['b'], p.disk.folders.get('root/b').filter(({ name }) => name !== 'c'));
+  p.disk.read = [];
+  await choose(p);
+  assert.deepEqual(p.disk.read, []);
+  assert.deepEqual(names(await p.open(['b'])), ['b1']);
+  assert.equal(folderScan.state(), 'done');
+});
+
+test('a folder that stops answering keeps its saved list, and the others are still checked', async (t) => {
+  const p = await phone(t);
+  tree(p);
+  await choose(p);
+  const answer = globalThis.device.readDirectoryChanges;
+  globalThis.device.readDirectoryChanges = async (path, known) =>
+    path.join('/') === 'a' ? { status: 'incomplete' } : answer(path, known);
+  p.disk.thumbnails = [];
+  await choose(p);
+  assert.deepEqual(p.disk.thumbnails.sort(), ['b/b1', 'b/c/c1']);
+  assert.deepEqual(names(await p.open(['a'])).sort(), ['a1', 'a2']);
+  assert.equal(folderScan.state(), 'partial');
+});
+
+test('when the top folder cannot be compared the saved list still opens', async (t) => {
+  const p = await phone(t);
+  tree(p);
+  await choose(p);
+  globalThis.device.readDirectoryChanges = async () => ({ status: 'incomplete' });
+  assert.deepEqual(names(await choose(p)).sort(), ['a', 'b', 'top']);
+});
+
+test('starting the app again compares nothing and makes nothing', async (t) => {
+  const p = await phone(t);
+  tree(p);
+  await choose(p);
+  p.disk.read = []; p.disk.thumbnails = []; p.disk.asked = [];
+  await resumeFolderScan(p.db, 'root');
+  await scanned();
+  assert.deepEqual([p.disk.read, p.disk.thumbnails, p.disk.asked], [[], [], []]);
+});
+
+test('choosing an unchanged folder of 200 folders again asks each for its names once and writes nothing', async (t) => {
+  const p = await phone(t);
+  p.put([], Array.from({ length: 200 }, (_, i) => folder('f' + i)));
+  for (let i = 0; i < 200; i++) p.put(['f' + i], Array.from({ length: 20 }, (_, j) => photo('p' + j)));
+  await choose(p);
+  p.disk.read = []; p.disk.thumbnails = []; p.disk.asked = [];
+  const changed = async () => (await p.db.getFirstAsync('SELECT total_changes() AS rows;')).rows;
+  const before = await changed();
+  let snapshots = 0;
+  const { withExclusiveTransactionAsync } = p.db;
+  p.db.withExclusiveTransactionAsync = (...a) => { snapshots++; return withExclusiveTransactionAsync(...a); };
+  await choose(p);
+  assert.deepEqual([p.disk.read.length, p.disk.asked.length, p.disk.thumbnails.length], [0, 201, 200]);
+  assert.equal(await changed() - before, 0);
+  // Each folder's saved list is read to compare it, to confirm it and to find its cover.
+  assert.ok(snapshots <= 201 * 3 + 5, `${snapshots} saved lists read`);
+});
+
+test('a picture made before is shown while others are being made, and is not made again', async () => {
+  const started = [];
+  const releases = [];
+  const kept = new Map([['old', 'kept']]);
+  const request = createThumbnailRequests(
+    (_root, name) => new Promise((resolve) => { started.push(name); releases.push(resolve); }),
+    async (_root, name) => { if (name === 'broken') throw new Error('lookup failed'); return kept.get(name) ?? null; });
+  const signal = new AbortController().signal;
+  const of = (name) => request(['r', name, 'i', true, 0], signal);
+  const settle = () => new Promise((done) => setImmediate(done));
+  const a = of('a'), b = of('broken'), c = of('c');
+  await settle();
+  // Making stays at two at a time, and a failed lookup only means it is made.
+  assert.deepEqual(started, ['a', 'broken']);
+  assert.equal(await of('old'), 'kept');
+  assert.deepEqual(started, ['a', 'broken']);
+  releases[0]('a'); await settle();
+  assert.deepEqual(started, ['a', 'broken', 'c']);
+  releases[1]('b'); releases[2]('c');
+  assert.deepEqual(await Promise.all([a, b, c]), ['a', 'b', 'c']);
+});
+
+test('a picture scrolled away while it was looked up is not made', async () => {
+  const started = [];
+  const request = createThumbnailRequests(async (_root, name) => { started.push(name); return name; }, async () => null);
+  const leave = new AbortController();
+  const gone = request(['r', 'a', 'i', true, 0], leave.signal);
+  leave.abort();
+  assert.equal(await gone, null);
+  assert.deepEqual(started, []);
 });

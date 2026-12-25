@@ -51,6 +51,13 @@ export async function currentIdentity(saved: string, observe: () => Promise<Obse
 
 type IdentityMemory = { get: () => Promise<string | null>; set: (identity: string) => Promise<void> };
 
+/** The identity that worked before, else the saved one. */
+export async function rememberedIdentity(saved: string, memory: Pick<IdentityMemory, 'get'>) {
+  const remembered = await memory.get().catch((error) => { reportException('fileIdentity', 'recall', error); return null; });
+  // Never accept a remembered value that is more than a renumbering away.
+  return remembered && sameEntryIdentity(saved, remembered) ? remembered : saved;
+}
+
 /** Try the identity that worked before (else the saved one), which can be
  * answered from a cache without touching the file, and ask for the present one
  * only when that fails. A memory failure never fails the read. */
@@ -58,9 +65,7 @@ export async function readWithCurrentIdentity<T>(
   saved: string, read: (identity: string) => Promise<T | null>, observe: () => Promise<Observed>,
   memory?: IdentityMemory,
 ): Promise<T | null> {
-  const remembered = await memory?.get().catch((error) => { reportException('fileIdentity', 'recall', error); return null; });
-  // Never accept a remembered value that is more than a renumbering away.
-  const tried = remembered && sameEntryIdentity(saved, remembered) ? remembered : saved;
+  const tried = memory ? await rememberedIdentity(saved, memory) : saved;
   const first = await read(tried);
   if (first !== null) return first;
   const current = await currentIdentity(saved, observe);

@@ -17,6 +17,8 @@ export function createSelectedDirectoryDiscovery(ports: {
   revision: (path: readonly string[], identity: string | null) => Promise<string>;
   read: (path: readonly string[]) => Promise<DirectoryListing>;
   signal: AbortSignal;
+  /** Whether a saved folder still holds the same names. Left out, what was saved is trusted. */
+  unchanged?: (path: readonly string[], saved: Snapshot['listing']) => Promise<boolean>;
 }) {
   const active = async () => !ports.signal.aborted && await ports.active() && !ports.signal.aborted;
   const requireActive = async () => {
@@ -28,7 +30,12 @@ export function createSelectedDirectoryDiscovery(ports: {
       const rootValidated = path.length ? true : await ports.validateIdentity(path, identity);
       const saved = await readDiscoveryStage('discoverySnapshotError', () => ports.snapshot(path));
       await requireActive();
-      if (rootValidated && saved && sameEntryIdentity(saved.identity, identity)) return { listing: saved.listing, cached: true };
+      if (rootValidated && saved && sameEntryIdentity(saved.identity, identity)) {
+        const { unchanged } = ports;
+        const same = !unchanged || await readDiscoveryStage('discoveryProviderError', () => unchanged(path, saved.listing));
+        await requireActive();
+        if (same) return { listing: saved.listing, cached: true };
+      }
       if (path.length && !await ports.validateIdentity(path, identity)) throw new SelectedFolderIdentityError();
       const revision = await readDiscoveryStage('discoveryRevisionError', () => ports.revision(path, identity));
       await requireActive();

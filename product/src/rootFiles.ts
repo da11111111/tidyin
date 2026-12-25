@@ -5,7 +5,7 @@ import { createRootProbe, type ProbeCheck, type ProbeRow } from './rootProbe.ts'
 
 import type { ScannedEntry } from './scanPlan';
 import type { FileObservation } from './moveRecovery';
-import { identityDifference, readWithCurrentIdentity } from './fileIdentity.ts';
+import { identityDifference, readWithCurrentIdentity, rememberedIdentity } from './fileIdentity.ts';
 import { traceLibraryEvent } from './libraryInteractionTrace';
 import { forgetThumbnailIdentities, thumbnailIdentityMemory } from './thumbnailIdentities';
 import { clearPreviewCache, refreshPreviewCache } from './previewCache';
@@ -75,6 +75,9 @@ type RootFilesModule = {
   activeRootId: () => Promise<string | null>;
   validateDirectory?: (rootId: string, segments: readonly string[], identity: string | null) => Promise<boolean>;
   thumbnail: (rootId: string, path: string, identity: string, video: boolean, timeMs: number) => Promise<string | null>;
+  /** Missing from installed builds that make and look up pictures in one line. */
+  savedThumbnail?: (rootId: string, path: string, identity: string, video: boolean, timeMs: number,
+    revision: Record<string, number>) => Promise<string | null>;
   videoDuration?: (rootId: string, path: string, identity: string, revision: Record<string, number>) => Promise<number | null>;
   thumbnailWithRevision?: (rootId: string, path: string, identity: string, video: boolean, timeMs: number,
     revision: { modifiedAt: number; sizeBytes: number }) => Promise<string | null>;
@@ -228,6 +231,19 @@ export function descendantAccessibilityLabel(language: string) {
   return rootFiles?.descendantAccessibilityLabel?.(language);
 }
 
+const pictureMemory = (rootId: string, path: string, identity: string, video: boolean, timeMs: number,
+  modifiedAt?: number | null, sizeBytes?: number | null) =>
+  thumbnailIdentityMemory(JSON.stringify([rootId, path, identity, video, timeMs, modifiedAt ?? null, sizeBytes ?? null]));
+
+/** The picture made before, without reading the file; null where the installed build cannot tell. */
+export function getSavedThumbnail(rootId: string, path: string, identity: string, video: boolean, timeMs = 0,
+  modifiedAt?: number | null, sizeBytes?: number | null): Promise<string | null> | null {
+  const read = rootFiles?.savedThumbnail;
+  if (!read || modifiedAt == null || sizeBytes == null) return null;
+  return rememberedIdentity(identity, pictureMemory(rootId, path, identity, video, timeMs, modifiedAt, sizeBytes))
+    .then((current) => read(rootId, path, current, video, timeMs, { modifiedAt, sizeBytes }));
+}
+
 export function getThumbnail(rootId: string, path: string, identity: string, video: boolean, timeMs = 0,
   modifiedAt?: number | null, sizeBytes?: number | null) {
   // Steps 9 to 11 measure the first request, the retry and the identity check.
@@ -242,7 +258,7 @@ export function getThumbnail(rootId: string, path: string, identity: string, vid
   return readWithCurrentIdentity(identity,
     (current) => timed(requests++ ? 10 : 9, () => readThumbnail(rootId, path, current, video, timeMs, modifiedAt, sizeBytes)),
     () => timed(11, async () => (seen = await observeFile(rootId, path))),
-    thumbnailIdentityMemory(JSON.stringify([rootId, path, identity, video, timeMs, modifiedAt ?? null, sizeBytes ?? null])))
+    pictureMemory(rootId, path, identity, video, timeMs, modifiedAt, sizeBytes))
     .then((result) => { if (result === null) reportThumbnailRefusal(identity, seen); return result; });
 }
 

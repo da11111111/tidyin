@@ -65,7 +65,7 @@ export function useManagedFolderSwitch() {
       setOptimization({});
       const { root: result, complete, returned } = await openFolder(previous, root, {
         reuse: (next) => reuseSelectedDirectory(db, next, request.signal),
-        organize: (next) => optimizeSelectedDirectory(db, next, { progressId: 'settings', signal: request.signal }),
+        organize: (next) => optimizeSelectedDirectory(db, next, { progressId: 'settings', signal: request.signal, check: true }),
         advertise: () => adTrigger('organize'),
       });
       if (request.signal.aborted) return;

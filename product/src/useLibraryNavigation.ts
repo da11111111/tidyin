@@ -308,7 +308,7 @@ export function useLibraryNavigation({
       if (selecting) callbacks.current.startSelection();
       const selection = selecting && selectedRoot ? await openFolder(previousRoot, selectedRoot, {
         reuse: (next) => reuseSelectedDirectory(db, next, request.signal),
-        organize: (next) => optimizeSelectedDirectory(db, next, { signal: request.signal, progressId: request.id }),
+        organize: (next) => optimizeSelectedDirectory(db, next, { signal: request.signal, progressId: request.id, check: true }),
         advertise: () => adTrigger('organize'),
       }) : undefined;
       if (selection && !selection.complete && isCurrent()
