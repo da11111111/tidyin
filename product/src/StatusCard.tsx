@@ -4,20 +4,9 @@ import { Animated, Easing, PlatformColor, Pressable, ScrollView, StyleSheet, Tex
 
 import type { useLabels } from './labels';
 import { folderScan } from './optimizeSelectedDirectory';
+import { CARD_WIDTH, CARD_HEIGHT, RING, DOT, GAP, LABEL_WIDTH, PAD } from './statusCardMotion';
 import type { CardStatus, Failure, TaskAction } from './statusSummary';
-
-const CARD_WIDTH = 90;
-const CARD_HEIGHT = 36;
-const RING = 24;
-const DOT = 12;
-const GAP = 6;
-const LABEL_WIDTH = 50;
-const PAD = (CARD_WIDTH - RING - GAP - LABEL_WIDTH) / 2;
-// Where the spinner or dot stays, from the left edge of the card.
-const MARK_CENTER = PAD + RING / 2;
-// How long the lone mark rests before the card opens, and after it closes.
-const HOLD = 250;
-const CLOSE_HOLD = 180;
+import { useStatusCardMotion } from './useStatusCardMotion';
 
 function ProgressRing({ percent }: { percent: number }) {
   const { colors } = useTheme();
@@ -110,21 +99,8 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
     label: small.kind === 'running' ? small.label : small.kind === 'done' ? text.backgroundOrganized : text.taskFailed } : kept;
   if (small && drawn && (kept?.kind !== drawn.kind || kept.label !== drawn.label || kept.percent !== drawn.percent)) setKept(drawn);
 
-  const present = !!small;
-  // 0: nothing, 1: the mark alone, 2: the whole card.
-  const [stage] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    // A width cannot run on the native driver.
-    const to = (toValue: number, duration: number) =>
-      Animated.timing(stage, { toValue, duration, easing: Easing.out(Easing.cubic), useNativeDriver: false });
-    const animation = Animated.sequence(present
-      ? [to(1, 200), Animated.delay(HOLD), to(2, 280)]
-      : [to(1, 200), Animated.delay(CLOSE_HOLD), to(0, 150)]);
-    animation.start(({ finished }) => { if (finished && !present) setKept(undefined); });
-    return () => animation.stop();
-  }, [present, stage]);
   const markSize = drawn?.kind === 'running' ? RING : DOT;
-  const grow = (from: number, to: number) => stage.interpolate({ inputRange: [0, 1, 2], outputRange: [from, from, to] });
+  const motion = useStatusCardMotion(!!small, markSize, () => setKept(undefined));
   // The spinner gives way to the result without a jump.
   const [swap] = useState(() => new Animated.Value(1));
   useLayoutEffect(() => {
@@ -140,20 +116,17 @@ export function useStatusCard(status: CardStatus | undefined, text: ReturnType<t
     <Pressable testID={drawn.kind === 'failed' ? 'library.notice' : undefined} accessibilityRole={opens ? 'button' : 'text'} disabled={!opens} onPress={() => setOpen(true)}
       accessibilityLabel={drawn.kind === 'running' ? `${drawn.label} ${drawn.percent}%` : drawn.label} style={styles.card}>
       {/* Grows out from behind the mark, so it is never seen around the mark alone. */}
-      <Animated.View style={[styles.frame, { backgroundColor: colors.card, borderColor: colors.border,
-        left: grow(MARK_CENTER - markSize / 2, 0), top: grow((CARD_HEIGHT - markSize) / 2, 0),
-        width: grow(markSize, CARD_WIDTH), height: grow(markSize, CARD_HEIGHT), borderRadius: grow(markSize / 2, 10),
-        opacity: stage.interpolate({ inputRange: [0, 1, 1.01, 2], outputRange: [0, 0, 1, 1] }) }]} />
+      <Animated.View style={[styles.frame, { backgroundColor: colors.card, borderColor: colors.border }, motion.frame]} />
       <Animated.View style={[styles.content, { opacity: swap }]}>
         <Animated.View style={[styles.markSlot, { transform: [
-          { scale: stage.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 1, 1] }) },
+          { scale: motion.markScale },
         ] }]}>
           {drawn.kind === 'running' ? <ProgressRing percent={drawn.percent} />
             : <View style={[styles.dot, drawn.kind === 'failed' && styles.failedDot]} />}
         </Animated.View>
         <Animated.Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}
           style={[styles.label, { color: colors.text,
-            opacity: stage.interpolate({ inputRange: [0, 1.4, 2], outputRange: [0, 0, 1] }) }]}>{drawn.label}</Animated.Text>
+            opacity: motion.labelOpacity }]}>{drawn.label}</Animated.Text>
       </Animated.View>
     </Pressable>
   </View> : null;
