@@ -63,13 +63,15 @@
     },
     {
       "test_paths": [
-        "product/tests"
+        "product/tests",
+        "product/tests/statusCardCenter.test.mjs"
       ],
       "source": "spec/REQUIREMENTS.md",
       "id": "F05",
       "code_paths": [
         "product/app",
-        "product/src"
+        "product/src",
+        "product/src/StatusCard.tsx"
       ],
       "status": "pending_audit",
       "evidence_paths": [],
@@ -489,13 +491,15 @@
     },
     {
       "test_paths": [
-        "product/tests"
+        "product/tests",
+        "product/tests/statusCardCenter.test.mjs"
       ],
       "source": "spec/UI_DESIGN.md",
       "id": "U02",
       "code_paths": [
         "product/app",
-        "product/src"
+        "product/src",
+        "product/src/StatusCard.tsx"
       ],
       "status": "pending_audit",
       "evidence_paths": [],
@@ -1113,13 +1117,15 @@
     },
     {
       "test_paths": [
-        "product/tests"
+        "product/tests",
+        "product/tests/statusCardCenter.test.mjs"
       ],
       "source": "spec/TEST_SPEC.md",
       "id": "T30",
       "code_paths": [
         "product/app",
-        "product/src"
+        "product/src",
+        "product/src/StatusCard.tsx"
       ],
       "status": "pending_audit",
       "evidence_paths": [],
